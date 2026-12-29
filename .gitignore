@@ -1,0 +1,23 @@
+# Android / Kotlin / Gradle
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+Thumbs.db
+build/
+*/build/
+*/*/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.jks
+*.keystore
+*.log
+hs_err_pid*
+replay_pid*
