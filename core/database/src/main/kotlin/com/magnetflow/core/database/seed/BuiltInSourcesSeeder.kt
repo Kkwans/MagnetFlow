@@ -1,0 +1,64 @@
+package com.magnetflow.core.database.seed
+
+import android.content.Context
+import com.magnetflow.core.database.dao.SearchSourceDao
+import com.magnetflow.core.database.entity.SearchSourceEntity
+import com.magnetflow.core.model.SearchSourceV2
+import com.magnetflow.core.model.SourceStatus
+import com.magnetflow.core.model.SourcesBundleV2
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.InputStream
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class BuiltInSourcesSeeder @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val searchSourceDao: SearchSourceDao,
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    suspend fun seedIfEmpty(
+        assetName: String = DEFAULT_ASSET_NAME,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int {
+        if (searchSourceDao.count() > 0) return 0
+        return context.assets.open(assetName).use { input ->
+            seedFromStream(input, nowMs)
+        }
+    }
+
+    suspend fun seedFromStream(
+        inputStream: InputStream,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int {
+        if (searchSourceDao.count() > 0) return 0
+        val raw = inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val bundle = json.decodeFromString<SourcesBundleV2>(raw)
+        val entities = bundle.sources.map { source ->
+            SearchSourceEntity(
+                id = source.id,
+                name = source.name,
+                enabled = source.enabled,
+                priority = source.priority,
+                tagsJson = json.encodeToString(source.tags),
+                ruleJson = json.encodeToString<SearchSourceV2>(source),
+                activeMirror = source.mirrors.firstOrNull().orEmpty(),
+                latencyMs = null,
+                status = SourceStatus.UNKNOWN.name,
+                subscriptionUrl = bundle.subscriptionMeta.updateUrl.ifBlank { null },
+                updatedAt = nowMs,
+            )
+        }
+        return searchSourceDao.insertAllIgnore(entities).count { it != -1L }
+    }
+
+    companion object {
+        const val DEFAULT_ASSET_NAME = "sources_v2.json"
+    }
+}
