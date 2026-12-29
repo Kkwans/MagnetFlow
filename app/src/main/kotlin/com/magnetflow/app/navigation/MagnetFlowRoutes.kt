@@ -1,0 +1,30 @@
+package com.magnetflow.app.navigation
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object HomeRoute
+
+@Serializable
+data class LibraryRoute(val initialTab: Int = 0)
+
+@Serializable
+data object SourcesRoute
+
+@Serializable
+data object SettingsRoute
+
+@Serializable
+data object SearchEntryRoute
+
+@Serializable
+data class SearchResultsRoute(val query: String)
+
+@Serializable
+data class MagnetDetailRoute(val infoHash: String, val magnetUri: String)
+
+@Serializable
+data class VideoPlayerRoute(val infoHash: String, val fileIndex: Int = 0)
+
+@Serializable
+data class ImageViewerRoute(val infoHash: String, val startIndex: Int = 0)
