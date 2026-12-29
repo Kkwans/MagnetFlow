@@ -1,0 +1,119 @@
+package com.magnetflow.core.designsystem.theme
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import com.magnetflow.core.designsystem.skins.DarkroomSkin
+import com.magnetflow.core.designsystem.skins.SkinRegistry
+import com.magnetflow.core.model.GlassStyle
+import com.magnetflow.core.model.ThemeMode
+import dev.chrisbanes.haze.HazeState
+
+val LocalMagnetColors = staticCompositionLocalOf { DarkroomSkin.dark }
+val LocalMagnetSkin = staticCompositionLocalOf<AppSkin> { DarkroomSkin }
+val LocalMagnetGlassStyle = staticCompositionLocalOf { GlassStyle.LIQUID }
+val LocalMagnetHazeState = staticCompositionLocalOf<HazeState?> { null }
+val LocalMagnetReducedMotion = staticCompositionLocalOf { false }
+val LocalMagnetAmbientGlow = staticCompositionLocalOf { true }
+
+object MagnetTheme {
+    val colors: MagnetColorTokens
+        @Composable get() = LocalMagnetColors.current
+
+    val skin: AppSkin
+        @Composable get() = LocalMagnetSkin.current
+
+    val glassStyle: GlassStyle
+        @Composable get() = LocalMagnetGlassStyle.current
+
+    val hazeState: HazeState?
+        @Composable get() = LocalMagnetHazeState.current
+
+    val reducedMotion: Boolean
+        @Composable get() = LocalMagnetReducedMotion.current
+
+    val ambientGlow: Boolean
+        @Composable get() = LocalMagnetAmbientGlow.current
+}
+
+@Composable
+fun MagnetFlowTheme(
+    themeMode: ThemeMode = ThemeMode.FOLLOW_SYSTEM,
+    skinId: String = DarkroomSkin.id,
+    glassStyle: GlassStyle = GlassStyle.LIQUID,
+    ambientGlow: Boolean = true,
+    reducedMotion: Boolean = false,
+    hazeState: HazeState? = null,
+    content: @Composable () -> Unit,
+) {
+    val systemDark = isSystemInDarkTheme()
+    val useDark = when (themeMode) {
+        ThemeMode.FOLLOW_SYSTEM -> systemDark
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+    }
+    val skin = remember(skinId) { SkinRegistry.get(skinId) }
+    val colors = remember(skin, useDark) { skin.colors(useDark) }
+    val context = LocalContext.current
+    val effectiveReduced = remember(reducedMotion, context) {
+        MagnetMotion.effectiveReducedMotion(
+            prefReduced = reducedMotion,
+            systemDisabled = MagnetMotion.isSystemAnimatorDisabled(context),
+        )
+    }
+
+    val m3Colors = remember(colors) {
+        if (colors.isDark) {
+            darkColorScheme(
+                primary = colors.actionBg,
+                onPrimary = colors.actionFg,
+                secondary = colors.accent,
+                onSecondary = colors.actionFg,
+                background = colors.bgCanvas,
+                onBackground = colors.inkPrimary,
+                surface = colors.bgSurface,
+                onSurface = colors.inkPrimary,
+                surfaceVariant = colors.bgElevated,
+                onSurfaceVariant = colors.inkSecondary,
+                outline = colors.hairlineStrong,
+                outlineVariant = colors.hairline,
+            )
+        } else {
+            lightColorScheme(
+                primary = colors.actionBg,
+                onPrimary = colors.actionFg,
+                secondary = colors.accent,
+                onSecondary = colors.actionFg,
+                background = colors.bgCanvas,
+                onBackground = colors.inkPrimary,
+                surface = colors.bgSurface,
+                onSurface = colors.inkPrimary,
+                surfaceVariant = colors.bgElevated,
+                onSurfaceVariant = colors.inkSecondary,
+                outline = colors.hairlineStrong,
+                outlineVariant = colors.hairline,
+            )
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalMagnetColors provides colors,
+        LocalMagnetSkin provides skin,
+        LocalMagnetGlassStyle provides glassStyle,
+        LocalMagnetHazeState provides hazeState,
+        LocalMagnetReducedMotion provides effectiveReduced,
+        LocalMagnetAmbientGlow provides ambientGlow,
+    ) {
+        MaterialTheme(
+            colorScheme = m3Colors,
+            typography = MagnetTypography,
+            content = content,
+        )
+    }
+}

@@ -1,0 +1,55 @@
+package com.magnetflow.core.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class ThemeMode {
+    FOLLOW_SYSTEM,
+    DARK,
+    LIGHT,
+}
+
+@Serializable
+enum class GlassStyle {
+    LIQUID,
+    SOFT,
+    SOLID,
+}
+
+@Serializable
+enum class TorrentEngineType {
+    LOCAL_JLIBTORRENT,
+    REMOTE_TORRSERVER,
+}
+
+@Serializable
+enum class PlayerEngineType {
+    LIBMPV,
+    MEDIA3,
+}
+
+@Serializable
+enum class SourceStatus {
+    UNKNOWN,
+    OK,
+    TIMEOUT,
+    CF_BLOCKED,
+    ERROR,
+}
+
+@Serializable
+enum class DownloadStatus {
+    DOWNLOADING,
+    PAUSED,
+    COMPLETED,
+    ERROR,
+}
+
+@Serializable
+enum class MediaCategory {
+    VIDEO,
+    IMAGE,
+    ARCHIVE,
+    AUDIO,
+    OTHER,
+}
