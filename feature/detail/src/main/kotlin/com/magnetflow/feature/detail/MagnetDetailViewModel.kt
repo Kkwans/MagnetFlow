@@ -4,17 +4,24 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.magnetflow.core.database.dao.BookmarkDao
 import com.magnetflow.core.database.dao.PlaybackHistoryDao
+import com.magnetflow.core.database.dao.VfsNodeDao
 import com.magnetflow.core.database.entity.BookmarkEntity
+import com.magnetflow.core.database.entity.VfsNodeEntity
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.metadata.AdFileFilterEngine
 import com.magnetflow.core.metadata.DetailFileBucket
 import com.magnetflow.core.metadata.MetadataOrchestrator
 import com.magnetflow.core.metadata.TorrentClassifier
+import com.magnetflow.core.model.ClipboardMonitor
+import com.magnetflow.core.model.DetailBrowseMode
+import com.magnetflow.core.model.FileLayoutMode
+import com.magnetflow.core.model.ThumbnailSize
 import com.magnetflow.core.model.TorrentFileEntry
 import com.magnetflow.core.model.TorrentMetadata
 import com.magnetflow.core.search.InfoHashNormalizer
 import com.magnetflow.core.torrent.TorrentEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +43,10 @@ data class MagnetDetailUiState(
     val isBookmarked: Boolean = false,
     val adFilterEnabled: Boolean = true,
     val nsfwBlur: Boolean = false,
+    val detailBrowseMode: DetailBrowseMode = DetailBrowseMode.FOLDER_TREE,
+    val fileLayoutMode: FileLayoutMode = FileLayoutMode.THUMBNAIL,
+    val thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM,
+    val currentFolderPath: String = "",
     val selectedBucket: DetailFileBucket = DetailFileBucket.ALL,
     val bucketCounts: Map<DetailFileBucket, Int> = emptyMap(),
     val searchOpen: Boolean = false,
@@ -45,10 +56,13 @@ data class MagnetDetailUiState(
     val collapsedDirs: Set<String> = emptySet(),
     val showHiddenJunkDrawer: Boolean = false,
     val visibleGroupedFiles: Map<String, List<TorrentFileEntry>> = emptyMap(),
+    val folderChildDirs: List<Pair<String, Int>> = emptyList(),
+    val folderChildFiles: List<TorrentFileEntry> = emptyList(),
     val hiddenJunkFiles: List<TorrentFileEntry> = emptyList(),
     val totalCleanFileCount: Int = 0,
     val selectedSizeBytes: Long = 0L,
     val watchedPctByFile: Map<Int, Int> = emptyMap(),
+    val vfsFolders: List<VfsNodeEntity> = emptyList(),
 )
 
 private data class DetailLocalState(
@@ -59,6 +73,7 @@ private data class DetailLocalState(
     val fileTreeError: String? = null,
     val errorMessage: String? = null,
     val metadata: TorrentMetadata? = null,
+    val currentFolderPath: String = "",
     val selectedBucket: DetailFileBucket = DetailFileBucket.ALL,
     val searchOpen: Boolean = false,
     val fileQuery: String = "",
@@ -75,6 +90,7 @@ private data class DetailLocalState(
 class MagnetDetailViewModel @Inject constructor(
     private val metadataOrchestrator: MetadataOrchestrator,
     private val bookmarkDao: BookmarkDao,
+    private val vfsNodeDao: VfsNodeDao,
     private val playbackHistoryDao: PlaybackHistoryDao,
     private val preferencesRepository: AppPreferencesRepository,
     private val torrentEngine: TorrentEngine,
@@ -83,10 +99,21 @@ class MagnetDetailViewModel @Inject constructor(
     private val localState = MutableStateFlow(DetailLocalState())
     private var loadedHash: String? = null
 
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        localState.update {
+            it.copy(
+                isLoading = false,
+                isLoadingFileTree = false,
+                errorMessage = throwable.message ?: "解析详情时发生异常",
+            )
+        }
+    }
+
     val uiState: StateFlow<MagnetDetailUiState> = combine(
         localState,
         preferencesRepository.preferences,
-    ) { local, prefs ->
+        vfsNodeDao.observeAllFolders(),
+    ) { local, prefs, vfsFolders ->
         val allFiles = local.metadata?.files.orEmpty()
         val filtered = AdFileFilterEngine.filter(
             files = allFiles,
@@ -125,6 +152,24 @@ class MagnetDetailViewModel @Inject constructor(
             grouped.getOrPut(dir) { mutableListOf() }.add(file)
         }
 
+        // Compute direct child folders & files for FOLDER_TREE drill-down mode
+        val normFolder = local.currentFolderPath.trim('/')
+        val prefix = if (normFolder.isEmpty()) "" else "$normFolder/"
+        val dirCounts = LinkedHashMap<String, Int>()
+        val directFiles = mutableListOf<TorrentFileEntry>()
+        for (file in visibleFiltered) {
+            val normPath = file.path.trim('/')
+            if (prefix.isNotEmpty() && !normPath.startsWith(prefix)) continue
+            val remainder = normPath.removePrefix(prefix)
+            val slashIdx = remainder.indexOf('/')
+            if (slashIdx >= 0) {
+                val subDir = remainder.substring(0, slashIdx)
+                dirCounts[subDir] = (dirCounts[subDir] ?: 0) + 1
+            } else {
+                directFiles.add(file)
+            }
+        }
+
         val selectedSize = allFiles
             .filter { it.index in local.selectedFileIndices }
             .sumOf { it.sizeBytes.coerceAtLeast(0L) }
@@ -140,6 +185,10 @@ class MagnetDetailViewModel @Inject constructor(
             isBookmarked = local.isBookmarked,
             adFilterEnabled = prefs.adFilterEnabled,
             nsfwBlur = prefs.nsfwBlur,
+            detailBrowseMode = prefs.detailBrowseMode,
+            fileLayoutMode = prefs.fileLayoutMode,
+            thumbnailSize = prefs.thumbnailSize,
+            currentFolderPath = normFolder,
             selectedBucket = local.selectedBucket,
             bucketCounts = counts,
             searchOpen = local.searchOpen,
@@ -149,16 +198,156 @@ class MagnetDetailViewModel @Inject constructor(
             collapsedDirs = local.collapsedDirs,
             showHiddenJunkDrawer = local.showHiddenJunkDrawer,
             visibleGroupedFiles = grouped,
+            folderChildDirs = dirCounts.entries.map { it.key to it.value },
+            folderChildFiles = directFiles,
             hiddenJunkFiles = hiddenFiltered,
             totalCleanFileCount = filtered.visible.size,
             selectedSizeBytes = selectedSize,
             watchedPctByFile = local.watchedPctByFile,
+            vfsFolders = vfsFolders,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = MagnetDetailUiState(),
     )
+
+    fun recordInternalCopy() {
+        val state = localState.value
+        ClipboardMonitor.recordInternalCopy(state.infoHash.ifBlank { state.magnetUri })
+    }
+
+    fun setBrowseMode(mode: DetailBrowseMode) {
+        viewModelScope.launch(exceptionHandler) {
+            preferencesRepository.setDetailBrowseMode(mode)
+        }
+    }
+
+    fun setFileLayoutMode(mode: FileLayoutMode) {
+        viewModelScope.launch(exceptionHandler) {
+            preferencesRepository.setFileLayoutMode(mode)
+        }
+    }
+
+    fun setThumbnailSize(size: ThumbnailSize) {
+        viewModelScope.launch(exceptionHandler) {
+            preferencesRepository.setThumbnailSize(size)
+        }
+    }
+
+    fun enterFolder(childName: String) {
+        localState.update { state ->
+            val next = if (state.currentFolderPath.isEmpty()) childName else "${state.currentFolderPath}/$childName"
+            state.copy(currentFolderPath = next)
+        }
+    }
+
+    fun navigateToFolderPath(path: String) {
+        localState.update { it.copy(currentFolderPath = path.trim('/')) }
+    }
+
+    fun saveToCloudDrive(targetParentId: Long?, onDone: (Int) -> Unit) {
+        val state = localState.value
+        val meta = state.metadata ?: return
+        val hash = state.infoHash
+        if (hash.isBlank()) return
+
+        viewModelScope.launch(exceptionHandler) {
+            val now = System.currentTimeMillis()
+            val files = meta.files
+            if (files.isEmpty()) {
+                vfsNodeDao.insert(
+                    VfsNodeEntity(
+                        parentId = targetParentId,
+                        name = meta.title.ifBlank { hash },
+                        isFolder = false,
+                        infoHash = hash,
+                        magnetUri = state.magnetUri,
+                        fileIndex = 0,
+                        filePath = meta.title.ifBlank { hash },
+                        sizeBytes = meta.totalSizeBytes,
+                        mediaCategory = meta.primaryType.name,
+                        thumbnailUrl = meta.previewUrls.firstOrNull(),
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+                onDone(1)
+                return@launch
+            }
+
+            // Create a root folder for the torrent when it contains multiple files
+            val rootId = if (files.size > 1) {
+                val existing = vfsNodeDao.findFolderByName(targetParentId, meta.title.ifBlank { hash })
+                existing?.id ?: vfsNodeDao.insert(
+                    VfsNodeEntity(
+                        parentId = targetParentId,
+                        name = meta.title.ifBlank { hash },
+                        isFolder = true,
+                        infoHash = hash,
+                        magnetUri = state.magnetUri,
+                        mediaCategory = "FOLDER",
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+            } else {
+                targetParentId
+            }
+
+            val folderCache = HashMap<String, Long?>()
+            folderCache[""] = rootId
+
+            suspend fun ensureFolder(path: String): Long? {
+                val norm = path.trim('/')
+                if (norm.isEmpty()) return rootId
+                if (folderCache.containsKey(norm)) return folderCache[norm]
+                val parentPath = norm.substringBeforeLast('/', "")
+                val name = norm.substringAfterLast('/')
+                val parentId = ensureFolder(parentPath)
+                val found = vfsNodeDao.findFolderByName(parentId, name)
+                val id = found?.id ?: vfsNodeDao.insert(
+                    VfsNodeEntity(
+                        parentId = parentId,
+                        name = name,
+                        isFolder = true,
+                        infoHash = hash,
+                        magnetUri = state.magnetUri,
+                        mediaCategory = "FOLDER",
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+                folderCache[norm] = id
+                return id
+            }
+
+            var savedCount = 0
+            for (file in files) {
+                val normPath = file.path.trim('/')
+                val dirPath = normPath.substringBeforeLast('/', "")
+                val parentId = ensureFolder(dirPath)
+                vfsNodeDao.insert(
+                    VfsNodeEntity(
+                        parentId = parentId,
+                        name = file.name,
+                        isFolder = false,
+                        infoHash = hash,
+                        magnetUri = state.magnetUri,
+                        fileIndex = file.index,
+                        filePath = file.path,
+                        sizeBytes = file.sizeBytes,
+                        mediaCategory = TorrentClassifier.classify(listOf(file)).name,
+                        thumbnailUrl = meta.previewUrls.getOrNull(file.index) ?: meta.previewUrls.firstOrNull(),
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+                savedCount++
+            }
+            onDone(savedCount)
+        }
+    }
 
     fun load(infoHash: String, magnetUri: String, forceRefresh: Boolean = false) {
         val hash = infoHash.trim().lowercase()
@@ -177,19 +366,19 @@ class MagnetDetailViewModel @Inject constructor(
             )
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionHandler) {
             bookmarkDao.isBookmarked(hash).collect { bookmarked ->
                 localState.update { it.copy(isBookmarked = bookmarked) }
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionHandler) {
             val pb = playbackHistoryDao.getByHash(hash)
             if (pb != null && pb.durationMs > 0L) {
                 val pct = ((pb.positionMs * 100L) / pb.durationMs).toInt().coerceIn(1, 100)
                 localState.update { it.copy(watchedPctByFile = mapOf(pb.fileIndex to pct)) }
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionHandler) {
             metadataOrchestrator.resolveProgressive(hash, uri, requireFileTree = true).collect { progress ->
                 localState.update {
                     it.copy(
@@ -212,7 +401,7 @@ class MagnetDetailViewModel @Inject constructor(
         val state = localState.value
         val hash = state.infoHash
         if (hash.isBlank()) return
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionHandler) {
             if (state.isBookmarked) {
                 bookmarkDao.deleteByHash(hash)
             } else {
@@ -290,7 +479,7 @@ class MagnetDetailViewModel @Inject constructor(
     }
 
     fun toggleAdFilter() {
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionHandler) {
             val current = preferencesRepository.preferences.first().adFilterEnabled
             preferencesRepository.setAdFilterEnabled(!current)
         }
@@ -300,7 +489,7 @@ class MagnetDetailViewModel @Inject constructor(
         val state = localState.value
         val indices = state.selectedFileIndices.sorted()
         if (indices.isEmpty()) return
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionHandler) {
             val saveDir = preferencesRepository.preferences.first().downloadPath
             torrentEngine.startSelectiveDownload(
                 infoHash = state.infoHash,
@@ -319,5 +508,5 @@ class MagnetDetailViewModel @Inject constructor(
     }
 
     suspend fun exportTorrentBytes(): ByteArray? =
-        torrentEngine.exportTorrentBytes(localState.value.infoHash)
+        runCatching { torrentEngine.exportTorrentBytes(localState.value.infoHash) }.getOrNull()
 }

@@ -4,12 +4,17 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.magnetflow.core.model.AppPreferences
+import com.magnetflow.core.model.DetailBrowseMode
+import com.magnetflow.core.model.FileLayoutMode
 import com.magnetflow.core.model.GlassStyle
+import com.magnetflow.core.model.NavBarStyle
 import com.magnetflow.core.model.PlayerEngineType
 import com.magnetflow.core.model.ThemeMode
+import com.magnetflow.core.model.ThumbnailSize
 import com.magnetflow.core.model.TorrentEngineType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -24,13 +29,26 @@ class AppPreferencesRepository @Inject constructor(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SKIN_ID = stringPreferencesKey("skin_id")
         val GLASS_STYLE = stringPreferencesKey("glass_style")
+        val NAV_BAR_STYLE = stringPreferencesKey("nav_bar_style")
         val AMBIENT_GLOW = booleanPreferencesKey("ambient_glow")
         val PLAYER_AMBIENT_GLOW = booleanPreferencesKey("player_ambient_glow")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
+        val PREDICTIVE_BACK_ENABLED = booleanPreferencesKey("predictive_back_enabled")
+        val SWIPE_TAB_SWITCH = booleanPreferencesKey("swipe_tab_switch")
+        val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
         val CLIPBOARD_AUTO_DETECT = booleanPreferencesKey("clipboard_auto_detect")
         val AD_FILTER_ENABLED = booleanPreferencesKey("ad_filter_enabled")
         val NSFW_BLUR = booleanPreferencesKey("nsfw_blur")
-        val SKIP_INTRO_SEC = intPreferencesKey("skip_intro_sec")
+        val AUTO_SORT_SOURCES_BY_LATENCY_DISPLAY = booleanPreferencesKey("auto_sort_sources_by_latency_display")
+        val DETAIL_BROWSE_MODE = stringPreferencesKey("detail_browse_mode")
+        val FILE_LAYOUT_MODE = stringPreferencesKey("file_layout_mode")
+        val THUMBNAIL_SIZE = stringPreferencesKey("thumbnail_size")
+        val LONG_PRESS_SPEED = floatPreferencesKey("long_press_speed")
+        val DOUBLE_TAP_SEC = intPreferencesKey("double_tap_sec")
+        val CONTROLS_HIDE_SEC = intPreferencesKey("controls_hide_sec")
+        val LOCK_HIDE_SEC = intPreferencesKey("lock_hide_sec")
+        val REMEMBER_PROGRESS = booleanPreferencesKey("remember_progress")
+        val AUTO_PIP = booleanPreferencesKey("auto_pip")
         val TORRENT_ENGINE = stringPreferencesKey("torrent_engine")
         val PLAYER_ENGINE = stringPreferencesKey("player_engine")
         val CACHE_SIZE_MB = intPreferencesKey("cache_size_mb")
@@ -51,13 +69,30 @@ class AppPreferencesRepository @Inject constructor(
             themeMode = prefs[Keys.THEME_MODE]?.let { enumOrDefault(it, defaults.themeMode) } ?: defaults.themeMode,
             skinId = prefs[Keys.SKIN_ID] ?: defaults.skinId,
             glassStyle = prefs[Keys.GLASS_STYLE]?.let { enumOrDefault(it, defaults.glassStyle) } ?: defaults.glassStyle,
+            navBarStyle = prefs[Keys.NAV_BAR_STYLE]?.let { enumOrDefault(it, defaults.navBarStyle) } ?: defaults.navBarStyle,
             ambientGlow = prefs[Keys.AMBIENT_GLOW] ?: defaults.ambientGlow,
             playerAmbientGlow = prefs[Keys.PLAYER_AMBIENT_GLOW] ?: defaults.playerAmbientGlow,
             reducedMotion = prefs[Keys.REDUCED_MOTION] ?: defaults.reducedMotion,
+            predictiveBackEnabled = prefs[Keys.PREDICTIVE_BACK_ENABLED] ?: defaults.predictiveBackEnabled,
+            swipeTabSwitch = prefs[Keys.SWIPE_TAB_SWITCH] ?: defaults.swipeTabSwitch,
+            hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: defaults.hapticFeedback,
             clipboardAutoDetect = prefs[Keys.CLIPBOARD_AUTO_DETECT] ?: defaults.clipboardAutoDetect,
             adFilterEnabled = prefs[Keys.AD_FILTER_ENABLED] ?: defaults.adFilterEnabled,
             nsfwBlur = prefs[Keys.NSFW_BLUR] ?: defaults.nsfwBlur,
-            skipIntroSec = prefs[Keys.SKIP_INTRO_SEC] ?: defaults.skipIntroSec,
+            autoSortSourcesByLatencyDisplay = prefs[Keys.AUTO_SORT_SOURCES_BY_LATENCY_DISPLAY]
+                ?: defaults.autoSortSourcesByLatencyDisplay,
+            detailBrowseMode = prefs[Keys.DETAIL_BROWSE_MODE]?.let { enumOrDefault(it, defaults.detailBrowseMode) }
+                ?: defaults.detailBrowseMode,
+            fileLayoutMode = prefs[Keys.FILE_LAYOUT_MODE]?.let { enumOrDefault(it, defaults.fileLayoutMode) }
+                ?: defaults.fileLayoutMode,
+            thumbnailSize = prefs[Keys.THUMBNAIL_SIZE]?.let { enumOrDefault(it, defaults.thumbnailSize) }
+                ?: defaults.thumbnailSize,
+            longPressSpeed = prefs[Keys.LONG_PRESS_SPEED] ?: defaults.longPressSpeed,
+            doubleTapSec = prefs[Keys.DOUBLE_TAP_SEC] ?: defaults.doubleTapSec,
+            controlsHideSec = prefs[Keys.CONTROLS_HIDE_SEC] ?: defaults.controlsHideSec,
+            lockHideSec = prefs[Keys.LOCK_HIDE_SEC] ?: defaults.lockHideSec,
+            rememberProgress = prefs[Keys.REMEMBER_PROGRESS] ?: defaults.rememberProgress,
+            autoPip = prefs[Keys.AUTO_PIP] ?: defaults.autoPip,
             torrentEngine = prefs[Keys.TORRENT_ENGINE]?.let { enumOrDefault(it, defaults.torrentEngine) } ?: defaults.torrentEngine,
             playerEngine = prefs[Keys.PLAYER_ENGINE]?.let { enumOrDefault(it, defaults.playerEngine) } ?: defaults.playerEngine,
             cacheSizeMb = prefs[Keys.CACHE_SIZE_MB] ?: defaults.cacheSizeMb,
@@ -75,13 +110,28 @@ class AppPreferencesRepository @Inject constructor(
     suspend fun setThemeMode(value: ThemeMode) = edit { it[Keys.THEME_MODE] = value.name }
     suspend fun setSkinId(value: String) = edit { it[Keys.SKIN_ID] = value }
     suspend fun setGlassStyle(value: GlassStyle) = edit { it[Keys.GLASS_STYLE] = value.name }
+    suspend fun setNavBarStyle(value: NavBarStyle) = edit { it[Keys.NAV_BAR_STYLE] = value.name }
     suspend fun setAmbientGlow(value: Boolean) = edit { it[Keys.AMBIENT_GLOW] = value }
     suspend fun setPlayerAmbientGlow(value: Boolean) = edit { it[Keys.PLAYER_AMBIENT_GLOW] = value }
     suspend fun setReducedMotion(value: Boolean) = edit { it[Keys.REDUCED_MOTION] = value }
+    suspend fun setPredictiveBackEnabled(value: Boolean) = edit { it[Keys.PREDICTIVE_BACK_ENABLED] = value }
+    suspend fun setSwipeTabSwitch(value: Boolean) = edit { it[Keys.SWIPE_TAB_SWITCH] = value }
+    suspend fun setHapticFeedback(value: Boolean) = edit { it[Keys.HAPTIC_FEEDBACK] = value }
     suspend fun setClipboardAutoDetect(value: Boolean) = edit { it[Keys.CLIPBOARD_AUTO_DETECT] = value }
     suspend fun setAdFilterEnabled(value: Boolean) = edit { it[Keys.AD_FILTER_ENABLED] = value }
     suspend fun setNsfwBlur(value: Boolean) = edit { it[Keys.NSFW_BLUR] = value }
-    suspend fun setSkipIntroSec(value: Int) = edit { it[Keys.SKIP_INTRO_SEC] = value }
+    suspend fun setAutoSortSourcesByLatencyDisplay(value: Boolean) = edit {
+        it[Keys.AUTO_SORT_SOURCES_BY_LATENCY_DISPLAY] = value
+    }
+    suspend fun setDetailBrowseMode(value: DetailBrowseMode) = edit { it[Keys.DETAIL_BROWSE_MODE] = value.name }
+    suspend fun setFileLayoutMode(value: FileLayoutMode) = edit { it[Keys.FILE_LAYOUT_MODE] = value.name }
+    suspend fun setThumbnailSize(value: ThumbnailSize) = edit { it[Keys.THUMBNAIL_SIZE] = value.name }
+    suspend fun setLongPressSpeed(value: Float) = edit { it[Keys.LONG_PRESS_SPEED] = value }
+    suspend fun setDoubleTapSec(value: Int) = edit { it[Keys.DOUBLE_TAP_SEC] = value }
+    suspend fun setControlsHideSec(value: Int) = edit { it[Keys.CONTROLS_HIDE_SEC] = value }
+    suspend fun setLockHideSec(value: Int) = edit { it[Keys.LOCK_HIDE_SEC] = value }
+    suspend fun setRememberProgress(value: Boolean) = edit { it[Keys.REMEMBER_PROGRESS] = value }
+    suspend fun setAutoPip(value: Boolean) = edit { it[Keys.AUTO_PIP] = value }
     suspend fun setTorrentEngine(value: TorrentEngineType) = edit { it[Keys.TORRENT_ENGINE] = value.name }
     suspend fun setPlayerEngine(value: PlayerEngineType) = edit { it[Keys.PLAYER_ENGINE] = value.name }
     suspend fun setCacheSizeMb(value: Int) = edit { it[Keys.CACHE_SIZE_MB] = value }

@@ -5,12 +5,18 @@ import androidx.lifecycle.viewModelScope
 import com.magnetflow.core.database.dao.BookmarkDao
 import com.magnetflow.core.database.dao.DownloadTaskDao
 import com.magnetflow.core.database.dao.PlaybackHistoryDao
+import com.magnetflow.core.database.dao.VfsNodeDao
 import com.magnetflow.core.database.entity.BookmarkEntity
 import com.magnetflow.core.database.entity.DownloadTaskEntity
 import com.magnetflow.core.database.entity.PlaybackHistoryEntity
+import com.magnetflow.core.database.entity.VfsNodeEntity
+import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.model.DownloadStatus
+import com.magnetflow.core.model.FileLayoutMode
+import com.magnetflow.core.model.ThumbnailSize
 import com.magnetflow.core.torrent.TorrentEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -19,6 +25,15 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class LibraryUiState(
+    val vfsAllNodes: List<VfsNodeEntity> = emptyList(),
+    val vfsChildren: List<VfsNodeEntity> = emptyList(),
+    val vfsChildCounts: Map<Long, Int> = emptyMap(),
+    val vfsFolders: List<VfsNodeEntity> = emptyList(),
+    val currentFolderId: Long? = null,
+    val breadcrumbs: List<VfsNodeEntity> = emptyList(),
+    val rootItemCount: Int = 0,
+    val fileLayoutMode: FileLayoutMode = FileLayoutMode.THUMBNAIL,
+    val thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM,
     val favorites: List<BookmarkEntity> = emptyList(),
     val downloads: List<DownloadTaskEntity> = emptyList(),
     val liveSpeeds: Map<String, Long> = emptyMap(),
@@ -27,19 +42,53 @@ data class LibraryUiState(
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
+    private val vfsNodeDao: VfsNodeDao,
     private val bookmarkDao: BookmarkDao,
     private val downloadTaskDao: DownloadTaskDao,
     private val playbackHistoryDao: PlaybackHistoryDao,
+    private val preferencesRepository: AppPreferencesRepository,
     private val torrentEngine: TorrentEngine,
 ) : ViewModel() {
 
+    private val currentFolderIdFlow = MutableStateFlow<Long?>(null)
+
     val uiState: StateFlow<LibraryUiState> = combine(
+        combine(vfsNodeDao.observeAll(), currentFolderIdFlow) { all, fid -> all to fid },
+        preferencesRepository.preferences,
         bookmarkDao.observeAll(),
-        downloadTaskDao.observeAll(),
-        torrentEngine.observeLiveSpeeds(),
+        combine(downloadTaskDao.observeAll(), torrentEngine.observeLiveSpeeds()) { d, s -> d to s },
         playbackHistoryDao.observeRecent(limit = 30),
-    ) { favs, dls, speeds, hist ->
+    ) { (allNodes, folderId), prefs, favs, (dls, speeds), hist ->
+        val byId = allNodes.associateBy { it.id }
+        val validFolderId = folderId?.takeIf { byId.containsKey(it) }
+        val children = allNodes.filter { it.parentId == validFolderId }
+            .sortedWith(compareByDescending<VfsNodeEntity> { it.isFolder }.thenBy { it.name.lowercase() })
+
+        val counts = HashMap<Long, Int>()
+        for (node in allNodes) {
+            val pid = node.parentId ?: continue
+            counts[pid] = (counts[pid] ?: 0) + 1
+        }
+
+        val breadcrumbs = mutableListOf<VfsNodeEntity>()
+        var cursor = validFolderId?.let { byId[it] }
+        var guard = 0
+        while (cursor != null && guard < 16) {
+            breadcrumbs.add(0, cursor)
+            cursor = cursor.parentId?.let { byId[it] }
+            guard++
+        }
+
         LibraryUiState(
+            vfsAllNodes = allNodes,
+            vfsChildren = children,
+            vfsChildCounts = counts,
+            vfsFolders = allNodes.filter { it.isFolder },
+            currentFolderId = validFolderId,
+            breadcrumbs = breadcrumbs,
+            rootItemCount = allNodes.count { it.parentId == null },
+            fileLayoutMode = prefs.fileLayoutMode,
+            thumbnailSize = prefs.thumbnailSize,
             favorites = favs,
             downloads = dls,
             liveSpeeds = speeds,
@@ -50,6 +99,77 @@ class LibraryViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = LibraryUiState(),
     )
+
+    fun enterFolder(folderId: Long?) {
+        currentFolderIdFlow.value = folderId
+    }
+
+    fun navigateUp(): Boolean {
+        val fid = currentFolderIdFlow.value ?: return false
+        val current = uiState.value.vfsAllNodes.firstOrNull { it.id == fid }
+        currentFolderIdFlow.value = current?.parentId
+        return true
+    }
+
+    fun setFileLayoutMode(mode: FileLayoutMode) {
+        viewModelScope.launch { preferencesRepository.setFileLayoutMode(mode) }
+    }
+
+    fun setThumbnailSize(size: ThumbnailSize) {
+        viewModelScope.launch { preferencesRepository.setThumbnailSize(size) }
+    }
+
+    fun createFolder(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val parentId = currentFolderIdFlow.value
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            vfsNodeDao.insert(
+                VfsNodeEntity(
+                    parentId = parentId,
+                    name = clean,
+                    isFolder = true,
+                    mediaCategory = "FOLDER",
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+        }
+    }
+
+    fun renameNode(id: Long, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch { vfsNodeDao.rename(id, clean) }
+    }
+
+    fun moveNode(id: Long, newParentId: Long?) {
+        if (id == newParentId) return
+        viewModelScope.launch { vfsNodeDao.move(id, newParentId) }
+    }
+
+    fun deleteNodeRecursive(node: VfsNodeEntity) {
+        viewModelScope.launch {
+            if (node.isFolder) {
+                deleteFolderChildren(node.id)
+            }
+            vfsNodeDao.deleteById(node.id)
+            if (currentFolderIdFlow.value == node.id) {
+                currentFolderIdFlow.value = node.parentId
+            }
+        }
+    }
+
+    private suspend fun deleteFolderChildren(folderId: Long) {
+        val children = vfsNodeDao.getChildrenSync(folderId)
+        for (child in children) {
+            if (child.isFolder) {
+                deleteFolderChildren(child.id)
+            }
+            vfsNodeDao.deleteById(child.id)
+        }
+    }
 
     fun toggleDownloadTask(task: DownloadTaskEntity) {
         viewModelScope.launch {

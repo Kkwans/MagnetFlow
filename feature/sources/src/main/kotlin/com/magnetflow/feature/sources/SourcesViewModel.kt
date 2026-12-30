@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.magnetflow.core.database.dao.SearchSourceDao
 import com.magnetflow.core.database.entity.SearchSourceEntity
+import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.model.SearchSourceV2
 import com.magnetflow.core.model.SourceAccessRegion
 import com.magnetflow.core.model.SourceStatus
@@ -12,6 +13,7 @@ import com.magnetflow.core.network.DynamicCookieJar
 import com.magnetflow.core.network.HttpFetcher
 import com.magnetflow.core.network.HttpRequest
 import com.magnetflow.core.search.CloudflareDetector
+import com.magnetflow.core.search.UrlTemplateBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -29,7 +31,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.net.SocketTimeoutException
-import java.net.URI
 import javax.inject.Inject
 
 enum class SourceFilter(val label: String) {
@@ -52,6 +53,7 @@ data class SourcesUiState(
     val pingCompleted: Int = 0,
     val pingTotal: Int = 0,
     val isReorderMode: Boolean = false,
+    val autoSortByLatencyDisplay: Boolean = true,
 )
 
 private data class PingRuntimeState(
@@ -64,6 +66,7 @@ private data class PingRuntimeState(
 @HiltViewModel
 class SourcesViewModel @Inject constructor(
     private val searchSourceDao: SearchSourceDao,
+    private val preferencesRepository: AppPreferencesRepository,
     private val httpFetcher: HttpFetcher,
     private val cookieJar: DynamicCookieJar,
 ) : ViewModel() {
@@ -79,19 +82,35 @@ class SourcesViewModel @Inject constructor(
         filterFlow,
         pingStateFlow,
         reorderModeFlow,
-    ) { all, filter, ping, reorderMode ->
-        val filtered = when (filter) {
+        preferencesRepository.preferences,
+    ) { all, filter, ping, reorderMode, prefs ->
+        val filteredRaw = when (filter) {
             SourceFilter.ALL -> all
             SourceFilter.CN_DIRECT -> all.filter { it.accessRegion == SourceAccessRegion.CN_DIRECT.name }
             SourceFilter.PROXY_REQUIRED -> all.filter { it.accessRegion == SourceAccessRegion.PROXY_REQUIRED.name }
             SourceFilter.ENABLED -> all.filter { it.enabled }
+        }
+        // Display-only copy sort: NEVER modifies DB sortOrder or search result priority
+        val displayed = if (prefs.autoSortSourcesByLatencyDisplay && !reorderMode && !ping.isTesting) {
+            filteredRaw.sortedWith(
+                compareBy<SearchSourceEntity> { entity ->
+                    when (entity.status) {
+                        SourceStatus.OK.name -> if (entity.latencyMs != null) 0 else 1
+                        SourceStatus.UNKNOWN.name -> 2
+                        SourceStatus.CF_BLOCKED.name -> 3
+                        else -> 4
+                    }
+                }.thenBy { it.latencyMs ?: Long.MAX_VALUE }.thenBy { it.sortOrder },
+            )
+        } else {
+            filteredRaw
         }
         val failedCount = all.count {
             it.enabled && (it.status == SourceStatus.TIMEOUT.name || it.status == SourceStatus.ERROR.name)
         }
         SourcesUiState(
             allSources = all,
-            filteredSources = filtered,
+            filteredSources = displayed,
             filter = filter,
             enabledCount = all.count { it.enabled },
             cnCount = all.count { it.accessRegion == SourceAccessRegion.CN_DIRECT.name },
@@ -102,6 +121,7 @@ class SourcesViewModel @Inject constructor(
             pingCompleted = ping.pingCompleted,
             pingTotal = ping.pingTotal,
             isReorderMode = reorderMode,
+            autoSortByLatencyDisplay = prefs.autoSortSourcesByLatencyDisplay,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -115,6 +135,12 @@ class SourcesViewModel @Inject constructor(
 
     fun toggleReorderMode() {
         reorderModeFlow.value = !reorderModeFlow.value
+    }
+
+    fun setAutoSortByLatencyDisplay(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setAutoSortSourcesByLatencyDisplay(enabled)
+        }
     }
 
     fun toggleSource(id: String, enabled: Boolean) {
@@ -180,6 +206,17 @@ class SourcesViewModel @Inject constructor(
         }
     }
 
+    fun pinToTop(id: String) {
+        viewModelScope.launch {
+            val list = searchSourceDao.getAll().toMutableList()
+            val idx = list.indexOfFirst { it.id == id }
+            if (idx <= 0) return@launch
+            val item = list.removeAt(idx)
+            list.add(0, item)
+            searchSourceDao.updateSortOrders(list.map { it.id })
+        }
+    }
+
     fun stopPing() {
         pingJob?.cancel()
         pingJob = null
@@ -240,15 +277,29 @@ class SourcesViewModel @Inject constructor(
     }
 
     private suspend fun pingOneInternal(entity: SearchSourceEntity) {
-        val target = entity.activeMirror.ifBlank { return }
+        val parsedRule = runCatching { json.decodeFromString<SearchSourceV2>(entity.ruleJson) }.getOrNull()
+        val target = if (parsedRule != null) {
+            UrlTemplateBuilder.buildSearchUrl(
+                source = parsedRule,
+                keyword = "test",
+                pageIndex = 0,
+                activeMirror = entity.activeMirror.ifBlank { null },
+            )
+        } else {
+            entity.activeMirror
+        }
+        if (target.isBlank()) return
+
         val start = System.nanoTime()
         var timedOut = false
         val res = try {
             httpFetcher.execute(
                 HttpRequest(
                     url = target,
-                    method = "GET",
+                    method = parsedRule?.request?.method ?: "GET",
+                    headers = parsedRule?.request?.headers ?: emptyMap(),
                     timeoutMs = 5_000L,
+                    useCookieJar = parsedRule?.request?.antiBot?.useCookieJar ?: true,
                 ),
             )
         } catch (_: SocketTimeoutException) {
@@ -262,14 +313,14 @@ class SourcesViewModel @Inject constructor(
             timedOut -> SourceStatus.TIMEOUT
             res == null -> SourceStatus.TIMEOUT
             CloudflareDetector.isBlocked(res.statusCode, res.body) -> SourceStatus.CF_BLOCKED
-            res.statusCode in 200..399 -> SourceStatus.OK
+            res.statusCode in 200..299 -> SourceStatus.OK
             else -> SourceStatus.ERROR
         }
         searchSourceDao.updateHealth(
             id = entity.id,
             latencyMs = if (status == SourceStatus.OK || status == SourceStatus.CF_BLOCKED) elapsed else null,
             status = status.name,
-            activeMirror = target,
+            activeMirror = entity.activeMirror.ifBlank { UrlTemplateBuilder.extractOrigin(target) },
             updatedAt = System.currentTimeMillis(),
         )
     }
@@ -336,18 +387,7 @@ class SourcesViewModel @Inject constructor(
     }
 
     fun onCloudflareUnlocked(source: SearchSourceEntity, cookieHeader: String?, userAgent: String?) {
-        val host = runCatching { URI(source.activeMirror).host }.getOrNull() ?: return
-        if (!userAgent.isNullOrBlank()) {
-            cookieJar.setCustomUserAgent(host, userAgent)
-        }
-        if (!cookieHeader.isNullOrBlank()) {
-            cookieHeader.split(";").forEach { pair ->
-                val parts = pair.trim().split("=", limit = 2)
-                if (parts.size == 2) {
-                    cookieJar.injectCookie(host, parts[0].trim(), parts[1].trim())
-                }
-            }
-        }
+        cookieJar.syncFromWebView(source.activeMirror, cookieHeader, userAgent)
         viewModelScope.launch {
             searchSourceDao.updateHealth(
                 id = source.id,

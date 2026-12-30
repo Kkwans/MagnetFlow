@@ -16,6 +16,7 @@ import com.magnetflow.core.database.dao.SearchHistoryDao
 import com.magnetflow.core.database.dao.SearchSourceDao
 import com.magnetflow.core.database.dao.SourceSearchLogDao
 import com.magnetflow.core.database.dao.TorrentMetadataCacheDao
+import com.magnetflow.core.database.dao.VfsNodeDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -58,6 +59,42 @@ object DatabaseModule {
         }
     }
 
+    private val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `vfs_nodes` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`parentId` INTEGER, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`isFolder` INTEGER NOT NULL, " +
+                    "`infoHash` TEXT NOT NULL, " +
+                    "`magnetUri` TEXT NOT NULL, " +
+                    "`fileIndex` INTEGER NOT NULL, " +
+                    "`filePath` TEXT NOT NULL, " +
+                    "`sizeBytes` INTEGER NOT NULL, " +
+                    "`mediaCategory` TEXT NOT NULL, " +
+                    "`thumbnailUrl` TEXT, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_vfs_nodes_parentId_isFolder_name` " +
+                    "ON `vfs_nodes` (`parentId`, `isFolder`, `name`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_vfs_nodes_infoHash` " +
+                    "ON `vfs_nodes` (`infoHash`)",
+            )
+            val now = System.currentTimeMillis()
+            listOf("4K 影视", "动画剧集", "摄影图集").forEach { folderName ->
+                db.execSQL(
+                    "INSERT INTO `vfs_nodes` (`parentId`, `name`, `isFolder`, `infoHash`, `magnetUri`, `fileIndex`, `filePath`, `sizeBytes`, `mediaCategory`, `thumbnailUrl`, `createdAt`, `updatedAt`) " +
+                        "VALUES (NULL, '$folderName', 1, '', '', -1, '', 0, 'FOLDER', NULL, $now, $now)",
+                )
+            }
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): MagnetFlowDatabase =
@@ -66,7 +103,21 @@ object DatabaseModule {
             MagnetFlowDatabase::class.java,
             MagnetFlowDatabase.DATABASE_NAME,
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addCallback(
+                object : androidx.room.RoomDatabase.Callback() {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        super.onCreate(db)
+                        val now = System.currentTimeMillis()
+                        listOf("4K 影视", "动画剧集", "摄影图集").forEach { folderName ->
+                            db.execSQL(
+                                "INSERT INTO `vfs_nodes` (`parentId`, `name`, `isFolder`, `infoHash`, `magnetUri`, `fileIndex`, `filePath`, `sizeBytes`, `mediaCategory`, `thumbnailUrl`, `createdAt`, `updatedAt`) " +
+                                    "VALUES (NULL, '$folderName', 1, '', '', -1, '', 0, 'FOLDER', NULL, $now, $now)",
+                            )
+                        }
+                    }
+                },
+            )
             .fallbackToDestructiveMigration(dropAllTables = false)
             .build()
 
@@ -95,6 +146,9 @@ object DatabaseModule {
 
     @Provides
     fun provideDownloadTaskDao(db: MagnetFlowDatabase): DownloadTaskDao = db.downloadTaskDao()
+
+    @Provides
+    fun provideVfsNodeDao(db: MagnetFlowDatabase): VfsNodeDao = db.vfsNodeDao()
 
     @Provides
     @Singleton

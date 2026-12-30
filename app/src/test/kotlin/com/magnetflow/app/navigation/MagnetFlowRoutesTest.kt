@@ -18,10 +18,11 @@ class MagnetFlowRoutesTest {
         assertEquals(lib, json.decodeFromString<LibraryRoute>(json.encodeToString(lib)))
         assertEquals(0, LibraryRoute().initialTab)
 
-        val search = SearchResultsRoute(query = "Interstellar 4K")
+        val search = SearchResultsRoute.create("Interstellar 4K")
         assertEquals(search, json.decodeFromString<SearchResultsRoute>(json.encodeToString(search)))
+        assertEquals("Interstellar 4K", search.decodeQuery())
 
-        val detail = MagnetDetailRoute(infoHash = "0123456789abcdef0123456789abcdef01234567", magnetUri = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")
+        val detail = MagnetDetailRoute(infoHash = "0123456789abcdef0123456789abcdef01234567")
         assertEquals(detail, json.decodeFromString<MagnetDetailRoute>(json.encodeToString(detail)))
 
         val player = VideoPlayerRoute(infoHash = "abcd", fileIndex = 3)
@@ -32,14 +33,15 @@ class MagnetFlowRoutesTest {
     }
 
     @Test
-    fun bundledSourcesAssetExistsAndIsNonEmpty() {
+    fun bundledSourcesAssetExistsAndIsValid() {
         val asset = File("src/main/assets/sources_v2.json")
         assertTrue("sources_v2.json must exist at ${asset.absolutePath}", asset.exists())
         val content = asset.readText(Charsets.UTF_8)
         val payload = json.decodeFromString<SourcesBundleV2>(content)
         assertEquals("2.0.0", payload.schemaVersion)
-        assertEquals(46, payload.sources.size)
+        assertEquals(45, payload.sources.size)
         assertEquals(32, payload.sources.count { it.accessRegion == SourceAccessRegion.CN_DIRECT })
-        assertEquals(14, payload.sources.count { it.accessRegion == SourceAccessRegion.PROXY_REQUIRED })
+        assertEquals(13, payload.sources.count { it.accessRegion == SourceAccessRegion.PROXY_REQUIRED })
+        assertTrue(payload.sources.all { it.request.searchUrlTemplate.contains("[keyword]") })
     }
 }

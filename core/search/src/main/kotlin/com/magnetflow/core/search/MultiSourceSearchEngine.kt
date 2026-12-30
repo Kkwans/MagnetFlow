@@ -69,6 +69,16 @@ class MultiSourceSearchEngine @Inject constructor(
         source: SearchSourceV2,
         pageIndex: Int,
     ): SearchEvent {
+        SourceRuleValidator.validationError(source)?.let { err ->
+            return SearchEvent.SourceFailed(
+                sourceId = source.id,
+                sourceName = source.name,
+                status = SourceStatus.ERROR,
+                message = "规则无效: $err",
+                latencyMs = 0L,
+            )
+        }
+
         val templateOrigin = UrlTemplateBuilder.extractOrigin(source.request.searchUrlTemplate)
         val candidates = (listOf(templateOrigin) + source.mirrors)
             .map { it.trim().trimEnd('/') }
@@ -121,7 +131,7 @@ class MultiSourceSearchEngine @Inject constructor(
                     sourceId = source.id,
                     sourceName = source.name,
                     status = SourceStatus.CF_BLOCKED,
-                    message = "需要通过 Cloudflare 验证",
+                    message = "需要通过验证",
                     latencyMs = lastLatencyMs,
                 )
             }
@@ -147,7 +157,7 @@ class MultiSourceSearchEngine @Inject constructor(
                 runCatching { Regex(it) }.getOrNull()
             }
             val parsed = parser.parseList(response.body, source, response.finalUrl)
-            val items = parsed.map { raw ->
+            val items = parsed.mapNotNull { raw ->
                 val hash = raw.magnetOrHash?.let { InfoHashNormalizer.extractInfoHash(it, customRegex) }
                     ?: raw.detailUrl?.let { InfoHashNormalizer.extractInfoHash(it, customRegex) }
                     ?: ""
@@ -156,7 +166,7 @@ class MultiSourceSearchEngine @Inject constructor(
                     raw.magnetOrHash?.startsWith("magnet:", ignoreCase = true) == true -> raw.magnetOrHash
                     else -> ""
                 }
-                MagnetItem(
+                val item = MagnetItem(
                     infoHash = hash,
                     title = raw.title,
                     magnetUri = magnetUri,
@@ -167,6 +177,7 @@ class MultiSourceSearchEngine @Inject constructor(
                     sourceNames = listOf(source.name),
                     detailUrl = raw.detailUrl,
                 )
+                if (SourceRuleValidator.isValidResultItem(item)) item else null
             }
 
             return SearchEvent.SourceSucceeded(

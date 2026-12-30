@@ -6,10 +6,13 @@ import com.magnetflow.core.database.dao.SearchSourceDao
 import com.magnetflow.core.database.dao.SourceSearchLogDao
 import com.magnetflow.core.database.entity.SearchSourceEntity
 import com.magnetflow.core.database.entity.SourceSearchLogEntity
+import com.magnetflow.core.model.SearchSourceV2
 import com.magnetflow.core.model.SourceStatus
+import com.magnetflow.core.network.DynamicCookieJar
 import com.magnetflow.core.network.HttpFetcher
 import com.magnetflow.core.network.HttpRequest
 import com.magnetflow.core.search.CloudflareDetector
+import com.magnetflow.core.search.UrlTemplateBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +22,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import java.net.SocketTimeoutException
 import javax.inject.Inject
 
@@ -38,8 +42,10 @@ class SourceDetailViewModel @Inject constructor(
     private val searchSourceDao: SearchSourceDao,
     private val sourceSearchLogDao: SourceSearchLogDao,
     private val httpFetcher: HttpFetcher,
+    private val cookieJar: DynamicCookieJar,
 ) : ViewModel() {
 
+    private val json = Json { ignoreUnknownKeys = true }
     private val sourceIdFlow = MutableStateFlow<String?>(null)
     private val isPingingFlow = MutableStateFlow(false)
 
@@ -107,17 +113,49 @@ class SourceDetailViewModel @Inject constructor(
         }
     }
 
+    fun onCloudflareUnlocked(source: SearchSourceEntity, cookieHeader: String?, userAgent: String?) {
+        cookieJar.syncFromWebView(source.activeMirror, cookieHeader, userAgent)
+        viewModelScope.launch {
+            searchSourceDao.updateHealth(
+                id = source.id,
+                latencyMs = source.latencyMs,
+                status = SourceStatus.OK.name,
+                activeMirror = source.activeMirror,
+                updatedAt = System.currentTimeMillis(),
+            )
+        }
+    }
+
     fun pingNow() {
         val source = uiState.value.source ?: return
         if (isPingingFlow.value) return
-        val target = source.activeMirror.ifBlank { return }
+        val parsedRule = runCatching { json.decodeFromString<SearchSourceV2>(source.ruleJson) }.getOrNull()
+        val target = if (parsedRule != null) {
+            UrlTemplateBuilder.buildSearchUrl(
+                source = parsedRule,
+                keyword = "test",
+                pageIndex = 0,
+                activeMirror = source.activeMirror.ifBlank { null },
+            )
+        } else {
+            source.activeMirror
+        }
+        if (target.isBlank()) return
         isPingingFlow.value = true
         viewModelScope.launch {
             try {
                 val start = System.nanoTime()
                 var timedOut = false
                 val res = try {
-                    httpFetcher.execute(HttpRequest(url = target, method = "GET", timeoutMs = 5_000L))
+                    httpFetcher.execute(
+                        HttpRequest(
+                            url = target,
+                            method = parsedRule?.request?.method ?: "GET",
+                            headers = parsedRule?.request?.headers ?: emptyMap(),
+                            timeoutMs = 5_000L,
+                            useCookieJar = parsedRule?.request?.antiBot?.useCookieJar ?: true,
+                        ),
+                    )
                 } catch (_: SocketTimeoutException) {
                     timedOut = true
                     null
@@ -128,14 +166,14 @@ class SourceDetailViewModel @Inject constructor(
                 val status = when {
                     timedOut || res == null -> SourceStatus.TIMEOUT
                     CloudflareDetector.isBlocked(res.statusCode, res.body) -> SourceStatus.CF_BLOCKED
-                    res.statusCode in 200..399 -> SourceStatus.OK
+                    res.statusCode in 200..299 -> SourceStatus.OK
                     else -> SourceStatus.ERROR
                 }
                 searchSourceDao.updateHealth(
                     id = source.id,
                     latencyMs = if (status == SourceStatus.OK || status == SourceStatus.CF_BLOCKED) elapsed else null,
                     status = status.name,
-                    activeMirror = target,
+                    activeMirror = source.activeMirror.ifBlank { UrlTemplateBuilder.extractOrigin(target) },
                     updatedAt = System.currentTimeMillis(),
                 )
             } finally {

@@ -60,7 +60,8 @@ class TwoHopDetailResolver @Inject constructor(
                     useCookieJar = source.request.antiBot.useCookieJar,
                 ),
             )
-            if (CloudflareDetector.isBlocked(response.statusCode, response.body)) {
+            val decodedBody = HtmlObfuscationDecoder.decode(response.body)
+            if (CloudflareDetector.isBlocked(response.statusCode, decodedBody)) {
                 return Result.failure(IllegalStateException("CF_BLOCKED"))
             }
             if (response.statusCode !in 200..299) {
@@ -68,7 +69,8 @@ class TwoHopDetailResolver @Inject constructor(
             }
 
             val parser = parserFactory.forEngine(source.parser.engine)
-            val extracted = parser.parseDetailMagnet(response.body, source)
+            val extracted = parser.parseDetailMagnet(decodedBody, source)
+                ?: InfoHashNormalizer.extractInfoHash(decodedBody, customRegex)
                 ?: return Result.failure(NoSuchElementException("Magnet not found on detail page"))
             val normalizedHash = InfoHashNormalizer.extractInfoHash(extracted, customRegex)
                 ?: return Result.failure(NoSuchElementException("Invalid InfoHash on detail page"))

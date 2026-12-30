@@ -34,7 +34,9 @@
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
 
-# XPath / Jsoup HTML parsing
+# XPath / HtmlCleaner / Jsoup HTML parsing
+-keep class org.htmlcleaner.** { *; }
+-dontwarn org.htmlcleaner.**
 -keep class org.seimicrawler.xpath.** { *; }
 -keep class cn.wanghaomiao.xpath.** { *; }
 -keep class org.jsoup.** { *; }

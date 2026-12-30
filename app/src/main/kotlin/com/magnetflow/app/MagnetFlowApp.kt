@@ -3,6 +3,7 @@ package com.magnetflow.app
 import android.app.Application
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.database.seed.BuiltInSourcesSeeder
+import com.magnetflow.core.network.DynamicCookieJar
 import com.magnetflow.core.network.ProxyConfig
 import com.magnetflow.core.network.ProxyConfigProvider
 import com.magnetflow.core.torrent.TorrentEngine
@@ -25,12 +26,16 @@ class MagnetFlowApp : Application() {
     lateinit var proxyConfigProvider: ProxyConfigProvider
 
     @Inject
+    lateinit var cookieJar: DynamicCookieJar
+
+    @Inject
     lateinit var torrentEngine: TorrentEngine
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
+        cookieJar.initPersistence(this)
         // Pre-warm DHT & session in background so magnet parsing starts hot
         torrentEngine.warmup()
         appScope.launch {

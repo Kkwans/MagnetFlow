@@ -139,74 +139,101 @@ class InAppUpdateManager @Inject constructor(
         )
 
         downloadJob = scope.launch {
+            val candidateUrls = buildDownloadCandidateUrls(url)
+            var lastError: Throwable? = null
+            var lastHttpCode: Int? = null
+            val client = buildDownloadClient()
+            val userAgent = "MagnetFlow/${currentAppVersionName()}"
+
             try {
-                val client = buildDownloadClient()
-                val request = Request.Builder()
-                    .url(url)
-                    .header("Accept", "application/octet-stream")
-                    .build()
+                for (candidateUrl in candidateUrls) {
+                    repeat(2) { attempt ->
+                        try {
+                            val request = Request.Builder()
+                                .url(candidateUrl)
+                                .header("User-Agent", userAgent)
+                                .header("Accept", "application/octet-stream, */*")
+                                .build()
 
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        _state.value = InAppUpdateState.Error(
-                            message = "下载失败（HTTP ${response.code}）",
-                            fallbackUrl = info.htmlUrl.ifBlank { url },
-                        )
-                        return@launch
-                    }
-
-                    val body = response.body ?: throw IllegalStateException("空响应体")
-                    val contentLength = body.contentLength().takeIf { it > 0L } ?: info.apkSizeBytes.coerceAtLeast(0L)
-                    if (partFile.exists()) partFile.delete()
-
-                    body.byteStream().use { input ->
-                        FileOutputStream(partFile).use { output ->
-                            val buffer = ByteArray(16 * 1024)
-                            var downloaded = 0L
-                            var lastReportTime = System.currentTimeMillis()
-                            var lastReportBytes = 0L
-
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read == -1) break
-                                output.write(buffer, 0, read)
-                                downloaded += read
-
-                                val now = System.currentTimeMillis()
-                                val elapsed = now - lastReportTime
-                                if (elapsed >= 150L) {
-                                    val speed = ((downloaded - lastReportBytes) * 1000L / elapsed.coerceAtLeast(1L)).coerceAtLeast(0L)
-                                    _state.value = InAppUpdateState.Downloading(
-                                        info = info,
-                                        downloadedBytes = downloaded,
-                                        totalBytes = contentLength,
-                                        speedBytesPerSec = speed,
-                                    )
-                                    lastReportTime = now
-                                    lastReportBytes = downloaded
+                            client.newCall(request).execute().use { response ->
+                                if (!response.isSuccessful) {
+                                    lastHttpCode = response.code
+                                    return@use
                                 }
+
+                                val body = response.body ?: throw IllegalStateException("空响应体")
+                                val contentLength = body.contentLength().takeIf { it > 0L }
+                                    ?: info.apkSizeBytes.coerceAtLeast(0L)
+                                if (partFile.exists()) partFile.delete()
+
+                                body.byteStream().use { input ->
+                                    FileOutputStream(partFile).use { output ->
+                                        val buffer = ByteArray(16 * 1024)
+                                        var downloaded = 0L
+                                        var lastReportTime = System.currentTimeMillis()
+                                        var lastReportBytes = 0L
+
+                                        while (true) {
+                                            val read = input.read(buffer)
+                                            if (read == -1) break
+                                            output.write(buffer, 0, read)
+                                            downloaded += read
+
+                                            val now = System.currentTimeMillis()
+                                            val elapsed = now - lastReportTime
+                                            if (elapsed >= 150L) {
+                                                val speed = ((downloaded - lastReportBytes) * 1000L / elapsed.coerceAtLeast(1L))
+                                                    .coerceAtLeast(0L)
+                                                _state.value = InAppUpdateState.Downloading(
+                                                    info = info,
+                                                    downloadedBytes = downloaded,
+                                                    totalBytes = contentLength,
+                                                    speedBytesPerSec = speed,
+                                                )
+                                                lastReportTime = now
+                                                lastReportBytes = downloaded
+                                            }
+                                        }
+                                        output.flush()
+                                    }
+                                }
+
+                                if (partFile.length() < 1024L * 100L) {
+                                    partFile.delete()
+                                    throw IllegalStateException("下载内容过小，可能被镜像拦截")
+                                }
+
+                                if (targetFile.exists()) targetFile.delete()
+                                if (!partFile.renameTo(targetFile)) {
+                                    partFile.copyTo(targetFile, overwrite = true)
+                                    partFile.delete()
+                                }
+                                activePartFile = null
+                                _state.value = InAppUpdateState.ReadyToInstall(info, targetFile)
+                                return@launch
                             }
-                            output.flush()
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            lastError = t
+                            partFile.delete()
+                            if (attempt == 0) kotlinx.coroutines.delay(500L)
                         }
                     }
-
-                    if (targetFile.exists()) targetFile.delete()
-                    if (!partFile.renameTo(targetFile)) {
-                        partFile.copyTo(targetFile, overwrite = true)
-                        partFile.delete()
-                    }
-                    activePartFile = null
-                    _state.value = InAppUpdateState.ReadyToInstall(info, targetFile)
                 }
+
+                val errMsg = when {
+                    lastHttpCode != null -> "下载失败（HTTP $lastHttpCode），已尝试直连与镜像回退"
+                    lastError != null -> "${lastError?.message ?: "下载中断"}（已尝试直连与镜像）"
+                    else -> "下载中断，请重试"
+                }
+                _state.value = InAppUpdateState.Error(
+                    message = errMsg,
+                    fallbackUrl = info.htmlUrl.ifBlank { url },
+                )
             } catch (ce: CancellationException) {
                 partFile.delete()
                 throw ce
-            } catch (t: Throwable) {
-                partFile.delete()
-                _state.value = InAppUpdateState.Error(
-                    message = t.message ?: "下载中断，请重试",
-                    fallbackUrl = info.htmlUrl.ifBlank { url },
-                )
             }
         }
     }
@@ -285,10 +312,33 @@ class InAppUpdateManager @Inject constructor(
         return File(updatesDir, safeName)
     }
 
+    private fun buildDownloadCandidateUrls(originalUrl: String): List<String> {
+        val proxyEnabled = proxyConfigProvider.current().enabled
+        if (proxyEnabled || !originalUrl.startsWith("https://github.com/")) {
+            return listOf(originalUrl)
+        }
+        return listOf(
+            originalUrl,
+            "https://ghfast.top/$originalUrl",
+            "https://gh-proxy.com/$originalUrl",
+        )
+    }
+
+    private fun currentAppVersionName(): String = runCatching {
+        val pm = context.packageManager
+        val pkg = if (Build.VERSION.SDK_INT >= 33) {
+            pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(context.packageName, 0)
+        }
+        pkg.versionName.orEmpty().ifBlank { "1.0.0" }
+    }.getOrDefault("1.0.0")
+
     private fun buildDownloadClient(): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(45, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
 

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -225,6 +226,12 @@ fun SourcesScreen(
                     ) {
                         items(SourceFilter.entries, key = { it.name }) { filter ->
                             val active = state.filter == filter
+                            val count = when (filter) {
+                                SourceFilter.ALL -> state.allSources.size
+                                SourceFilter.CN_DIRECT -> state.cnCount
+                                SourceFilter.PROXY_REQUIRED -> state.proxyCount
+                                SourceFilter.ENABLED -> state.enabledCount
+                            }
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
@@ -233,10 +240,9 @@ fun SourcesScreen(
                                     .padding(horizontal = 12.dp, vertical = 5.dp),
                             ) {
                                 Text(
-                                    text = filter.label,
+                                    text = "${filter.label} $count",
                                     color = if (active) colors.actionFg else colors.inkSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium).tnum(),
                                 )
                             }
                         }
@@ -315,90 +321,122 @@ fun SourcesScreen(
                 }
             }
 
-            // Grouped Sources (2-column grid on wide tablets, grouped rounded list on phones)
-            item(key = "sources_list") {
-                if (windowLayout.useDualPane) {
-                    Column(
+            // Grouped Sources (real LazyColumn items with stable keys for zero-flicker updates)
+            if (windowLayout.useDualPane) {
+                val pairs = state.filteredSources.chunked(2)
+                items(
+                    count = pairs.size,
+                    key = { idx -> "pair_${pairs[idx].joinToString("_") { it.id }}" },
+                ) { idx ->
+                    val pair = pairs[idx]
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        state.filteredSources.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        pair.forEach { source ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(colors.bgSurface)
+                                    .border(0.5.dp, colors.hairline, RoundedCornerShape(18.dp)),
                             ) {
-                                pair.forEach { source ->
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .background(colors.bgSurface)
-                                            .border(0.5.dp, colors.hairline, RoundedCornerShape(18.dp)),
-                                    ) {
-                                        SourceItemRow(
-                                            source = source,
-                                            isPinging = source.id in state.pingingIds,
-                                            isReorderMode = state.isReorderMode,
-                                            onOpenDetail = { onOpenSourceDetail(source.id) },
-                                            onToggle = { enabled -> viewModel.toggleSource(source.id, enabled) },
-                                            onUnlock = { cfUnlockTarget = source },
-                                            onMoveUp = { viewModel.moveSource(source.id, -1) },
-                                            onMoveDown = { viewModel.moveSource(source.id, 1) },
-                                        )
-                                    }
-                                }
-                                if (pair.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
+                                SourceItemRow(
+                                    source = source,
+                                    isPinging = source.id in state.pingingIds,
+                                    isReorderMode = state.isReorderMode,
+                                    onOpenDetail = { onOpenSourceDetail(source.id) },
+                                    onToggle = { enabled -> viewModel.toggleSource(source.id, enabled) },
+                                    onUnlock = { cfUnlockTarget = source },
+                                    onMoveUp = { viewModel.moveSource(source.id, -1) },
+                                    onMoveDown = { viewModel.moveSource(source.id, 1) },
+                                    onPinTop = { viewModel.pinToTop(source.id) },
+                                )
                             }
                         }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
-                } else {
+                }
+            } else {
+                val list = state.filteredSources
+                items(
+                    count = list.size,
+                    key = { idx -> list[idx].id },
+                ) { idx ->
+                    val source = list[idx]
+                    val isFirst = idx == 0
+                    val isLast = idx == list.lastIndex
+                    val shape = when {
+                        isFirst && isLast -> RoundedCornerShape(20.dp)
+                        isFirst -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                        isLast -> RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+                        else -> RoundedCornerShape(0.dp)
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(colors.bgSurface)
-                            .border(0.5.dp, colors.hairline, RoundedCornerShape(20.dp)),
+                            .clip(shape)
+                            .background(colors.bgSurface),
                     ) {
-                        state.filteredSources.forEachIndexed { idx, source ->
-                            if (idx > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp)
-                                        .height(0.5.dp)
-                                        .background(colors.hairline),
-                                )
-                            }
-                            SourceItemRow(
-                                source = source,
-                                isPinging = source.id in state.pingingIds,
-                                isReorderMode = state.isReorderMode,
-                                onOpenDetail = { onOpenSourceDetail(source.id) },
-                                onToggle = { enabled -> viewModel.toggleSource(source.id, enabled) },
-                                onUnlock = { cfUnlockTarget = source },
-                                onMoveUp = { viewModel.moveSource(source.id, -1) },
-                                onMoveDown = { viewModel.moveSource(source.id, 1) },
+                        if (!isFirst) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp)
+                                    .height(0.5.dp)
+                                    .background(colors.hairline),
                             )
                         }
+                        SourceItemRow(
+                            source = source,
+                            isPinging = source.id in state.pingingIds,
+                            isReorderMode = state.isReorderMode,
+                            onOpenDetail = { onOpenSourceDetail(source.id) },
+                            onToggle = { enabled -> viewModel.toggleSource(source.id, enabled) },
+                            onUnlock = { cfUnlockTarget = source },
+                            onMoveUp = { viewModel.moveSource(source.id, -1) },
+                            onMoveDown = { viewModel.moveSource(source.id, 1) },
+                            onPinTop = { viewModel.pinToTop(source.id) },
+                        )
                     }
                 }
             }
         }
 
-        // More Actions Overflow Glass Sheet (v10 clean secondary actions)
+        // More Actions Overflow Glass Sheet (v15 clean secondary actions)
         MagnetGlassBottomSheet(visible = showMoreSheet, onDismissRequest = { showMoreSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 6.dp),
             ) {
-                Text("批量与排序", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
-                MoreActionRow(Icons.Rounded.Sort, "按测速延迟自动排序") {
+                Text("搜索源管理", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { viewModel.setAutoSortByLatencyDisplay(!state.autoSortByLatencyDisplay) }
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("测速后按延迟自动排序", color = colors.inkPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("仅调整列表展示顺序，不改变搜索优先级", color = colors.inkMuted, fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    MagnetSatinSwitch(
+                        checked = state.autoSortByLatencyDisplay,
+                        onCheckedChange = viewModel::setAutoSortByLatencyDisplay,
+                    )
+                }
+                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(0.5.dp).background(colors.hairline))
+                MoreActionRow(Icons.Rounded.Sort, "按测速延迟永久重排优先级") {
                     showMoreSheet = false
                     viewModel.sortByLatency {
                         Toast.makeText(context, "已按延迟从快到慢排序", Toast.LENGTH_SHORT).show()
@@ -563,6 +601,7 @@ fun SourcesScreen(
                                 .background(colors.actionBg)
                                 .clickable {
                                     val wv = webViewRef
+                                    CookieManager.getInstance().flush()
                                     val cookie = CookieManager.getInstance().getCookie(unlockTarget.activeMirror)
                                     val ua = wv?.settings?.userAgentString
                                     viewModel.onCloudflareUnlocked(unlockTarget, cookie, ua)
@@ -656,6 +695,7 @@ private fun SourceItemRow(
     onUnlock: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
+    onPinTop: () -> Unit,
 ) {
     val colors = MagnetTheme.colors
     val isProxy = source.accessRegion == SourceAccessRegion.PROXY_REQUIRED.name
@@ -714,6 +754,16 @@ private fun SourceItemRow(
 
         if (isReorderMode) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(colors.bgRecessed)
+                        .clickable(onClick = onPinTop),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.VerticalAlignTop, "置顶", tint = colors.inkPrimary, modifier = Modifier.size(15.dp))
+                }
                 Box(
                     modifier = Modifier
                         .size(28.dp)

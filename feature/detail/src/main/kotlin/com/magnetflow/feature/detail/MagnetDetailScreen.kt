@@ -81,6 +81,20 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.ui.text.style.TextAlign
+import com.magnetflow.core.designsystem.component.MagnetFolderIcon
+import com.magnetflow.core.designsystem.component.MagnetFolderIconSize
+import com.magnetflow.core.model.DetailBrowseMode
+import com.magnetflow.core.model.FileLayoutMode
+import com.magnetflow.core.model.MediaCategory
+import com.magnetflow.core.model.ThumbnailSize
 import com.magnetflow.core.designsystem.component.MagnetSatinSwitch
 import com.magnetflow.core.designsystem.component.OpticalChevronRight
 import com.magnetflow.core.designsystem.glass.GlassRole
@@ -123,12 +137,15 @@ fun MagnetDetailScreen(
 
     var showMoreSheet by remember { mutableStateOf(false) }
     var showInfoSheet by remember { mutableStateOf(false) }
+    var showSaveToCloudSheet by remember { mutableStateOf(false) }
+    var showViewOptionsSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(infoHash, magnetUri) {
         viewModel.load(infoHash, magnetUri)
     }
 
     fun copyMagnet() {
+        viewModel.recordInternalCopy()
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText("magnet", state.magnetUri))
         Toast.makeText(context, "已复制磁力链接", Toast.LENGTH_SHORT).show()
@@ -283,19 +300,19 @@ fun MagnetDetailScreen(
                                 .height(44.dp)
                                 .clip(CircleShape)
                                 .background(colors.bgRecessed)
-                                .clickable(onClick = viewModel::toggleSelectMode),
+                                .clickable { showSaveToCloudSheet = true },
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = if (state.selectMode) Icons.Rounded.Check else Icons.Rounded.Download,
+                                imageVector = Icons.Rounded.CloudUpload,
                                 contentDescription = null,
                                 tint = colors.inkPrimary,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (state.selectMode) "完成选择" else "选择下载",
+                                text = "保存到云盘",
                                 color = colors.inkPrimary,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
@@ -513,6 +530,251 @@ fun MagnetDetailScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(text = "没有匹配的文件", color = colors.inkMuted, fontSize = 13.sp)
+                        }
+                    }
+                }
+
+                state.detailBrowseMode == DetailBrowseMode.FOLDER_TREE -> {
+                    item(key = "detail_breadcrumb") {
+                        val crumbs = state.currentFolderPath.split('/').filter { it.isNotBlank() }
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            item {
+                                Text(
+                                    text = "根目录",
+                                    color = if (crumbs.isEmpty()) colors.inkPrimary else colors.inkMuted,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (crumbs.isEmpty()) FontWeight.SemiBold else FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { viewModel.navigateToFolderPath("") }
+                                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                                )
+                            }
+                            itemsIndexed(crumbs) { idx, segment ->
+                                val targetPath = crumbs.take(idx + 1).joinToString("/")
+                                val isLast = idx == crumbs.lastIndex
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.ChevronRight, null, tint = colors.inkMuted, modifier = Modifier.size(14.dp))
+                                    Text(
+                                        text = segment,
+                                        color = if (isLast) colors.inkPrimary else colors.inkMuted,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { viewModel.navigateToFolderPath(targetPath) }
+                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.fileLayoutMode == FileLayoutMode.GRID) {
+                        val dirCards = state.folderChildDirs
+                        val fileCards = state.folderChildFiles
+                        val combined = dirCards.map { it to (null as TorrentFileEntry?) } +
+                            fileCards.map { ("" to 0) to it }
+                        items(combined.chunked(2)) { pair ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                pair.forEach { (dirEntry, fileEntry) ->
+                                    if (fileEntry == null) {
+                                        val (dirName, count) = dirEntry
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable { viewModel.enterFolder(dirName) },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(4f / 3f)
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(colors.bgSurface)
+                                                    .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    MagnetFolderIcon(size = MagnetFolderIconSize.LG)
+                                                    Text(
+                                                        text = "$count 项",
+                                                        color = colors.inkMuted,
+                                                        style = MaterialTheme.typography.labelMedium.tnum(),
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = dirName,
+                                                color = colors.inkPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp, end = 4.dp),
+                                            )
+                                        }
+                                    } else {
+                                        val ext = fileEntry.name.substringAfterLast('.', "").uppercase().take(5).ifBlank { "FILE" }
+                                        val bucket = TorrentClassifier.bucketForFile(fileEntry.name)
+                                        val thumb = state.metadata?.previewUrls?.getOrNull(fileEntry.index)
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable {
+                                                    when {
+                                                        state.selectMode -> viewModel.toggleFileSelection(fileEntry.index)
+                                                        bucket == DetailFileBucket.VIDEO -> onOpenVideoPlayer(state.infoHash, fileEntry.index)
+                                                        bucket == DetailFileBucket.IMAGE -> onOpenImageViewer(state.infoHash, 0)
+                                                        else -> viewModel.toggleFileSelection(fileEntry.index)
+                                                    }
+                                                },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(4f / 3f)
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(colors.bgSurface)
+                                                    .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (!thumb.isNullOrBlank() && (bucket == DetailFileBucket.VIDEO || bucket == DetailFileBucket.IMAGE)) {
+                                                    AsyncImage(
+                                                        model = thumb,
+                                                        contentDescription = fileEntry.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                } else {
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = when (bucket) {
+                                                                DetailFileBucket.VIDEO -> Icons.Rounded.PlayCircleOutline
+                                                                DetailFileBucket.IMAGE -> Icons.Rounded.Image
+                                                                else -> Icons.Rounded.Description
+                                                            },
+                                                            contentDescription = null,
+                                                            tint = colors.inkMuted,
+                                                            modifier = Modifier.size(30.dp),
+                                                        )
+                                                        Text(ext, color = colors.inkSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = fileEntry.name,
+                                                color = colors.inkPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp, end = 4.dp),
+                                            )
+                                            Text(
+                                                text = formatFileSize(fileEntry.sizeBytes),
+                                                color = colors.inkMuted,
+                                                style = MaterialTheme.typography.labelMedium.tnum(),
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    } else {
+                        items(state.folderChildDirs, key = { "fdir_${it.first}" }) { (dirName, count) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.enterFolder(dirName) }
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                MagnetFolderIcon(size = MagnetFolderIconSize.SM)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(dirName, color = colors.inkPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("$count 项", color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum())
+                                }
+                                OpticalChevronRight(tint = colors.inkMuted)
+                            }
+                        }
+                        itemsIndexed(state.folderChildFiles, key = { _, f -> "ffile_${f.index}" }) { idx, file ->
+                            val isSelected = file.index in state.selectedFileIndices
+                            val bucket = TorrentClassifier.bucketForFile(file.name)
+                            if (idx > 0) {
+                                Box(Modifier.fillMaxWidth().padding(start = 52.dp, end = 20.dp).height(0.5.dp).background(colors.hairline))
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        when {
+                                            state.selectMode -> viewModel.toggleFileSelection(file.index)
+                                            bucket == DetailFileBucket.VIDEO -> onOpenVideoPlayer(state.infoHash, file.index)
+                                            bucket == DetailFileBucket.IMAGE -> onOpenImageViewer(state.infoHash, 0)
+                                            else -> viewModel.toggleFileSelection(file.index)
+                                        }
+                                    }
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (state.selectMode) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isSelected) colors.actionBg else Color.Transparent)
+                                            .border(1.2.dp, if (isSelected) colors.actionBg else colors.inkMuted, CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (isSelected) Icon(Icons.Rounded.Check, null, tint = colors.actionFg, modifier = Modifier.size(13.dp))
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = when (bucket) {
+                                            DetailFileBucket.VIDEO -> Icons.Rounded.PlayCircleOutline
+                                            DetailFileBucket.IMAGE -> Icons.Rounded.Image
+                                            else -> Icons.AutoMirrored.Rounded.InsertDriveFile
+                                        },
+                                        contentDescription = null,
+                                        tint = colors.inkMuted,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(file.name, color = colors.inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(formatFileSize(file.sizeBytes), color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum())
+                                }
+                            }
                         }
                     }
                 }
@@ -804,6 +1066,14 @@ fun MagnetDetailScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
+                DetailSheetRow(Icons.Rounded.Download, if (state.selectMode) "退出选择下载" else "选择文件下载") {
+                    showMoreSheet = false
+                    viewModel.toggleSelectMode()
+                }
+                DetailSheetRow(Icons.Rounded.ViewAgenda, "浏览与排版模式") {
+                    showMoreSheet = false
+                    showViewOptionsSheet = true
+                }
                 DetailSheetRow(Icons.Rounded.ContentCopy, "复制磁力链接") {
                     showMoreSheet = false
                     copyMagnet()
@@ -833,6 +1103,135 @@ fun MagnetDetailScreen(
                 DetailSheetRow(Icons.Rounded.Info, "查看种子信息") {
                     showMoreSheet = false
                     showInfoSheet = true
+                }
+            }
+        }
+
+        // Save to Cloud Drive Target Folder Sheet
+        MagnetGlassBottomSheet(visible = showSaveToCloudSheet, onDismissRequest = { showSaveToCloudSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = "保存到云盘",
+                    color = colors.inkPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            showSaveToCloudSheet = false
+                            viewModel.saveToCloudDrive(null) { count ->
+                                Toast.makeText(context, "已保存 $count 个文件到云盘根目录", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MagnetFolderIcon(size = MagnetFolderIconSize.SM)
+                    Text("云盘根目录", color = colors.inkPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                state.vfsFolders.forEach { folder ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                showSaveToCloudSheet = false
+                                viewModel.saveToCloudDrive(folder.id) { count ->
+                                    Toast.makeText(context, "已保存 $count 个文件到「${folder.name}」", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MagnetFolderIcon(size = MagnetFolderIconSize.SM)
+                        Text(folder.name, color = colors.inkPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+
+        // Decoupled Browse Mode + Layout Mode Sheet
+        MagnetGlassBottomSheet(visible = showViewOptionsSheet, onDismissRequest = { showViewOptionsSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text("浏览与排版", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("目录浏览模式", color = colors.inkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        DetailBrowseMode.FOLDER_TREE to "文件夹层级",
+                        DetailBrowseMode.GROUPED_COLLAPSIBLE to "折叠分组",
+                    ).forEach { (mode, label) ->
+                        val active = state.detailBrowseMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) colors.actionBg else colors.bgRecessed)
+                                .clickable { viewModel.setBrowseMode(mode) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, color = if (active) colors.actionFg else colors.inkPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+                Text("文件排版模式", color = colors.inkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        FileLayoutMode.THUMBNAIL to "缩略图",
+                        FileLayoutMode.GRID to "双列网格",
+                        FileLayoutMode.COMPACT to "紧凑列表",
+                    ).forEach { (mode, label) ->
+                        val active = state.fileLayoutMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) colors.actionBg else colors.bgRecessed)
+                                .clickable { viewModel.setFileLayoutMode(mode) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, color = if (active) colors.actionFg else colors.inkPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+                if (state.fileLayoutMode == FileLayoutMode.THUMBNAIL) {
+                    Text("缩略图尺寸", color = colors.inkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            ThumbnailSize.SMALL to "小图",
+                            ThumbnailSize.MEDIUM to "中图",
+                            ThumbnailSize.LARGE to "大图",
+                        ).forEach { (size, label) ->
+                            val active = state.thumbnailSize == size
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (active) colors.actionBg else colors.bgRecessed)
+                                    .clickable { viewModel.setThumbnailSize(size) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(label, color = if (active) colors.actionFg else colors.inkPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
                 }
             }
         }

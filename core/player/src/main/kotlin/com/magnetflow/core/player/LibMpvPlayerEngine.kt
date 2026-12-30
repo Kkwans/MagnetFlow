@@ -47,13 +47,13 @@ class LibMpvPlayerEngine(
         runCatching { mpv?.detachSurface() }
     }
 
-    override fun open(url: String, startPositionMs: Long, skipIntroSec: Int) {
+    override fun open(url: String, startPositionMs: Long) {
         if (released) return
         val instance = mpv ?: run {
             _state.update { it.copy(isBuffering = false, error = "libmpv 初始化失败") }
             return
         }
-        val initialMs = SkipIntroController.initialSeekPositionMs(startPositionMs, skipIntroSec)
+        val initialMs = startPositionMs.coerceAtLeast(0L)
         runCatching {
             instance.setOptionString("start", if (initialMs > 0L) "+${initialMs / 1000.0}" else "0")
             instance.command(arrayOf("loadfile", url, "replace"))
@@ -80,7 +80,7 @@ class LibMpvPlayerEngine(
     }
 
     override fun setSpeed(speed: Float) {
-        val clamped = speed.coerceIn(0.25f, 4.0f)
+        val clamped = speed.coerceIn(0.10f, 5.00f)
         runCatching { mpv?.setPropertyDouble("speed", clamped.toDouble()) }
         _state.update { it.copy(playbackSpeed = clamped) }
     }
@@ -99,6 +99,14 @@ class LibMpvPlayerEngine(
         }
         _state.update { s ->
             s.copy(subtitleTracks = s.subtitleTracks.map { it.copy(selected = it.id == trackId) })
+        }
+    }
+
+    override fun addExternalSubtitle(path: String) {
+        if (released || path.isBlank()) return
+        runCatching {
+            mpv?.command(arrayOf("sub-add", path, "select"))
+            refreshTracksAndChapters()
         }
     }
 

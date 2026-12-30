@@ -34,12 +34,13 @@ interface PlayerEngine {
     val state: StateFlow<PlayerState>
     fun attachSurface(surface: Surface)
     fun detachSurface()
-    fun open(url: String, startPositionMs: Long = 0L, skipIntroSec: Int = 0)
+    fun open(url: String, startPositionMs: Long = 0L)
     fun play()
     fun pause()
     fun seekTo(positionMs: Long)
     fun setSpeed(speed: Float)
     fun selectAudioTrack(trackId: Int)
     fun selectSubtitleTrack(trackId: Int)
+    fun addExternalSubtitle(path: String)
     fun release()
 }

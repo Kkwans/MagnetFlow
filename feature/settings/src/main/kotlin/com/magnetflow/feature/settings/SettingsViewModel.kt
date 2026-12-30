@@ -4,10 +4,11 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.magnetflow.core.database.dao.BookmarkDao
-import com.magnetflow.core.database.dao.SearchSourceDao
+import com.magnetflow.core.database.dao.SearchHistoryDao
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.model.AppPreferences
 import com.magnetflow.core.model.GlassStyle
+import com.magnetflow.core.model.NavBarStyle
 import com.magnetflow.core.model.PlayerEngineType
 import com.magnetflow.core.model.ThemeMode
 import com.magnetflow.core.model.TorrentEngineType
@@ -18,6 +19,7 @@ import com.magnetflow.core.updater.InAppUpdateState
 import com.magnetflow.core.updater.InstallLaunchResult
 import com.magnetflow.core.updater.ReleaseUpdateInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -41,7 +43,7 @@ class SettingsViewModel @Inject constructor(
     private val preferencesRepository: AppPreferencesRepository,
     private val proxyConfigProvider: ProxyConfigProvider,
     private val bookmarkDao: BookmarkDao,
-    private val searchSourceDao: SearchSourceDao,
+    private val searchHistoryDao: SearchHistoryDao,
     private val updateManager: InAppUpdateManager,
 ) : ViewModel() {
 
@@ -58,16 +60,46 @@ class SettingsViewModel @Inject constructor(
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
     fun setSkinId(id: String) = viewModelScope.launch { preferencesRepository.setSkinId(id) }
     fun setGlassStyle(style: GlassStyle) = viewModelScope.launch { preferencesRepository.setGlassStyle(style) }
+    fun setNavBarStyle(style: NavBarStyle) = viewModelScope.launch { preferencesRepository.setNavBarStyle(style) }
     fun setAmbientGlow(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAmbientGlow(enabled) }
     fun setPlayerAmbientGlow(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setPlayerAmbientGlow(enabled) }
     fun setReducedMotion(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setReducedMotion(enabled) }
+    fun setPredictiveBackEnabled(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setPredictiveBackEnabled(enabled) }
+    fun setSwipeTabSwitch(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setSwipeTabSwitch(enabled) }
+    fun setHapticFeedback(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setHapticFeedback(enabled) }
     fun setClipboardAutoDetect(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setClipboardAutoDetect(enabled) }
     fun setAdFilterEnabled(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAdFilterEnabled(enabled) }
     fun setNsfwBlur(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setNsfwBlur(enabled) }
-    fun setSkipIntroSec(sec: Int) = viewModelScope.launch { preferencesRepository.setSkipIntroSec(sec) }
+    fun setLongPressSpeed(speed: Float) = viewModelScope.launch { preferencesRepository.setLongPressSpeed(speed) }
+    fun setDoubleTapSec(sec: Int) = viewModelScope.launch { preferencesRepository.setDoubleTapSec(sec) }
+    fun setControlsHideSec(sec: Int) = viewModelScope.launch { preferencesRepository.setControlsHideSec(sec) }
+    fun setLockHideSec(sec: Int) = viewModelScope.launch { preferencesRepository.setLockHideSec(sec) }
+    fun setRememberProgress(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setRememberProgress(enabled) }
+    fun setAutoPip(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAutoPip(enabled) }
     fun setPlayerEngine(engine: PlayerEngineType) = viewModelScope.launch { preferencesRepository.setPlayerEngine(engine) }
     fun setTorrentEngine(engine: TorrentEngineType) = viewModelScope.launch { preferencesRepository.setTorrentEngine(engine) }
+    fun setTorrServerUrl(url: String) = viewModelScope.launch { preferencesRepository.setTorrServerUrl(url.trim()) }
     fun setCacheSizeMb(mb: Int) = viewModelScope.launch { preferencesRepository.setCacheSizeMb(mb) }
+
+    fun clearSearchHistory() = viewModelScope.launch {
+        searchHistoryDao.clearAll()
+    }
+
+    fun clearCache(context: Context, onDone: (Long) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val streamDir = File(context.cacheDir, "stream_cache")
+            val subDir = File(context.cacheDir, "subtitles")
+            var freed = 0L
+            listOf(streamDir, subDir).forEach { dir ->
+                if (dir.exists()) {
+                    freed += dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+                    dir.deleteRecursively()
+                    dir.mkdirs()
+                }
+            }
+            onDone(freed)
+        }
+    }
 
     fun saveProxy(enabled: Boolean, type: String, host: String, port: Int) {
         viewModelScope.launch {

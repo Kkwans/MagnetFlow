@@ -12,17 +12,18 @@ import com.magnetflow.core.metadata.MetadataOrchestrator
 import com.magnetflow.core.metadata.TorrentClassifier
 import com.magnetflow.core.model.PlayerEngineType
 import com.magnetflow.core.model.TorrentFileEntry
-import com.magnetflow.core.player.ChapterInfo
 import com.magnetflow.core.player.LibMpvPlayerEngine
 import com.magnetflow.core.player.Media3PlayerEngine
+import com.magnetflow.core.player.OnlineSubtitleItem
+import com.magnetflow.core.player.OnlineSubtitleSearcher
 import com.magnetflow.core.player.PlayerEngine
 import com.magnetflow.core.player.PlayerState
-import com.magnetflow.core.player.SkipIntroController
 import com.magnetflow.core.player.SpriteSheetGenerator
 import com.magnetflow.core.search.InfoHashNormalizer
 import com.magnetflow.core.torrent.TorrentEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,15 +44,23 @@ data class VideoPlayerUiState(
     val playerState: PlayerState = PlayerState(),
     val activeEngineType: PlayerEngineType = PlayerEngineType.LIBMPV,
     val playerAmbientGlow: Boolean = true,
+    val longPressSpeed: Float = 3.0f,
+    val doubleTapSec: Int = 10,
+    val controlsHideSec: Int = 5,
+    val lockHideSec: Int = 3,
+    val rememberProgress: Boolean = true,
+    val autoPip: Boolean = false,
     val playlist: List<TorrentFileEntry> = emptyList(),
-    val skipIntroSec: Int = 0,
-    val activeOpChapter: ChapterInfo? = null,
     val spriteFrames: List<Bitmap?> = List(SpriteSheetGenerator.FRAME_COUNT) { null },
     val spriteTimestamps: List<Long> = emptyList(),
     val spriteExpanded: Boolean = false,
     val liveSpeedBytesPerSec: Long = 0L,
     val isUserSeeking: Boolean = false,
     val coverUrl: String? = null,
+    val isSearchingSubtitles: Boolean = false,
+    val onlineSubtitles: List<OnlineSubtitleItem> = emptyList(),
+    val subtitleSearchError: String? = null,
+    val subtitleMessage: String? = null,
 )
 
 @HiltViewModel
@@ -62,6 +71,7 @@ class VideoPlayerViewModel @Inject constructor(
     private val playbackHistoryDao: PlaybackHistoryDao,
     private val preferencesRepository: AppPreferencesRepository,
     private val spriteSheetGenerator: SpriteSheetGenerator,
+    private val onlineSubtitleSearcher: OnlineSubtitleSearcher,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(VideoPlayerUiState())
@@ -73,6 +83,15 @@ class VideoPlayerViewModel @Inject constructor(
     private var saveProgressJob: Job? = null
     private var currentLoadedKey: String? = null
 
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        _uiState.update {
+            it.copy(
+                isPreparing = false,
+                errorMessage = throwable.message ?: "播放器发生异常",
+            )
+        }
+    }
+
     fun activeEngine(): PlayerEngine? = engine
 
     fun load(infoHash: String, fileIndex: Int, forceReload: Boolean = false) {
@@ -83,13 +102,18 @@ class VideoPlayerViewModel @Inject constructor(
 
         _uiState.update { it.copy(infoHash = hash, fileIndex = fileIndex, isPreparing = true, errorMessage = null) }
 
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionHandler) {
             val prefs = preferencesRepository.preferences.first()
             _uiState.update {
                 it.copy(
-                    skipIntroSec = prefs.skipIntroSec,
                     activeEngineType = prefs.playerEngine,
                     playerAmbientGlow = prefs.playerAmbientGlow,
+                    longPressSpeed = prefs.longPressSpeed,
+                    doubleTapSec = prefs.doubleTapSec,
+                    controlsHideSec = prefs.controlsHideSec,
+                    lockHideSec = prefs.lockHideSec,
+                    rememberProgress = prefs.rememberProgress,
+                    autoPip = prefs.autoPip,
                 )
             }
 
@@ -119,7 +143,11 @@ class VideoPlayerViewModel @Inject constructor(
             }
 
             val handle = streamResult.getOrThrow()
-            val resumeMs = playbackHistoryDao.getByHash(hash)?.takeIf { it.fileIndex == handle.fileIndex }?.positionMs ?: 0L
+            val resumeMs = if (prefs.rememberProgress) {
+                playbackHistoryDao.getByHash(hash)?.takeIf { it.fileIndex == handle.fileIndex }?.positionMs ?: 0L
+            } else {
+                0L
+            }
 
             releaseEngineOnly()
             val created: PlayerEngine = when (prefs.playerEngine) {
@@ -127,23 +155,23 @@ class VideoPlayerViewModel @Inject constructor(
                 PlayerEngineType.LIBMPV -> LibMpvPlayerEngine(context)
             }
             engine = created
-            created.open(handle.streamUrl, startPositionMs = resumeMs, skipIntroSec = prefs.skipIntroSec)
+            created.open(handle.streamUrl, startPositionMs = resumeMs)
 
             _uiState.update { it.copy(streamUrl = handle.streamUrl, isPreparing = false) }
 
-            stateCollectJob = viewModelScope.launch {
+            stateCollectJob = viewModelScope.launch(exceptionHandler) {
                 created.state.collect { ps ->
-                    val op = SkipIntroController.activeOpeningChapter(ps.positionMs, ps.chapters)
-                    _uiState.update { it.copy(playerState = ps, activeOpChapter = op) }
+                    _uiState.update { it.copy(playerState = ps) }
                     if (ps.durationMs > 10_000L && spriteJob == null && _uiState.value.streamUrl != null) {
                         startSpriteGeneration(hash, handle.streamUrl, ps.durationMs)
                     }
                 }
             }
 
-            saveProgressJob = viewModelScope.launch {
+            saveProgressJob = viewModelScope.launch(exceptionHandler) {
                 while (true) {
                     delay(4_000L)
+                    if (!prefs.rememberProgress) continue
                     val ps = _uiState.value.playerState
                     if (ps.positionMs > 0L && ps.durationMs > 0L) {
                         playbackHistoryDao.upsert(
@@ -163,6 +191,56 @@ class VideoPlayerViewModel @Inject constructor(
         }
     }
 
+    fun playPrevEpisode() {
+        val state = _uiState.value
+        val idx = state.playlist.indexOfFirst { it.index == state.fileIndex }
+        if (idx > 0) {
+            load(state.infoHash, state.playlist[idx - 1].index, forceReload = true)
+        }
+    }
+
+    fun playNextEpisode() {
+        val state = _uiState.value
+        val idx = state.playlist.indexOfFirst { it.index == state.fileIndex }
+        if (idx >= 0 && idx < state.playlist.lastIndex) {
+            load(state.infoHash, state.playlist[idx + 1].index, forceReload = true)
+        }
+    }
+
+    fun searchOnlineSubtitles(query: String) {
+        val target = query.ifBlank { _uiState.value.title }
+        if (target.isBlank()) return
+        _uiState.update { it.copy(isSearchingSubtitles = true, subtitleSearchError = null, subtitleMessage = null) }
+        viewModelScope.launch(exceptionHandler) {
+            val found = onlineSubtitleSearcher.search(target)
+            _uiState.update {
+                it.copy(
+                    isSearchingSubtitles = false,
+                    onlineSubtitles = found,
+                    subtitleSearchError = if (found.isEmpty()) "未找到匹配字幕" else null,
+                )
+            }
+        }
+    }
+
+    fun downloadAndAttachSubtitle(item: OnlineSubtitleItem) {
+        _uiState.update { it.copy(subtitleMessage = "正在下载字幕…") }
+        viewModelScope.launch(exceptionHandler) {
+            onlineSubtitleSearcher.download(item)
+                .onSuccess { file ->
+                    engine?.addExternalSubtitle(file.absolutePath)
+                    _uiState.update { it.copy(subtitleMessage = "已加载字幕：${item.title}") }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(subtitleMessage = err.message ?: "下载字幕失败") }
+                }
+        }
+    }
+
+    fun clearSubtitleMessage() {
+        _uiState.update { it.copy(subtitleMessage = null) }
+    }
+
     fun switchEngineAndRetry() {
         val current = _uiState.value
         val next = if (current.activeEngineType == PlayerEngineType.LIBMPV) {
@@ -170,14 +248,14 @@ class VideoPlayerViewModel @Inject constructor(
         } else {
             PlayerEngineType.LIBMPV
         }
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionHandler) {
             preferencesRepository.setPlayerEngine(next)
             load(current.infoHash, current.fileIndex, forceReload = true)
         }
     }
 
     private fun startSpriteGeneration(hash: String, streamUrl: String, durationMs: Long) {
-        spriteJob = viewModelScope.launch {
+        spriteJob = viewModelScope.launch(exceptionHandler) {
             val stamps = MutableList(SpriteSheetGenerator.FRAME_COUNT) { idx ->
                 val ratio = 0.05 + (0.90 * idx / (SpriteSheetGenerator.FRAME_COUNT - 1))
                 (durationMs * ratio).toLong()
@@ -220,7 +298,7 @@ class VideoPlayerViewModel @Inject constructor(
     }
 
     fun setSpeed(speed: Float) {
-        engine?.setSpeed(speed)
+        engine?.setSpeed(speed.coerceIn(0.10f, 5.00f))
     }
 
     fun selectAudioTrack(id: Int) {
@@ -231,16 +309,9 @@ class VideoPlayerViewModel @Inject constructor(
         engine?.selectSubtitleTrack(id)
     }
 
-    fun setSkipIntroSec(sec: Int) {
-        _uiState.update { it.copy(skipIntroSec = sec) }
-        viewModelScope.launch { preferencesRepository.setSkipIntroSec(sec) }
-    }
-
-    fun skipActiveOpeningChapter() {
-        val state = _uiState.value
-        val op = state.activeOpChapter ?: return
-        val target = SkipIntroController.nextSkipTargetMs(op, state.playerState.chapters)
-        seekTo(target)
+    fun setPlayerAmbientGlow(enabled: Boolean) {
+        _uiState.update { it.copy(playerAmbientGlow = enabled) }
+        viewModelScope.launch(exceptionHandler) { preferencesRepository.setPlayerAmbientGlow(enabled) }
     }
 
     fun toggleSpriteExpanded() {

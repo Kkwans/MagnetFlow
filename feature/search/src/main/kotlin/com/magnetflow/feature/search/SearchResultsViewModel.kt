@@ -68,6 +68,8 @@ data class SearchResultsUiState(
     val displayedItems: List<MagnetItem> = emptyList(),
     val bookmarkedHashes: Set<String> = emptySet(),
     val statusMessage: String? = null,
+    val pendingNewCount: Int = 0,
+    val isLoadingMore: Boolean = false,
 ) {
     companion object {
         const val ALL_TAB_ID = "ALL"
@@ -85,6 +87,10 @@ private data class InternalSearchState(
     val itemsBySource: Map<String, List<MagnetItem>> = emptyMap(),
     val sourceTabs: Map<String, SourceTabState> = emptyMap(),
     val statusMessage: String? = null,
+    val lockedOrderHashes: List<String> = emptyList(),
+    val isOrderLocked: Boolean = false,
+    val currentPageIndex: Int = 0,
+    val isLoadingMore: Boolean = false,
 )
 
 @HiltViewModel
@@ -115,10 +121,23 @@ class SearchResultsViewModel @Inject constructor(
         val sortedBySource = state.itemsBySource.mapValues { (sid, list) ->
             MagnetItemMerger.mergeAndSort(mapOf(sid to list), state.sortMode)
         }
-        val displayed = if (state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
+        val rawDisplayed = if (state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
             mergedAll
         } else {
             sortedBySource[state.activeSourceTab].orEmpty()
+        }
+
+        // Anti-jump streaming append: keep existing displayed items stable while user browses
+        val displayed: List<MagnetItem>
+        val pendingNewCount: Int
+        if (state.isOrderLocked && state.lockedOrderHashes.isNotEmpty() && state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
+            val byKey = rawDisplayed.associateBy { it.infoHash.ifBlank { it.title } }
+            val lockedSet = state.lockedOrderHashes.toHashSet()
+            displayed = state.lockedOrderHashes.mapNotNull { byKey[it] }
+            pendingNewCount = rawDisplayed.count { it.infoHash.ifBlank { it.title } !in lockedSet }
+        } else {
+            displayed = rawDisplayed
+            pendingNewCount = 0
         }
 
         // Smart 4-tier dynamic tab ordering (v10 spec):
@@ -158,6 +177,8 @@ class SearchResultsViewModel @Inject constructor(
             displayedItems = displayed,
             bookmarkedHashes = bookmarks.mapTo(mutableSetOf()) { it.infoHash },
             statusMessage = state.statusMessage,
+            pendingNewCount = pendingNewCount,
+            isLoadingMore = state.isLoadingMore,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -258,6 +279,10 @@ class SearchResultsViewModel @Inject constructor(
                 itemsBySource = emptyMap(),
                 sourceTabs = emptyMap(),
                 statusMessage = null,
+                lockedOrderHashes = emptyList(),
+                isOrderLocked = false,
+                currentPageIndex = 0,
+                isLoadingMore = false,
             )
         }
 
@@ -324,21 +349,32 @@ class SearchResultsViewModel @Inject constructor(
             is SearchEvent.SourceSucceeded -> {
                 internalState.update { state ->
                     val itemsMap = state.itemsBySource.toMutableMap()
-                    itemsMap[event.sourceId] = event.items
+                    val existing = itemsMap[event.sourceId].orEmpty()
+                    val merged = (existing + event.items).distinctBy { it.infoHash.ifBlank { "${it.title}|${it.detailUrl}" } }
+                    itemsMap[event.sourceId] = merged
                     val tabsMap = state.sourceTabs.toMutableMap()
                     val current = tabsMap[event.sourceId]
                         ?: SourceTabState(event.sourceId, event.sourceName)
                     tabsMap[event.sourceId] = current.copy(
-                        count = event.items.size,
+                        count = merged.size,
                         isLoading = false,
                         status = SourceStatus.OK,
                         latencyMs = event.latencyMs,
                         errorMessage = null,
                     )
+                    // Lock order once we have our first batch of results so incoming sources never jump scroll
+                    val shouldLockNow = state.isOrderLocked || (incrementProgress && itemsMap.values.sumOf { it.size } >= 8)
+                    val nextLocked = if (!state.isOrderLocked && shouldLockNow) {
+                        MagnetItemMerger.mergeAndSort(itemsMap, state.sortMode).map { it.infoHash.ifBlank { it.title } }
+                    } else {
+                        state.lockedOrderHashes
+                    }
                     state.copy(
                         itemsBySource = itemsMap,
                         sourceTabs = tabsMap,
                         completedSources = if (incrementProgress) state.completedSources + 1 else state.completedSources,
+                        isOrderLocked = shouldLockNow,
+                        lockedOrderHashes = nextLocked,
                     )
                 }
                 viewModelScope.launch {
@@ -425,7 +461,43 @@ class SearchResultsViewModel @Inject constructor(
     }
 
     fun selectSortMode(mode: SearchSortMode) {
-        internalState.update { it.copy(sortMode = mode) }
+        internalState.update { it.copy(sortMode = mode, isOrderLocked = false, lockedOrderHashes = emptyList()) }
+    }
+
+    fun applyPendingReorder() {
+        internalState.update { state ->
+            val sortedKeys = MagnetItemMerger.mergeAndSort(state.itemsBySource, state.sortMode)
+                .map { it.infoHash.ifBlank { it.title } }
+            state.copy(
+                lockedOrderHashes = sortedKeys,
+                isOrderLocked = false,
+            )
+        }
+    }
+
+    fun loadNextPage() {
+        val state = internalState.value
+        if (state.isLoadingMore || state.isSearching || state.query.isBlank()) return
+        val nextPage = state.currentPageIndex + 1
+        val targetSources = if (state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
+            state.sourceTabs.values
+                .filter { it.status == SourceStatus.OK && it.count > 0 }
+                .mapNotNull { loadedSourcesById[it.sourceId] }
+        } else {
+            listOfNotNull(loadedSourcesById[state.activeSourceTab])
+        }
+        if (targetSources.isEmpty()) return
+
+        internalState.update { it.copy(isLoadingMore = true, currentPageIndex = nextPage) }
+        viewModelScope.launch {
+            try {
+                searchEngine.search(state.query, targetSources, pageIndex = nextPage).collect { event ->
+                    handleSearchEvent(state.query, event, incrementProgress = false)
+                }
+            } finally {
+                internalState.update { it.copy(isLoadingMore = false) }
+            }
+        }
     }
 
     fun toggleViewMode() {

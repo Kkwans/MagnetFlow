@@ -39,6 +39,9 @@ interface SearchSourceDao {
     @Upsert
     suspend fun upsertAll(sources: List<SearchSourceEntity>)
 
+    @Query("DELETE FROM search_sources WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     @Query("UPDATE search_sources SET enabled = :enabled, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setEnabled(id: String, enabled: Boolean, updatedAt: Long)
 

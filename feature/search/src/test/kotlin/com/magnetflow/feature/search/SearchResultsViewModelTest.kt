@@ -56,6 +56,7 @@ private class FakeSourceDao(private val list: List<SearchSourceEntity>) : Search
     override suspend fun count(): Int = list.size
     override suspend fun insertAllIgnore(sources: List<SearchSourceEntity>): List<Long> = emptyList()
     override suspend fun upsertAll(sources: List<SearchSourceEntity>) = Unit
+    override suspend fun deleteById(id: String) = Unit
     override suspend fun setEnabled(id: String, enabled: Boolean, updatedAt: Long) = Unit
     override suspend fun setEnabledByIds(ids: List<String>, enabled: Boolean, updatedAt: Long) = Unit
     override suspend fun setEnabledByRegion(region: String, enabled: Boolean, updatedAt: Long) = Unit

@@ -97,6 +97,10 @@ class JLibtorrentLocalEngine @Inject constructor(
             setBoolean(com.frostwire.jlibtorrent.swig.settings_pack.bool_types.enable_lsd.swigValue(), true)
             setBoolean(com.frostwire.jlibtorrent.swig.settings_pack.bool_types.enable_natpmp.swigValue(), true)
             setBoolean(com.frostwire.jlibtorrent.swig.settings_pack.bool_types.enable_upnp.swigValue(), true)
+            setBoolean(com.frostwire.jlibtorrent.swig.settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
+            setBoolean(com.frostwire.jlibtorrent.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+            setInteger(com.frostwire.jlibtorrent.swig.settings_pack.int_types.connections_limit.swigValue(), 300)
+            setInteger(com.frostwire.jlibtorrent.swig.settings_pack.int_types.active_downloads.swigValue(), 4)
         }
         sm.start(SessionParams(settings))
         sessionManager = sm
@@ -476,16 +480,17 @@ class JLibtorrentLocalEngine @Inject constructor(
     private fun prioritizeHeadAndTail(ti: TorrentInfo, handle: TorrentHandle, fileIndex: Int) {
         val fileSize = ti.files().fileSize(fileIndex)
         if (fileSize <= 0L) return
-        val headEnd = (fileSize * 2 / 100).coerceAtLeast(1024 * 1024L).coerceAtMost(fileSize)
-        val tailStart = (fileSize - (fileSize * 1 / 100).coerceAtLeast(512 * 1024L)).coerceAtLeast(0L)
+        // 32MB sliding window ahead of start offset for fast streaming start & seek
+        val headEnd = (32L * 1024L * 1024L).coerceAtMost(fileSize)
+        val tailStart = (fileSize - (fileSize * 1 / 100).coerceAtLeast(1024L * 1024L)).coerceAtLeast(0L)
         val headPiece = ti.mapFile(fileIndex, 0L, 1).piece()
         val headEndPiece = ti.mapFile(fileIndex, (headEnd - 1L).coerceAtLeast(0L), 1).piece()
         for (p in headPiece..headEndPiece) {
-            handle.setPieceDeadline(p, (p - headPiece) * 150)
+            handle.setPieceDeadline(p, (p - headPiece) * 100)
         }
         val tailPiece = ti.mapFile(fileIndex, tailStart, 1).piece()
         if (tailPiece < ti.numPieces()) {
-            handle.setPieceDeadline(tailPiece, 1_500)
+            handle.setPieceDeadline(tailPiece, 1_000)
         }
     }
 
@@ -552,6 +557,13 @@ class JLibtorrentLocalEngine @Inject constructor(
             "http://tracker.opentrackr.org:1337/announce",
             "https://tracker.tamersunion.org:443/announce",
             "udp://p4p.arenabg.com:1337/announce",
+            "udp://tracker.internetwarriors.net:1337/announce",
+            "udp://tracker.leechers-paradise.org:6969/announce",
+            "udp://tracker.coppersurfer.tk:6969/announce",
+            "udp://tracker.cyberia.is:6969/announce",
+            "udp://tracker.auctor.tv:6969/announce",
+            "udp://retracker01-msk-virt.corbina.net:80/announce",
+            "http://tracker.openbittorrent.com:80/announce",
         )
 
         fun enrichMagnetWithTrackers(infoHash: String, rawMagnet: String): String {

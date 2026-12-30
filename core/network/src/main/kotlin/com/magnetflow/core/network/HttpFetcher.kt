@@ -49,6 +49,21 @@ class OkHttpFetcher @Inject constructor(
         }
         val client = clientBuilder.build()
 
+        val initialMethod = if (request.method.equals("POST", ignoreCase = true)) "POST" else "GET"
+        val firstResponse = executeSingle(client, request, initialMethod)
+
+        // Some Magnet-Robot sites define POST in site JSON but newer mirrors return 405; retry GET once
+        if (initialMethod == "POST" && firstResponse.statusCode == 405) {
+            return@withContext executeSingle(client, request, "GET")
+        }
+        firstResponse
+    }
+
+    private fun executeSingle(
+        client: OkHttpClient,
+        request: HttpRequest,
+        method: String,
+    ): HttpResponse {
         val reqBuilder = Request.Builder().url(request.url)
         val parsedUri = runCatching { URI(request.url) }.getOrNull()
         val parsedHost = parsedUri?.host
@@ -60,33 +75,55 @@ class OkHttpFetcher @Inject constructor(
         val injectedUa = parsedHost?.let { cookieJar.getCustomUserAgent(it) }
 
         var hasUserAgent = false
+        var hasAccept = false
+        var hasAcceptLanguage = false
+        var hasReferer = false
+        var hasOrigin = false
+
         for ((k, v) in request.headers) {
             if (k.equals("Host", ignoreCase = true)) continue
+            if (k.equals("Content-Length", ignoreCase = true)) continue
             when {
                 k.equals("Origin", ignoreCase = true) && activeOrigin != null -> {
+                    hasOrigin = true
                     reqBuilder.header(k, activeOrigin)
                 }
                 k.equals("Referer", ignoreCase = true) && activeOrigin != null -> {
+                    hasReferer = true
                     reqBuilder.header(k, "$activeOrigin/")
                 }
                 k.equals("User-Agent", ignoreCase = true) -> {
                     hasUserAgent = true
                     reqBuilder.header(k, injectedUa ?: v)
                 }
+                k.equals("Accept", ignoreCase = true) -> {
+                    hasAccept = true
+                    reqBuilder.header(k, v)
+                }
+                k.equals("Accept-Language", ignoreCase = true) -> {
+                    hasAcceptLanguage = true
+                    reqBuilder.header(k, v)
+                }
                 else -> reqBuilder.header(k, v)
             }
         }
         if (!hasUserAgent) {
-            reqBuilder.header("User-Agent", injectedUa ?: DEFAULT_USER_AGENT)
+            reqBuilder.header("User-Agent", injectedUa ?: DEFAULT_DESKTOP_USER_AGENT)
+        }
+        if (!hasAccept) {
+            reqBuilder.header("Accept", DEFAULT_ACCEPT)
+        }
+        if (!hasAcceptLanguage) {
+            reqBuilder.header("Accept-Language", DEFAULT_ACCEPT_LANGUAGE)
+        }
+        if (!hasReferer && activeOrigin != null) {
+            reqBuilder.header("Referer", "$activeOrigin/")
+        }
+        if (!hasOrigin && method == "POST" && activeOrigin != null) {
+            reqBuilder.header("Origin", activeOrigin)
         }
 
-        val effectiveMethod = if (request.method.equals("POST", ignoreCase = true) && request.formBody.isEmpty()) {
-            "GET"
-        } else {
-            request.method
-        }
-
-        if (effectiveMethod.equals("POST", ignoreCase = true)) {
+        if (method == "POST") {
             val form = FormBody.Builder().apply {
                 request.formBody.forEach { (k, v) -> add(k, v) }
             }.build()
@@ -96,7 +133,7 @@ class OkHttpFetcher @Inject constructor(
         }
 
         val start = System.nanoTime()
-        client.newCall(reqBuilder.build()).execute().use { response ->
+        return client.newCall(reqBuilder.build()).execute().use { response ->
             val latencyMs = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(0L)
             HttpResponse(
                 statusCode = response.code,
@@ -108,7 +145,11 @@ class OkHttpFetcher @Inject constructor(
     }
 
     companion object {
-        const val DEFAULT_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+        const val DEFAULT_DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        const val DEFAULT_ACCEPT =
+            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+        const val DEFAULT_ACCEPT_LANGUAGE =
+            "zh-CN,zh;q=0.9,en;q=0.8"
     }
 }

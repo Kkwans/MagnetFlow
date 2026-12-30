@@ -7,15 +7,18 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Layers
@@ -33,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -48,9 +52,13 @@ import com.magnetflow.core.designsystem.adaptive.MagnetSplitWorkspace
 import com.magnetflow.core.designsystem.adaptive.MagnetTabletLayoutStore
 import com.magnetflow.core.designsystem.adaptive.rememberMagnetSplitWorkspaceState
 import com.magnetflow.core.designsystem.glass.LocalMagnetSheetHost
+import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.glass.MagnetGlassSheetHostOverlay
 import com.magnetflow.core.designsystem.glass.MagnetSheetHostState
 import com.magnetflow.core.designsystem.theme.MagnetTheme
+import com.magnetflow.core.model.ClipboardMonitor
+import com.magnetflow.core.model.MagnetNavPayloadStore
+import com.magnetflow.core.model.NavBarStyle
 import com.magnetflow.core.model.ThemeMode
 import com.magnetflow.feature.detail.MagnetDetailScreen
 import com.magnetflow.feature.home.HomeScreen
@@ -71,7 +79,12 @@ private val PredictiveEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 @Composable
 fun MagnetFlowNavHost(
     currentThemeMode: ThemeMode = ThemeMode.FOLLOW_SYSTEM,
+    navBarStyle: NavBarStyle = NavBarStyle.FLOATING_PILL,
+    predictiveBackEnabled: Boolean = true,
     onSetThemeMode: suspend (ThemeMode) -> Unit = {},
+    clipboardPrompt: ClipboardMonitor.DetectedMagnet? = null,
+    onDismissClipboard: () -> Unit = {},
+    onOpenClipboardMagnet: (ClipboardMonitor.DetectedMagnet) -> Unit = {},
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
 ) {
@@ -132,6 +145,11 @@ fun MagnetFlowNavHost(
         }
     }
 
+    fun navigateToDetail(infoHash: String, magnetUri: String) {
+        MagnetNavPayloadStore.put(infoHash = infoHash, magnetUri = magnetUri)
+        navController.navigate(MagnetDetailRoute(infoHash = infoHash.trim().lowercase()))
+    }
+
     fun cycleThemeMode() {
         val next = when (currentThemeMode) {
             ThemeMode.FOLLOW_SYSTEM -> ThemeMode.LIGHT
@@ -141,8 +159,29 @@ fun MagnetFlowNavHost(
         scope.launch { onSetThemeMode(next) }
     }
 
-    // Single appHazeState (NO nested dual fullscreen hazeSource!)
-    // Activated only when bottom bar or a modal sheet is visible so predictive back stays 120Hz silky
+    val slideEnter = if (predictiveBackEnabled) {
+        slideInHorizontally(tween(260, easing = PredictiveEasing)) { it } + fadeIn(tween(180))
+    } else {
+        fadeIn(tween(140))
+    }
+    val slideExit = if (predictiveBackEnabled) {
+        slideOutHorizontally(tween(260, easing = PredictiveEasing)) { -it / 4 } + fadeOut(tween(180))
+    } else {
+        fadeOut(tween(120))
+    }
+    val popEnter = if (predictiveBackEnabled) {
+        slideInHorizontally(tween(240, easing = PredictiveEasing)) { -it / 4 } + fadeIn(tween(160))
+    } else {
+        fadeIn(tween(140))
+    }
+    val popExit = if (predictiveBackEnabled) {
+        slideOutHorizontally(tween(240, easing = PredictiveEasing)) { it } + fadeOut(tween(180))
+    } else {
+        fadeOut(tween(120))
+    }
+
+    // FIX Haze 2.0 self-reference: hazeSource ONLY wraps the NavHost content Box;
+    // MagnetBottomNavBar is a SIBLING overlay so live blur renders crisply (never 100% transparent).
     val appHazeState = rememberHazeState()
     val sheetHostState = remember { MagnetSheetHostState() }
     val shouldCaptureHaze = showBottomBar || sheetHostState.hasVisibleSheet
@@ -164,11 +203,7 @@ fun MagnetFlowNavHost(
                     },
                 ),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (shouldCaptureHaze) Modifier.hazeSource(appHazeState) else Modifier),
-            ) {
+            Row(modifier = Modifier.fillMaxSize()) {
                 if (useSideRail) {
                     val selectedTab = activeTopTab ?: MagnetTopTab.HOME
                     if (sidebarExpanded && canToggleSidebar) {
@@ -210,300 +245,344 @@ fun MagnetFlowNavHost(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = HomeRoute,
-                        modifier = Modifier.fillMaxSize(),
-                        enterTransition = { fadeIn(tween(140)) },
-                        exitTransition = { fadeOut(tween(120)) },
-                        popEnterTransition = { fadeIn(tween(140)) },
-                        popExitTransition = { fadeOut(tween(120)) },
+                    // hazeSource wraps ONLY NavHost content, NEVER MagnetBottomNavBar
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (shouldCaptureHaze) Modifier.hazeSource(appHazeState) else Modifier),
                     ) {
-                        composable<HomeRoute> {
-                            HomeScreen(
-                                onOpenSearchEntry = { navController.navigate(SearchEntryRoute) },
-                                onOpenDetail = { infoHash, magnetUri ->
-                                    navController.navigate(MagnetDetailRoute(infoHash = infoHash, magnetUri = magnetUri))
-                                },
-                                onOpenPlayer = { infoHash, fileIndex ->
-                                    navController.navigate(VideoPlayerRoute(infoHash = infoHash, fileIndex = fileIndex))
-                                },
-                                onOpenLibrary = { navigateTopTab(MagnetTopTab.LIBRARY) },
-                            )
-                        }
-                        composable<LibraryRoute> { entry ->
-                            val route = entry.toRoute<LibraryRoute>()
-                            if (windowLayout.useDualPane) {
-                                val splitState = rememberMagnetSplitWorkspaceState(
-                                    sceneKey = "library",
-                                    spec = MagnetSplitPaneSpec(defaultRatio = 0.42f, minLeftDp = 320f, minRightDp = 360f),
-                                )
-                                var selectedDetail by remember { mutableStateOf<Pair<String, String>?>(null) }
-                                MagnetSplitWorkspace(
-                                    state = splitState,
-                                    listPane = {
-                                        LibraryScreen(
-                                            initialTab = route.initialTab,
-                                            onOpenDetail = { hash, uri -> selectedDetail = hash to uri },
-                                            onOpenPlayer = { hash, idx ->
-                                                navController.navigate(VideoPlayerRoute(infoHash = hash, fileIndex = idx))
-                                            },
-                                        )
-                                    },
-                                    detailPane = {
-                                        val sel = selectedDetail
-                                        if (sel != null) {
-                                            MagnetDetailScreen(
-                                                infoHash = sel.first,
-                                                magnetUri = sel.second,
-                                                embeddedInSplitPane = true,
-                                                onBack = { selectedDetail = null },
-                                                onOpenVideoPlayer = { hash, idx ->
-                                                    navController.navigate(VideoPlayerRoute(infoHash = hash, fileIndex = idx))
-                                                },
-                                                onOpenImageViewer = { hash, start ->
-                                                    navController.navigate(ImageViewerRoute(infoHash = hash, startIndex = start))
-                                                },
-                                                onOpenDownloads = {
-                                                    navController.navigate(LibraryRoute(initialTab = 1)) {
-                                                        launchSingleTop = true
-                                                    }
-                                                },
-                                            )
-                                        } else {
-                                            SplitDetailPlaceholder("选择左侧资源查看详情与文件树")
-                                        }
-                                    },
-                                )
-                            } else {
-                                LibraryScreen(
-                                    initialTab = route.initialTab,
-                                    onOpenDetail = { infoHash, magnetUri ->
-                                        navController.navigate(MagnetDetailRoute(infoHash = infoHash, magnetUri = magnetUri))
-                                    },
+                        NavHost(
+                            navController = navController,
+                            startDestination = HomeRoute,
+                            modifier = Modifier.fillMaxSize(),
+                            enterTransition = { fadeIn(tween(140)) },
+                            exitTransition = { fadeOut(tween(120)) },
+                            popEnterTransition = { fadeIn(tween(140)) },
+                            popExitTransition = { fadeOut(tween(120)) },
+                        ) {
+                            composable<HomeRoute> {
+                                HomeScreen(
+                                    onOpenSearchEntry = { navController.navigate(SearchEntryRoute) },
+                                    onOpenDetail = ::navigateToDetail,
                                     onOpenPlayer = { infoHash, fileIndex ->
                                         navController.navigate(VideoPlayerRoute(infoHash = infoHash, fileIndex = fileIndex))
                                     },
+                                    onOpenLibrary = { navigateTopTab(MagnetTopTab.LIBRARY) },
                                 )
                             }
-                        }
-                        composable<SourcesRoute> {
-                            SourcesScreen(
-                                onOpenSourceDetail = { sourceId ->
-                                    navController.navigate(SourceDetailRoute(sourceId = sourceId))
-                                },
-                            )
-                        }
-                        composable<SourceDetailRoute>(
-                            enterTransition = {
-                                slideInHorizontally(tween(260, easing = PredictiveEasing)) { it } + fadeIn(tween(180))
-                            },
-                            exitTransition = {
-                                slideOutHorizontally(tween(260, easing = PredictiveEasing)) { -it / 4 } + fadeOut(tween(180))
-                            },
-                            popEnterTransition = {
-                                slideInHorizontally(tween(240, easing = PredictiveEasing)) { -it / 4 } + fadeIn(tween(160))
-                            },
-                            popExitTransition = {
-                                slideOutHorizontally(tween(240, easing = PredictiveEasing)) { it } + fadeOut(tween(180))
-                            },
-                        ) { entry ->
-                            val route = entry.toRoute<SourceDetailRoute>()
-                            SourceDetailScreen(
-                                sourceId = route.sourceId,
-                                onBack = { navController.popBackStack() },
-                                onRerunSearch = { query ->
-                                    navController.navigate(SearchResultsRoute(query = query))
-                                },
-                            )
-                        }
-                        composable<SettingsRoute> {
-                            SettingsScreen()
-                        }
-                        composable<SearchEntryRoute>(
-                            enterTransition = {
-                                slideInHorizontally(tween(260, easing = PredictiveEasing)) { it } + fadeIn(tween(180))
-                            },
-                            exitTransition = {
-                                slideOutHorizontally(tween(260, easing = PredictiveEasing)) { -it / 4 } + fadeOut(tween(180))
-                            },
-                            popEnterTransition = {
-                                slideInHorizontally(tween(240, easing = PredictiveEasing)) { -it / 4 } + fadeIn(tween(160))
-                            },
-                            popExitTransition = {
-                                slideOutHorizontally(tween(240, easing = PredictiveEasing)) { it } + fadeOut(tween(180))
-                            },
-                        ) {
-                            SearchEntryScreen(
-                                onBack = { navController.popBackStack() },
-                                onRunSearch = { query ->
-                                    navController.navigate(SearchResultsRoute(query = query)) {
-                                        popUpTo<SearchEntryRoute> { inclusive = true }
-                                    }
-                                },
-                                onOpenMagnet = { infoHash, magnetUri ->
-                                    navController.navigate(MagnetDetailRoute(infoHash = infoHash, magnetUri = magnetUri))
-                                },
-                            )
-                        }
-                        composable<SearchResultsRoute>(
-                            enterTransition = {
-                                slideInHorizontally(tween(260, easing = PredictiveEasing)) { it } + fadeIn(tween(180))
-                            },
-                            exitTransition = {
-                                slideOutHorizontally(tween(260, easing = PredictiveEasing)) { -it / 4 } + fadeOut(tween(180))
-                            },
-                            popEnterTransition = {
-                                slideInHorizontally(tween(240, easing = PredictiveEasing)) { -it / 4 } + fadeIn(tween(160))
-                            },
-                            popExitTransition = {
-                                slideOutHorizontally(tween(240, easing = PredictiveEasing)) { it } + fadeOut(tween(180))
-                            },
-                        ) { entry ->
-                            val route = entry.toRoute<SearchResultsRoute>()
-                            if (windowLayout.useDualPane) {
-                                val splitState = rememberMagnetSplitWorkspaceState(
-                                    sceneKey = "search_results",
-                                    spec = MagnetSplitPaneSpec(defaultRatio = 0.45f, minLeftDp = 340f, minRightDp = 360f),
-                                )
-                                var selectedDetail by remember { mutableStateOf<Pair<String, String>?>(null) }
-                                MagnetSplitWorkspace(
-                                    state = splitState,
-                                    listPane = {
-                                        SearchResultsScreen(
-                                            query = route.query,
-                                            onBack = { navController.popBackStack() },
-                                            onEditQuery = {
-                                                navController.navigate(SearchEntryRoute) {
-                                                    popUpTo<SearchResultsRoute> { inclusive = true }
-                                                }
-                                            },
-                                            onOpenDetail = { hash, uri -> selectedDetail = hash to uri },
-                                            onOpenSourceDetail = { sid ->
-                                                navController.navigate(SourceDetailRoute(sourceId = sid))
-                                            },
-                                        )
-                                    },
-                                    detailPane = {
-                                        val sel = selectedDetail
-                                        if (sel != null) {
-                                            MagnetDetailScreen(
-                                                infoHash = sel.first,
-                                                magnetUri = sel.second,
-                                                embeddedInSplitPane = true,
-                                                onBack = { selectedDetail = null },
-                                                onOpenVideoPlayer = { hash, idx ->
+                            composable<LibraryRoute> { entry ->
+                                val route = entry.toRoute<LibraryRoute>()
+                                if (windowLayout.useDualPane) {
+                                    val splitState = rememberMagnetSplitWorkspaceState(
+                                        sceneKey = "library",
+                                        spec = MagnetSplitPaneSpec(defaultRatio = 0.42f, minLeftDp = 320f, minRightDp = 360f),
+                                    )
+                                    var selectedDetail by remember { mutableStateOf<Pair<String, String>?>(null) }
+                                    MagnetSplitWorkspace(
+                                        state = splitState,
+                                        listPane = {
+                                            LibraryScreen(
+                                                initialTab = route.initialTab,
+                                                onOpenDetail = { hash, uri ->
+                                                    MagnetNavPayloadStore.put(hash, uri)
+                                                    selectedDetail = hash to uri
+                                                },
+                                                onOpenPlayer = { hash, idx ->
                                                     navController.navigate(VideoPlayerRoute(infoHash = hash, fileIndex = idx))
                                                 },
-                                                onOpenImageViewer = { hash, start ->
-                                                    navController.navigate(ImageViewerRoute(infoHash = hash, startIndex = start))
-                                                },
-                                                onOpenDownloads = {
-                                                    navController.navigate(LibraryRoute(initialTab = 1)) {
-                                                        popUpTo<HomeRoute> { saveState = true }
-                                                        launchSingleTop = true
-                                                    }
-                                                },
                                             )
-                                        } else {
-                                            SplitDetailPlaceholder("选择左侧磁力资源查看详情与在线播放")
-                                        }
-                                    },
-                                )
-                            } else {
-                                SearchResultsScreen(
-                                    query = route.query,
-                                    onBack = { navController.popBackStack() },
-                                    onEditQuery = {
-                                        navController.navigate(SearchEntryRoute) {
-                                            popUpTo<SearchResultsRoute> { inclusive = true }
-                                        }
-                                    },
-                                    onOpenDetail = { infoHash, magnetUri ->
-                                        navController.navigate(MagnetDetailRoute(infoHash = infoHash, magnetUri = magnetUri))
-                                    },
-                                    onOpenSourceDetail = { sid ->
-                                        navController.navigate(SourceDetailRoute(sourceId = sid))
+                                        },
+                                        detailPane = {
+                                            val sel = selectedDetail
+                                            if (sel != null) {
+                                                MagnetDetailScreen(
+                                                    infoHash = sel.first,
+                                                    magnetUri = sel.second,
+                                                    embeddedInSplitPane = true,
+                                                    onBack = { selectedDetail = null },
+                                                    onOpenVideoPlayer = { hash, idx ->
+                                                        navController.navigate(VideoPlayerRoute(infoHash = hash, fileIndex = idx))
+                                                    },
+                                                    onOpenImageViewer = { hash, start ->
+                                                        navController.navigate(ImageViewerRoute(infoHash = hash, startIndex = start))
+                                                    },
+                                                    onOpenDownloads = {
+                                                        navController.navigate(LibraryRoute(initialTab = 1)) {
+                                                            launchSingleTop = true
+                                                        }
+                                                    },
+                                                )
+                                            } else {
+                                                SplitDetailPlaceholder("选择左侧资源查看详情与文件树")
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    LibraryScreen(
+                                        initialTab = route.initialTab,
+                                        onOpenDetail = ::navigateToDetail,
+                                        onOpenPlayer = { infoHash, fileIndex ->
+                                            navController.navigate(VideoPlayerRoute(infoHash = infoHash, fileIndex = fileIndex))
+                                        },
+                                    )
+                                }
+                            }
+                            composable<SourcesRoute> {
+                                SourcesScreen(
+                                    onOpenSourceDetail = { sourceId ->
+                                        navController.navigate(SourceDetailRoute(sourceId = sourceId))
                                     },
                                 )
                             }
-                        }
-                        composable<MagnetDetailRoute>(
-                            enterTransition = {
-                                slideInHorizontally(tween(260, easing = PredictiveEasing)) { it } + fadeIn(tween(180))
-                            },
-                            exitTransition = {
-                                slideOutHorizontally(tween(260, easing = PredictiveEasing)) { -it / 4 } + fadeOut(tween(180))
-                            },
-                            popEnterTransition = {
-                                slideInHorizontally(tween(240, easing = PredictiveEasing)) { -it / 4 } + fadeIn(tween(160))
-                            },
-                            popExitTransition = {
-                                slideOutHorizontally(tween(240, easing = PredictiveEasing)) { it } + fadeOut(tween(180))
-                            },
-                        ) { entry ->
-                            val route = entry.toRoute<MagnetDetailRoute>()
-                            MagnetDetailScreen(
-                                infoHash = route.infoHash,
-                                magnetUri = route.magnetUri,
-                                onBack = { navController.popBackStack() },
-                                onOpenVideoPlayer = { hash, idx ->
-                                    navController.navigate(VideoPlayerRoute(infoHash = hash, fileIndex = idx))
-                                },
-                                onOpenImageViewer = { hash, start ->
-                                    navController.navigate(ImageViewerRoute(infoHash = hash, startIndex = start))
-                                },
-                                onOpenDownloads = {
-                                    navController.navigate(LibraryRoute(initialTab = 1)) {
-                                        popUpTo<HomeRoute> { saveState = true }
-                                        launchSingleTop = true
-                                    }
-                                },
-                            )
-                        }
-                        composable<VideoPlayerRoute>(
-                            enterTransition = {
-                                slideInHorizontally(tween(260, easing = PredictiveEasing)) { it } + fadeIn(tween(180))
-                            },
-                            exitTransition = {
-                                slideOutHorizontally(tween(260, easing = PredictiveEasing)) { -it / 4 } + fadeOut(tween(180))
-                            },
-                            popEnterTransition = {
-                                slideInHorizontally(tween(240, easing = PredictiveEasing)) { -it / 4 } + fadeIn(tween(160))
-                            },
-                            popExitTransition = {
-                                slideOutHorizontally(tween(240, easing = PredictiveEasing)) { it } + fadeOut(tween(180))
-                            },
-                        ) { entry ->
-                            val route = entry.toRoute<VideoPlayerRoute>()
-                            VideoPlayerScreen(
-                                infoHash = route.infoHash,
-                                fileIndex = route.fileIndex,
-                                onBack = { navController.popBackStack() },
-                            )
-                        }
-                        composable<ImageViewerRoute>(
-                            enterTransition = { fadeIn(tween(220)) },
-                            exitTransition = { fadeOut(tween(180)) },
-                            popEnterTransition = { fadeIn(tween(180)) },
-                            popExitTransition = { fadeOut(tween(180)) },
-                        ) { entry ->
-                            val route = entry.toRoute<ImageViewerRoute>()
-                            ImageViewerScreen(
-                                infoHash = route.infoHash,
-                                startIndex = route.startIndex,
-                                onBack = { navController.popBackStack() },
-                            )
+                            composable<SourceDetailRoute>(
+                                enterTransition = { slideEnter },
+                                exitTransition = { slideExit },
+                                popEnterTransition = { popEnter },
+                                popExitTransition = { popExit },
+                            ) { entry ->
+                                val route = entry.toRoute<SourceDetailRoute>()
+                                SourceDetailScreen(
+                                    sourceId = route.sourceId,
+                                    onBack = { navController.popBackStack() },
+                                    onRerunSearch = { query ->
+                                        navController.navigate(SearchResultsRoute.create(query))
+                                    },
+                                )
+                            }
+                            composable<SettingsRoute> {
+                                SettingsScreen()
+                            }
+                            composable<SearchEntryRoute>(
+                                enterTransition = { slideEnter },
+                                exitTransition = { slideExit },
+                                popEnterTransition = { popEnter },
+                                popExitTransition = { popExit },
+                            ) {
+                                SearchEntryScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onRunSearch = { query ->
+                                        navController.navigate(SearchResultsRoute.create(query)) {
+                                            popUpTo<SearchEntryRoute> { inclusive = true }
+                                        }
+                                    },
+                                    onOpenMagnet = ::navigateToDetail,
+                                )
+                            }
+                            composable<SearchResultsRoute>(
+                                enterTransition = { slideEnter },
+                                exitTransition = { slideExit },
+                                popEnterTransition = { popEnter },
+                                popExitTransition = { popExit },
+                            ) { entry ->
+                                val route = entry.toRoute<SearchResultsRoute>()
+                                val decodedQuery = route.decodeQuery()
+                                if (windowLayout.useDualPane) {
+                                    val splitState = rememberMagnetSplitWorkspaceState(
+                                        sceneKey = "search_results",
+                                        spec = MagnetSplitPaneSpec(defaultRatio = 0.45f, minLeftDp = 340f, minRightDp = 360f),
+                                    )
+                                    var selectedDetail by remember { mutableStateOf<Pair<String, String>?>(null) }
+                                    MagnetSplitWorkspace(
+                                        state = splitState,
+                                        listPane = {
+                                            SearchResultsScreen(
+                                                query = decodedQuery,
+                                                onBack = { navController.popBackStack() },
+                                                onEditQuery = {
+                                                    navController.navigate(SearchEntryRoute) {
+                                                        popUpTo<SearchResultsRoute> { inclusive = true }
+                                                    }
+                                                },
+                                                onOpenDetail = { hash, uri ->
+                                                    MagnetNavPayloadStore.put(hash, uri)
+                                                    selectedDetail = hash to uri
+                                                },
+                                                onOpenSourceDetail = { sid ->
+                                                    navController.navigate(SourceDetailRoute(sourceId = sid))
+                                                },
+                                            )
+                                        },
+                                        detailPane = {
+                                            val sel = selectedDetail
+                                            if (sel != null) {
+                                                MagnetDetailScreen(
+                                                    infoHash = sel.first,
+                                                    magnetUri = sel.second,
+                                                    embeddedInSplitPane = true,
+                                                    onBack = { selectedDetail = null },
+                                                    onOpenVideoPlayer = { hash, idx ->
+                                                        navController.navigate(VideoPlayerRoute(infoHash = hash, fileIndex = idx))
+                                                    },
+                                                    onOpenImageViewer = { hash, start ->
+                                                        navController.navigate(ImageViewerRoute(infoHash = hash, startIndex = start))
+                                                    },
+                                                    onOpenDownloads = {
+                                                        navController.navigate(LibraryRoute(initialTab = 1)) {
+                                                            popUpTo<HomeRoute> { saveState = true }
+                                                            launchSingleTop = true
+                                                        }
+                                                    },
+                                                )
+                                            } else {
+                                                SplitDetailPlaceholder("选择左侧磁力资源查看详情与在线播放")
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    SearchResultsScreen(
+                                        query = decodedQuery,
+                                        onBack = { navController.popBackStack() },
+                                        onEditQuery = {
+                                            navController.navigate(SearchEntryRoute) {
+                                                popUpTo<SearchResultsRoute> { inclusive = true }
+                                            }
+                                        },
+                                        onOpenDetail = ::navigateToDetail,
+                                        onOpenSourceDetail = { sid ->
+                                            navController.navigate(SourceDetailRoute(sourceId = sid))
+                                        },
+                                    )
+                                }
+                            }
+                            composable<MagnetDetailRoute>(
+                                enterTransition = { slideEnter },
+                                exitTransition = { slideExit },
+                                popEnterTransition = { popEnter },
+                                popExitTransition = { popExit },
+                            ) { entry ->
+                                val route = entry.toRoute<MagnetDetailRoute>()
+                                val magnetUri = MagnetNavPayloadStore.getMagnetUri(route.infoHash)
+                                MagnetDetailScreen(
+                                    infoHash = route.infoHash,
+                                    magnetUri = magnetUri,
+                                    onBack = { navController.popBackStack() },
+                                    onOpenVideoPlayer = { hash, idx ->
+                                        navController.navigate(VideoPlayerRoute(infoHash = hash, fileIndex = idx))
+                                    },
+                                    onOpenImageViewer = { hash, start ->
+                                        navController.navigate(ImageViewerRoute(infoHash = hash, startIndex = start))
+                                    },
+                                    onOpenDownloads = {
+                                        navController.navigate(LibraryRoute(initialTab = 1)) {
+                                            popUpTo<HomeRoute> { saveState = true }
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                )
+                            }
+                            composable<VideoPlayerRoute>(
+                                enterTransition = { slideEnter },
+                                exitTransition = { slideExit },
+                                popEnterTransition = { popEnter },
+                                popExitTransition = { popExit },
+                            ) { entry ->
+                                val route = entry.toRoute<VideoPlayerRoute>()
+                                VideoPlayerScreen(
+                                    infoHash = route.infoHash,
+                                    fileIndex = route.fileIndex,
+                                    onBack = { navController.popBackStack() },
+                                )
+                            }
+                            composable<ImageViewerRoute>(
+                                enterTransition = { fadeIn(tween(220)) },
+                                exitTransition = { fadeOut(tween(180)) },
+                                popEnterTransition = { fadeIn(tween(180)) },
+                                popExitTransition = { fadeOut(tween(180)) },
+                            ) { entry ->
+                                val route = entry.toRoute<ImageViewerRoute>()
+                                ImageViewerScreen(
+                                    infoHash = route.infoHash,
+                                    startIndex = route.startIndex,
+                                    onBack = { navController.popBackStack() },
+                                )
+                            }
                         }
                     }
 
+                    // Sibling overlay outside hazeSource so Haze 2.0 blurs the NavHost cleanly!
                     if (showBottomBar && activeTopTab != null) {
                         MagnetBottomNavBar(
                             activeTab = activeTopTab,
                             hazeState = appHazeState,
+                            navBarStyle = navBarStyle,
                             onTabSelected = ::navigateTopTab,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
+                    }
+                }
+            }
+
+            // Global clipboard magnet detection sheet (rendered with root Haze blur)
+            MagnetGlassBottomSheet(
+                visible = clipboardPrompt != null,
+                onDismissRequest = onDismissClipboard,
+            ) {
+                if (clipboardPrompt != null) {
+                    val colors = MagnetTheme.colors
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "检测到剪贴板磁力链接",
+                            color = colors.inkPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.bgRecessed)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = clipboardPrompt.magnetUri,
+                                color = colors.inkSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.bgRecessed)
+                                    .clickable(onClick = onDismissClipboard),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "忽略",
+                                    color = colors.inkSecondary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.actionBg)
+                                    .clickable { onOpenClipboardMagnet(clipboardPrompt) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "查看详情",
+                                    color = colors.actionFg,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                     }
                 }
             }

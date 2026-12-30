@@ -36,10 +36,22 @@ class BuiltInSourcesSeeder @Inject constructor(
     ): Int {
         val raw = inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         val bundle = json.decodeFromString<SourcesBundleV2>(raw)
-        val existing = searchSourceDao.getAll().associateBy { it.id }
+        val bundleIds = bundle.sources.mapTo(mutableSetOf()) { it.id }
+        val existingList = searchSourceDao.getAll()
+        val existing = existingList.associateBy { it.id }
+
+        // Remove obsolete built-in sources that were dropped in V3 (e.g., src_intl_eztv)
+        for (old in existingList) {
+            if (old.id.startsWith("src_") && old.id !in bundleIds) {
+                searchSourceDao.deleteById(old.id)
+            }
+        }
 
         val merged = bundle.sources.mapIndexed { index, source ->
             val prev = existing[source.id]
+            val keptMirror = prev?.activeMirror?.takeIf {
+                it.isNotBlank() && (source.mirrors.isEmpty() || it in source.mirrors)
+            }
             SearchSourceEntity(
                 id = source.id,
                 name = source.name,
@@ -48,8 +60,7 @@ class BuiltInSourcesSeeder @Inject constructor(
                 sortOrder = prev?.sortOrder ?: index,
                 tagsJson = json.encodeToString(source.tags),
                 ruleJson = json.encodeToString<SearchSourceV2>(source),
-                activeMirror = prev?.activeMirror?.takeIf { it.isNotBlank() }
-                    ?: source.mirrors.firstOrNull().orEmpty(),
+                activeMirror = keptMirror ?: source.mirrors.firstOrNull().orEmpty(),
                 latencyMs = prev?.latencyMs,
                 status = prev?.status ?: SourceStatus.UNKNOWN.name,
                 accessRegion = source.accessRegion.name,

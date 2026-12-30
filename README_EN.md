@@ -6,7 +6,7 @@
 
 Built-in multi-source search, embedded BitTorrent engine, dual video players, and adaptive tablet split workspaces — ready to install and use.
 
-[v1.0.0-rc.2 Prerelease](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.2) · [Download APK](https://github.com/Kkwans/MagnetFlow/releases/download/v1.0.0-rc.2/MagnetFlow-v1.0.0-rc.2-arm64-x86_64.apk) · [Quick Start](#quick-start) · [Build from Source](#build-from-source) · [简体中文](README.md)
+[v1.0.0-rc.3 Prerelease](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.3) · [Download APK](https://github.com/Kkwans/MagnetFlow/releases/download/v1.0.0-rc.3/MagnetFlow-v1.0.0-rc.3-arm64-x86_64.apk) · [Quick Start](#quick-start) · [Build from Source](#build-from-source) · [简体中文](README.md)
 
 </div>
 
@@ -24,7 +24,7 @@ Built-in multi-source search, embedded BitTorrent engine, dual video players, an
 
 ## Features
 
-- **Concurrent Multi-Source Search**: Ships with **46** deduplicated built-in sources, clearly tagged as **CN Direct (32)** or **Proxy Required (14)**. Includes region filters, one-tap region toggle, concurrent latency ping, mirror failover, streaming deduplication, and keyword highlighting.
+- **Concurrent Multi-Source Search (V3 Engine)**: Ships with **45** cleaned built-in sources (**CN Direct: 32** / **Proxy Required: 13**), featuring 3-stage JS obfuscation unwrapping (`Base64.decode` / `decodeURIComponent(window.atob(...))`), `HtmlCleaner + standard XPath`, two-hop detail extraction, anti-jump streaming append, and infinite pagination.
 - **Metadata Orchestration & Ad Filtering**: Four-tier resolution pipeline (Room cache → BT engine → public preview API → optional custom cloud), viewport scroll-idle lazy enrichment (300ms debounce), and a three-layer deterministic ad file filter with single-file restore.
 - **Embedded BT Engine & HTTP 206 Streaming**: Integrates `jlibtorrent-android` with a local Ktor CIO HTTP 206 range proxy, selective file downloads, foreground service persistence, pause/resume controls, and optional remote TorrServer support.
 - **Dual Video Players & Image Viewer**: Abstracts `libmpv` (compatibility-first) and `Media3 ExoPlayer` (battery-first) with landscape fullscreen, screen lock, upward-anchored frosted speed menu, track/subtitle sheets, intro skipping, 16-frame progressive preview strips, and floating episode drawer. The image viewer uses dual-layer crossfade blurred backdrops and gesture zoom with gallery save.
@@ -36,10 +36,10 @@ Built-in multi-source search, embedded BitTorrent engine, dual video players, an
 
 ### 1. Install the APK
 
-Download `MagnetFlow-v1.0.0-rc.2-arm64-x86_64.apk` from the [v1.0.0-rc.2 prerelease](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.2).
+Download `MagnetFlow-v1.0.0-rc.3-arm64-x86_64.apk` from the [v1.0.0-rc.3 prerelease](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.3).
 
 - **Requirements**: Android **14 (API 34)+**; universal package includes **`arm64-v8a`** and **`x86_64`**.
-- **Works out of the box**: All 46 sources are seeded on first launch. If you are connecting without a proxy from mainland China, use **Sources → 仅开国内直连** for faster results.
+- **Works out of the box**: All 45 sources are seeded on first launch. If you are connecting without a proxy from mainland China, use **Sources → 仅开国内直连** for faster results.
 
 <details>
 <summary>How to verify the APK checksum</summary>

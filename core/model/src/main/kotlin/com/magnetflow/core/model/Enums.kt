@@ -59,3 +59,29 @@ enum class SourceAccessRegion {
     CN_DIRECT,
     PROXY_REQUIRED,
 }
+
+@Serializable
+enum class NavBarStyle {
+    FLOATING_PILL,
+    CLASSIC_BAR,
+}
+
+@Serializable
+enum class DetailBrowseMode {
+    GROUPED_COLLAPSIBLE,
+    FOLDER_TREE,
+}
+
+@Serializable
+enum class FileLayoutMode {
+    THUMBNAIL,
+    GRID,
+    COMPACT,
+}
+
+@Serializable
+enum class ThumbnailSize {
+    SMALL,
+    MEDIUM,
+    LARGE,
+}

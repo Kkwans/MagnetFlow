@@ -1,5 +1,10 @@
 package com.magnetflow.feature.sources
 
+import android.annotation.SuppressLint
+import android.webkit.CookieManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,20 +27,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magnetflow.core.designsystem.component.MagnetSatinSwitch
@@ -47,6 +58,7 @@ import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.model.SourceAccessRegion
 import com.magnetflow.core.model.SourceStatus
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun SourceDetailScreen(
     sourceId: String,
@@ -57,6 +69,8 @@ fun SourceDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = MagnetTheme.colors
+    val context = LocalContext.current
+    var showVerifyWebView by remember { mutableStateOf(false) }
 
     LaunchedEffect(sourceId) {
         viewModel.load(sourceId)
@@ -169,21 +183,41 @@ fun SourceDetailScreen(
                                 isPinging = state.isPinging,
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .clip(CircleShape)
-                                .background(colors.actionBg)
-                                .clickable(enabled = !state.isPinging, onClick = viewModel::pingNow)
-                                .padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (state.isPinging) "测速中…" else "立即测速",
-                                color = colors.actionFg,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (source.status == SourceStatus.CF_BLOCKED.name) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.bgRecessed)
+                                        .clickable { showVerifyWebView = true }
+                                        .padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "去验证 ↗",
+                                        color = colors.inkPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.actionBg)
+                                    .clickable(enabled = !state.isPinging, onClick = viewModel::pingNow)
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (state.isPinging) "测速中…" else "立即测速",
+                                    color = colors.actionFg,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                     }
 
@@ -337,6 +371,64 @@ fun SourceDetailScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showVerifyWebView && source != null && source.activeMirror.isNotBlank()) {
+        val targetSource = source
+        var webViewRef by remember(targetSource.id) { mutableStateOf<WebView?>(null) }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.bgCanvas)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            MagnetGlassSurface(modifier = Modifier.fillMaxWidth(), role = GlassRole.BAR, showBorder = false) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "关闭",
+                        tint = colors.inkPrimary,
+                        modifier = Modifier.size(22.dp).clickable { showVerifyWebView = false },
+                    )
+                    Text(targetSource.name, color = colors.inkPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.actionBg)
+                            .clickable {
+                                CookieManager.getInstance().flush()
+                                val cookie = CookieManager.getInstance().getCookie(targetSource.activeMirror)
+                                val ua = webViewRef?.settings?.userAgentString
+                                viewModel.onCloudflareUnlocked(targetSource, cookie, ua)
+                                Toast.makeText(context, "已同步验证 Cookie", Toast.LENGTH_SHORT).show()
+                                showVerifyWebView = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Text("验证完成", color = colors.actionFg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        webViewClient = WebViewClient()
+                        loadUrl(targetSource.activeMirror)
+                        webViewRef = this
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

@@ -75,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -204,11 +205,11 @@ fun SearchResultsScreen(
                 val pageTabId = tabIds.getOrNull(page) ?: SearchResultsUiState.ALL_TAB_ID
                 val isAllTab = pageTabId == SearchResultsUiState.ALL_TAB_ID
                 val tabState = if (isAllTab) null else state.sourceTabs.firstOrNull { it.sourceId == pageTabId }
-                val pageItems = if (isAllTab) state.mergedAllItems else state.itemsBySource[pageTabId].orEmpty()
+                val pageItems = if (isAllTab) state.displayedItems else state.itemsBySource[pageTabId].orEmpty()
                 val listState = rememberLazyListState()
                 val gridState = rememberLazyGridState()
 
-                // Two-stage viewport lazy metadata enrichment (300ms scroll-idle debounce)
+                // Two-stage viewport lazy metadata enrichment (300ms scroll-idle debounce) + infinite pagination
                 LaunchedEffect(listState, gridState, state.viewMode, pageItems) {
                     snapshotFlow {
                         val isScrolling = if (state.viewMode == ResultViewMode.LIST) {
@@ -229,6 +230,10 @@ fun SearchResultsScreen(
                             val visible = indices.mapNotNull { pageItems.getOrNull(it) }
                             if (visible.isNotEmpty()) {
                                 viewModel.enrichVisibleItems(visible)
+                            }
+                            val lastVisible = indices.maxOrNull() ?: -1
+                            if (pageItems.size >= 8 && lastVisible >= pageItems.size - 4) {
+                                viewModel.loadNextPage()
                             }
                         }
                 }
@@ -534,6 +539,48 @@ fun SearchResultsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Anti-jump floating high-contrast pill when new streaming results arrive
+        AnimatedVisibility(
+            visible = state.pendingNewCount > 0 && state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID,
+            enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+            exit = fadeOut(tween(150)) + shrinkVertically(tween(150)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = headerHeightDp + 10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.50f else 0.18f),
+                        spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.55f else 0.22f),
+                    )
+                    .clip(CircleShape)
+                    .background(colors.actionBg)
+                    .clickable { viewModel.applyPendingReorder() }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(colors.actionFg),
+                    )
+                    Text(
+                        text = "新到达 ${state.pendingNewCount} 条结果 · 重新排序",
+                        color = colors.actionFg,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }

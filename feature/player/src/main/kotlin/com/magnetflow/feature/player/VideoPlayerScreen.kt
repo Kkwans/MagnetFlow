@@ -1,26 +1,25 @@
 package com.magnetflow.feature.player
 
 import android.app.Activity
+import android.content.Context
 import android.content.pm.ActivityInfo
-import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
+import android.media.AudioManager
 import android.view.Surface
 import android.view.TextureView
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,31 +36,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,20 +69,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,26 +95,25 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.palette.graphics.Palette
-import coil3.ImageLoader
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.toBitmap
+import coil3.compose.AsyncImage
+import com.magnetflow.core.designsystem.component.MagnetSatinSwitch
 import com.magnetflow.core.designsystem.glass.GlassRole
-import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
-import com.magnetflow.core.designsystem.theme.MagnetMotion
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
-import com.magnetflow.core.model.GlassStyle
-import com.magnetflow.core.model.PlayerEngineType
-import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
-private val SPEED_OPTIONS = listOf(3.0f, 2.0f, 1.5f, 1.25f, 1.0f, 0.75f)
-private val SKIP_INTRO_OPTIONS = listOf(0, 15, 30, 90)
+private enum class PlayerDrawerTab {
+    NONE,
+    EPISODES,
+    SUBTITLE,
+    AUDIO,
+    SPEED,
+    SETTINGS,
+}
 
 @Composable
 fun VideoPlayerScreen(
@@ -125,1070 +124,920 @@ fun VideoPlayerScreen(
     viewModel: VideoPlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val colors = MagnetTheme.colors
     val context = LocalContext.current
     val activity = context as? Activity
-    val colors = MagnetTheme.colors
-    val glassStyle = MagnetTheme.glassStyle
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
 
     var isFullscreen by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
-    var showSpeedMenu by remember { mutableStateOf(false) }
-    var showTracksSheet by remember { mutableStateOf(false) }
-    var showSkipIntroSheet by remember { mutableStateOf(false) }
-    var showEpisodeDrawer by remember { mutableStateOf(false) }
+    var lockIconVisible by remember { mutableStateOf(true) }
+    var activeDrawer by remember { mutableStateOf(PlayerDrawerTab.NONE) }
+    var showOnlineSubSearch by remember { mutableStateOf(false) }
+    var onlineSubQuery by remember { mutableStateOf("") }
+    var isLongPressingSpeed by remember { mutableStateOf(false) }
+    var previousSpeedBeforeLongPress by remember { mutableFloatStateOf(1.0f) }
+    var gestureHudText by remember { mutableStateOf<String?>(null) }
+    var dragSeekTargetMs by remember { mutableLongStateOf(-1L) }
 
-    // Extract dynamic ambient color from cover image using Palette
-    var extractedAmbientColor by remember { mutableStateOf<Color?>(null) }
-    LaunchedEffect(state.coverUrl, state.playerAmbientGlow) {
-        val url = state.coverUrl
-        if (url.isNullOrBlank() || !state.playerAmbientGlow) {
-            extractedAmbientColor = null
-            return@LaunchedEffect
-        }
-        runCatching {
-            val loader = ImageLoader(context)
-            val req = ImageRequest.Builder(context)
-                .data(url)
-                .allowHardware(false)
-                .size(128)
-                .build()
-            val bmp = loader.execute(req).image?.toBitmap() ?: return@runCatching
-            val palette = Palette.from(bmp).generate()
-            val rgb = palette.getVibrantColor(palette.getDominantColor(palette.getMutedColor(0)))
-            if (rgb != 0) extractedAmbientColor = Color(rgb)
-        }
-    }
+    val videoHazeState = rememberHazeState()
 
     LaunchedEffect(infoHash, fileIndex) {
         viewModel.load(infoHash, fileIndex)
     }
 
-    val ps = state.playerState
-    val isBufferingOrPreparing = state.isPreparing || ps.isBuffering
-    val errorText = state.errorMessage ?: ps.error
-    val hasError = errorText != null
+    LaunchedEffect(state.subtitleMessage) {
+        state.subtitleMessage?.let { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            viewModel.clearSubtitleMessage()
+        }
+    }
 
-    // Auto-hide transport controls after 3s of active playback
-    LaunchedEffect(controlsVisible, ps.isPlaying, isBufferingOrPreparing, hasError, showSpeedMenu) {
-        if (controlsVisible && ps.isPlaying && !isBufferingOrPreparing && !hasError && !showSpeedMenu) {
-            delay(3_000L)
+    // Auto-hide controls after controlsHideSec
+    LaunchedEffect(controlsVisible, state.playerState.isPlaying, activeDrawer, state.controlsHideSec) {
+        if (controlsVisible && state.playerState.isPlaying && activeDrawer == PlayerDrawerTab.NONE && !isLocked) {
+            delay(state.controlsHideSec.coerceIn(2, 15) * 1000L)
             controlsVisible = false
         }
     }
 
-    DisposableEffect(isFullscreen) {
-        if (activity != null) {
-            val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-            if (isFullscreen) {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    // Auto-hide unlock icon after lockHideSec (NO "已锁定屏幕" banner!)
+    LaunchedEffect(isLocked, lockIconVisible, state.lockHideSec) {
+        if (isLocked && lockIconVisible) {
+            delay(state.lockHideSec.coerceIn(1, 10) * 1000L)
+            lockIconVisible = false
+        }
+    }
+
+    // Clear transient gesture HUD
+    LaunchedEffect(gestureHudText) {
+        if (gestureHudText != null) {
+            delay(900L)
+            gestureHudText = null
+        }
+    }
+
+    fun applyOrientation(fullscreen: Boolean) {
+        isFullscreen = fullscreen
+        activity?.let { act ->
+            act.requestedOrientation = if (fullscreen) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+            val controller = WindowCompat.getInsetsController(act.window, act.window.decorView)
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (fullscreen) {
                 controller.hide(WindowInsetsCompat.Type.systemBars())
             } else {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 controller.show(WindowInsetsCompat.Type.systemBars())
             }
         }
+    }
+
+    DisposableEffect(Unit) {
         onDispose {
-            if (activity != null) {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            activity?.let { act ->
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                WindowCompat.getInsetsController(act.window, act.window.decorView)
                     .show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
 
-    BackHandler(enabled = isFullscreen) {
-        if (showEpisodeDrawer) showEpisodeDrawer = false
-        else isFullscreen = false
-    }
-
-    val curIdx = state.playlist.indexOfFirst { it.index == state.fileIndex }.coerceAtLeast(0)
-    val otherEngineLabel = if (state.activeEngineType == PlayerEngineType.LIBMPV) "Media3" else "libmpv"
-
-    if (isFullscreen) {
-        val playerHazeState = rememberHazeState()
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { if (!isLocked) controlsVisible = !controlsVisible },
-                ),
-        ) {
-            // TextureView allows Haze 2.0 to blur live video pixels in real time
-            Box(modifier = Modifier.fillMaxSize().hazeSource(playerHazeState)) {
-                VideoSurfaceHost(viewModel = viewModel, modifier = Modifier.fillMaxSize())
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.70f)),
-                            ),
-                        ),
-                )
-            }
-
-            // Lock Screen Glass Button
-            MagnetGlassSurface(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 20.dp)
-                    .size(40.dp)
-                    .clickable {
-                        isLocked = !isLocked
-                        showEpisodeDrawer = false
-                        showSpeedMenu = false
-                    },
-                role = GlassRole.PLAYER_DOCK,
-                shape = CircleShape,
-                hazeState = playerHazeState,
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                        contentDescription = "锁屏",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            if (!isLocked) {
-                // Top Bar
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        GlassCircleButton(icon = Icons.AutoMirrored.Rounded.ArrowBack, sizeDp = 40, hazeState = playerHazeState) {
-                            isFullscreen = false
-                        }
-                        Text(
-                            text = state.title,
-                            color = Color.White,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    MagnetGlassSurface(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .clickable { showEpisodeDrawer = !showEpisodeDrawer },
-                        role = GlassRole.PLAYER_DOCK,
-                        shape = CircleShape,
-                        hazeState = playerHazeState,
-                    ) {
-                        Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                            Text("选集", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-
-                // Mutually exclusive center overlay (buffering / error / transport)
-                when {
-                    isBufferingOrPreparing -> {
-                        MagnetGlassSurface(
-                            modifier = Modifier.align(Alignment.Center),
-                            role = GlassRole.PLAYER_DOCK,
-                            shape = CircleShape,
-                            hazeState = playerHazeState,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                                Text(
-                                    text = if (state.isPreparing) "正在连接节点获取视频流…" else "正在缓冲视频流…",
-                                    color = Color.White,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                        }
-                    }
-
-                    hasError -> {
-                        PlayerErrorOverlay(
-                            message = errorText.orEmpty(),
-                            switchEngineLabel = "切换引擎 ($otherEngineLabel)",
-                            hazeState = playerHazeState,
-                            onRetry = { viewModel.load(infoHash, state.fileIndex, forceReload = true) },
-                            onSwitchEngine = viewModel::switchEngineAndRetry,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    }
-
-                    controlsVisible -> {
-                        Row(
-                            modifier = Modifier.align(Alignment.Center),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(36.dp),
-                        ) {
-                            GlassCircleButton(icon = Icons.Rounded.Replay10, sizeDp = 48, hazeState = playerHazeState) { viewModel.seekRelative(-10_000L) }
-                            GlassCircleButton(
-                                icon = if (ps.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                sizeDp = 68,
-                                hazeState = playerHazeState,
-                                onClick = viewModel::togglePlayPause,
-                            )
-                            GlassCircleButton(icon = Icons.Rounded.Forward10, sizeDp = 48, hazeState = playerHazeState) { viewModel.seekRelative(10_000L) }
-                        }
-                    }
-                }
-
-                // Bottom Floating Liquid-Glass Control Dock
-                MagnetGlassSurface(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 24.dp, vertical = 20.dp)
-                        .widthIn(max = 760.dp)
-                        .fillMaxWidth(),
-                    role = GlassRole.PLAYER_DOCK,
-                    shape = RoundedCornerShape(22.dp),
-                    hazeState = playerHazeState,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ScrubberRow(
-                            positionMs = ps.positionMs,
-                            durationMs = ps.durationMs,
-                            onSeek = viewModel::seekTo,
-                            onSeekingChange = viewModel::setUserSeeking,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                DockPill(Icons.Rounded.SkipPrevious, "上一集", enabled = curIdx > 0) {
-                                    state.playlist.getOrNull(curIdx - 1)?.let { viewModel.load(infoHash, it.index) }
-                                }
-                                DockPill(Icons.Rounded.SkipNext, "下一集", enabled = curIdx + 1 < state.playlist.size) {
-                                    state.playlist.getOrNull(curIdx + 1)?.let { viewModel.load(infoHash, it.index) }
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box {
-                                    Row(
-                                        modifier = Modifier
-                                            .height(32.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.12f))
-                                            .clickable { showSpeedMenu = !showSpeedMenu }
-                                            .padding(horizontal = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text("${ps.playbackSpeed}x", color = Color.White, style = MaterialTheme.typography.bodySmall.tnum())
-                                        Icon(Icons.Rounded.KeyboardArrowUp, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
-                                    }
-                                    UpwardSpeedDropUp(
-                                        visible = showSpeedMenu,
-                                        currentSpeed = ps.playbackSpeed,
-                                        hazeState = playerHazeState,
-                                        onSelect = {
-                                            viewModel.setSpeed(it)
-                                            showSpeedMenu = false
-                                        },
-                                        modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 42.dp),
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.12f))
-                                        .clickable { isFullscreen = false },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Rounded.FullscreenExit, "退出全屏", tint = Color.White, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Landscape Episode Drawer — MUST use PLAYER_DOCK (dark cinema glass) so white text stays readable in light mode
-            AnimatedVisibility(
-                visible = showEpisodeDrawer,
-                modifier = Modifier.align(Alignment.CenterEnd),
-                enter = slideInHorizontally(tween(240, easing = MagnetMotion.StandardEasing)) { it } + fadeIn(tween(180)),
-                exit = slideOutHorizontally(tween(200, easing = MagnetMotion.StandardEasing)) { it } + fadeOut(tween(160)),
-            ) {
-                MagnetGlassSurface(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(300.dp)
-                        .padding(16.dp),
-                    role = GlassRole.PLAYER_DOCK,
-                    shape = RoundedCornerShape(26.dp),
-                    hazeState = playerHazeState,
-                ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("选集 (${state.playlist.size})", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = "关闭",
-                                tint = Color.White.copy(alpha = 0.8f),
-                                modifier = Modifier.size(20.dp).clickable { showEpisodeDrawer = false },
-                            )
-                        }
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            items(state.playlist, key = { it.index }) { entry ->
-                                val active = entry.index == state.fileIndex
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent)
-                                        .clickable {
-                                            showEpisodeDrawer = false
-                                            viewModel.load(infoHash, entry.index)
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                ) {
-                                    Text(
-                                        text = entry.name,
-                                        color = if (active) Color.White else Color.White.copy(alpha = 0.78f),
-                                        fontSize = 13.sp,
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+    BackHandler {
+        when {
+            activeDrawer != PlayerDrawerTab.NONE -> activeDrawer = PlayerDrawerTab.NONE
+            isLocked -> lockIconVisible = true
+            isFullscreen -> applyOrientation(false)
+            else -> onBack()
         }
-        return
     }
 
-    // Portrait Video Player — Adaptive Light/Dark Theme + Dynamic Cover Ambient Glow
-    val showAmbient = state.playerAmbientGlow && glassStyle != GlassStyle.SOLID && extractedAmbientColor != null
-    val baseBg = if (colors.isDark) Color(0xFF0B0B0F) else colors.bgCanvas
-    val targetGlow = extractedAmbientColor?.let { c ->
-        if (colors.isDark) c.copy(alpha = 0.30f) else c.copy(alpha = 0.16f)
-    } ?: Color.Transparent
-    val animatedGlow by animateColorAsState(
-        targetValue = if (showAmbient) targetGlow else Color.Transparent,
-        animationSpec = tween(420),
-        label = "player_ambient_color",
-    )
+    val chipBg = Color.White.copy(alpha = 0.11f)
+    val chipBorder = Color.White.copy(alpha = 0.18f)
+    val selectedBg = Color.White.copy(alpha = 0.92f)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(baseBg)
-            .navigationBarsPadding(),
+            .background(if (isFullscreen) Color.Black else colors.bgCanvas),
     ) {
-        if (showAmbient) {
+        // Subtle ambient cover glow behind portrait player
+        if (!isFullscreen && state.playerAmbientGlow && !state.coverUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = state.coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(340.dp)
+                    .alpha(if (colors.isDark) 0.28f else 0.18f)
+                    .blur(64.dp),
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(420.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(animatedGlow, baseBg),
-                        ),
-                    ),
+                    .height(340.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, colors.bgCanvas))),
             )
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Adaptive Top Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(colors.bgRecessed)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = state.title.ifBlank { "视频播放" },
-                        color = colors.inkPrimary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = when {
-                            isBufferingOrPreparing -> "正在缓冲本地流…"
-                            hasError -> "连接中断"
-                            else -> "边下边播 · ${if (state.activeEngineType == PlayerEngineType.LIBMPV) "libmpv" else "Media3"}"
-                        },
-                        color = colors.inkMuted,
-                        style = MaterialTheme.typography.labelMedium.tnum(),
-                    )
-                }
-            }
-
-            // 16:9 Cinema Stage (Pure Black Video Surface + Non-Overlapping State Overlays)
-            val stageHazeState = rememberHazeState()
+            // Video Viewport + Gesture Layer
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .aspectRatio(16f / 9f)
+                    .then(
+                        if (isFullscreen) Modifier.fillMaxSize()
+                        else Modifier.fillMaxWidth().statusBarsPadding().aspectRatio(16f / 9f),
+                    )
                     .background(Color.Black)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { controlsVisible = !controlsVisible },
-                    ),
-            ) {
-                Box(modifier = Modifier.fillMaxSize().hazeSource(stageHazeState)) {
-                    if (!state.isPreparing && !hasError) {
-                        VideoSurfaceHost(viewModel = viewModel, modifier = Modifier.fillMaxSize())
+                    .hazeSource(videoHazeState)
+                    .pointerInput(isLocked, state.doubleTapSec, state.longPressSpeed, state.playerState.durationMs) {
+                        detectTapGestures(
+                            onTap = {
+                                if (isLocked) {
+                                    lockIconVisible = !lockIconVisible
+                                } else if (activeDrawer != PlayerDrawerTab.NONE) {
+                                    activeDrawer = PlayerDrawerTab.NONE
+                                } else {
+                                    controlsVisible = !controlsVisible
+                                }
+                            },
+                            onDoubleTap = { offset ->
+                                if (isLocked) return@detectTapGestures
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                when {
+                                    offset.x < w * 0.35f -> {
+                                        viewModel.seekRelative(-(state.doubleTapSec * 1000L))
+                                        gestureHudText = "快退 ${state.doubleTapSec}s"
+                                    }
+                                    offset.x > w * 0.65f -> {
+                                        viewModel.seekRelative(state.doubleTapSec * 1000L)
+                                        gestureHudText = "快进 ${state.doubleTapSec}s"
+                                    }
+                                    else -> viewModel.togglePlayPause()
+                                }
+                            },
+                            onLongPress = {
+                                if (isLocked) return@detectTapGestures
+                                previousSpeedBeforeLongPress = state.playerState.playbackSpeed
+                                viewModel.setSpeed(state.longPressSpeed)
+                                isLongPressingSpeed = true
+                            },
+                            onPress = {
+                                tryAwaitRelease()
+                                if (isLongPressingSpeed) {
+                                    viewModel.setSpeed(previousSpeedBeforeLongPress)
+                                    isLongPressingSpeed = false
+                                }
+                            },
+                        )
                     }
+                    .pointerInput(isLocked, state.playerState.durationMs) {
+                        if (isLocked) return@pointerInput
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                viewModel.setUserSeeking(true)
+                                dragSeekTargetMs = state.playerState.positionMs
+                            },
+                            onDragEnd = {
+                                if (dragSeekTargetMs >= 0L) {
+                                    viewModel.seekTo(dragSeekTargetMs)
+                                }
+                                dragSeekTargetMs = -1L
+                                viewModel.setUserSeeking(false)
+                            },
+                            onDragCancel = {
+                                dragSeekTargetMs = -1L
+                                viewModel.setUserSeeking(false)
+                            },
+                            onHorizontalDrag = { _, dragAmount ->
+                                val dur = state.playerState.durationMs.coerceAtLeast(1L)
+                                val deltaMs = (dragAmount / size.width.coerceAtLeast(1)) * 90_000f
+                                dragSeekTargetMs = (dragSeekTargetMs + deltaMs.toLong()).coerceIn(0L, dur)
+                                gestureHudText = "${formatPlayerTime(dragSeekTargetMs)} / ${formatPlayerTime(dur)}"
+                            },
+                        )
+                    }
+                    .pointerInput(isLocked) {
+                        if (isLocked) return@pointerInput
+                        detectVerticalDragGestures { change, dragAmount ->
+                            val isLeftHalf = change.position.x < size.width / 2f
+                            if (isLeftHalf) {
+                                activity?.window?.let { win ->
+                                    val lp = win.attributes
+                                    val cur = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                                    val next = (cur - dragAmount / size.height.coerceAtLeast(1)).coerceIn(0.05f, 1.0f)
+                                    lp.screenBrightness = next
+                                    win.attributes = lp
+                                    gestureHudText = "亮度 ${(next * 100).roundToInt()}%"
+                                }
+                            } else {
+                                audioManager?.let { am ->
+                                    val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                    val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                    if (kotlin.math.abs(dragAmount) > 12f) {
+                                        val next = (cur + if (dragAmount < 0) 1 else -1).coerceIn(0, max)
+                                        am.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+                                        gestureHudText = "音量 ${(next * 100f / max).roundToInt()}%"
+                                    }
+                                }
+                            }
+                        }
+                    },
+            ) {
+                // TextureView surface for smooth predictive back & frosted overlay compositing
+                AndroidView(
+                    factory = { ctx ->
+                        TextureView(ctx).apply {
+                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                                    viewModel.activeEngine()?.attachSurface(Surface(st))
+                                }
+                                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
+                                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                                    viewModel.activeEngine()?.detachSurface()
+                                    return true
+                                }
+                                override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                            }
+                        }
+                    },
+                    update = { tv ->
+                        tv.surfaceTexture?.let { viewModel.activeEngine()?.attachSurface(Surface(it)) }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // Long-press speed pill
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isLongPressingSpeed,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp),
+                ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Black.copy(alpha = 0.18f), Color.Transparent, Color.Black.copy(alpha = 0.76f)),
-                                ),
-                            ),
-                    )
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .border(0.75.dp, chipBorder, CircleShape)
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "${"%.1f".format(state.longPressSpeed)}x 快进中",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
 
-                // Strictly mutually exclusive center overlays — ZERO overlap
+                // Transient gesture HUD (seek / volume / brightness / double-tap)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = gestureHudText != null && !isLongPressingSpeed,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.Center),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.68f))
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = gestureHudText.orEmpty(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleSmall.tnum(),
+                        )
+                    }
+                }
+
+                // Buffering / Error indicator (hide center Play/Pause so they never overlap)
                 when {
-                    isBufferingOrPreparing -> {
-                        MagnetGlassSurface(
-                            modifier = Modifier.align(Alignment.Center),
-                            role = GlassRole.PLAYER_DOCK,
-                            shape = CircleShape,
-                            hazeState = stageHazeState,
+                    state.isPreparing || state.playerState.isBuffering -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.Center).size(36.dp),
+                            color = Color.White,
+                            strokeWidth = 2.5.dp,
+                        )
+                    }
+                    state.errorMessage != null || state.playerState.error != null -> {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            Text(
+                                text = state.errorMessage ?: state.playerState.error.orEmpty(),
+                                color = Color.White,
+                                fontSize = 13.sp,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(chipBg)
+                                    .border(0.75.dp, chipBorder, CircleShape)
+                                    .clickable { viewModel.switchEngineAndRetry() }
+                                    .padding(horizontal = 16.dp, vertical = 7.dp),
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                                Text(
-                                    text = if (state.isPreparing) "正在连接节点获取视频流…" else "正在缓冲视频流…",
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
+                                Text("切换内核重试", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
-
-                    hasError -> {
-                        PlayerErrorOverlay(
-                            message = errorText.orEmpty(),
-                            switchEngineLabel = "切换引擎 ($otherEngineLabel)",
-                            hazeState = stageHazeState,
-                            onRetry = { viewModel.load(infoHash, state.fileIndex, forceReload = true) },
-                            onSwitchEngine = viewModel::switchEngineAndRetry,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    }
-
-                    controlsVisible -> {
-                        Row(
-                            modifier = Modifier.align(Alignment.Center),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    controlsVisible && !isLocked -> {
+                        // Single clean centered Play/Pause button (NO ±10s flanking buttons!)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.48f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                .clickable(onClick = viewModel::togglePlayPause),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            GlassCircleButton(icon = Icons.Rounded.Replay10, sizeDp = 44, hazeState = stageHazeState) { viewModel.seekRelative(-10_000L) }
-                            GlassCircleButton(
-                                icon = if (ps.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                sizeDp = 58,
-                                hazeState = stageHazeState,
-                                onClick = viewModel::togglePlayPause,
+                            Icon(
+                                imageVector = if (state.playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (state.playerState.isPlaying) "暂停" else "播放",
+                                tint = Color.White,
+                                modifier = Modifier.size(30.dp),
                             )
-                            GlassCircleButton(icon = Icons.Rounded.Forward10, sizeDp = 44, hazeState = stageHazeState) { viewModel.seekRelative(10_000L) }
                         }
                     }
                 }
 
-                // Floating MKV OP Chapter Skip Pill
-                state.activeOpChapter?.let {
-                    MagnetGlassSurface(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 14.dp, bottom = 50.dp)
-                            .clickable(onClick = viewModel::skipActiveOpeningChapter),
-                        role = GlassRole.PLAYER_DOCK,
-                        shape = CircleShape,
-                        hazeState = stageHazeState,
-                    ) {
-                        Text(
-                            text = "跳过片头",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-
-                // Bottom Scrubber & Fullscreen Button
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Lock screen button ONLY (NO "已锁定屏幕" banner!)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isLocked && lockIconVisible,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 20.dp),
                 ) {
-                    ScrubberRow(
-                        positionMs = ps.positionMs,
-                        durationMs = ps.durationMs,
-                        onSeek = viewModel::seekTo,
-                        onSeekingChange = viewModel::setUserSeeking,
-                        modifier = Modifier.weight(1f),
-                    )
-                    GlassCircleButton(icon = Icons.Rounded.Fullscreen, sizeDp = 32, hazeState = stageHazeState) { isFullscreen = true }
-                }
-            }
-
-            // Adaptive Control Pills (Speed uses Upward-Anchored Frosted Drop-Up)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box {
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .height(32.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
-                            .background(colors.bgRecessed)
-                            .clickable { showSpeedMenu = !showSpeedMenu }
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .border(0.75.dp, chipBorder, CircleShape)
+                            .clickable {
+                                isLocked = false
+                                controlsVisible = true
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text("${ps.playbackSpeed}x", color = colors.inkPrimary, style = MaterialTheme.typography.bodySmall.tnum())
-                        Icon(Icons.Rounded.KeyboardArrowUp, null, tint = colors.inkSecondary, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Rounded.Lock, "解锁", tint = Color.White, modifier = Modifier.size(20.dp))
                     }
-                    UpwardSpeedDropUp(
-                        visible = showSpeedMenu,
-                        currentSpeed = ps.playbackSpeed,
-                        onSelect = {
-                            viewModel.setSpeed(it)
-                            showSpeedMenu = false
-                        },
-                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 40.dp),
-                    )
                 }
-                AdaptiveControlPill("字幕与音轨") { showTracksSheet = true }
-                AdaptiveControlPill(if (state.skipIntroSec > 0) "跳过片头 ${state.skipIntroSec}s" else "跳过片头") {
-                    showSkipIntroSheet = true
+
+                // Top & Bottom Overlay Controls (hidden when locked)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = controlsVisible && !isLocked,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        // Top bar
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.TopCenter)
+                                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                "返回",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp).clickable {
+                                    if (isFullscreen) applyOrientation(false) else onBack()
+                                },
+                            )
+                            Text(
+                                text = state.title,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (isFullscreen) {
+                                Icon(
+                                    Icons.Rounded.LockOpen,
+                                    "锁屏",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp).clickable {
+                                        isLocked = true
+                                        lockIconVisible = true
+                                    },
+                                )
+                            }
+                        }
+
+                        // Bottom bar (Fileway layout in fullscreen)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.BottomCenter)
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))))
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            val dur = state.playerState.durationMs.coerceAtLeast(1L)
+                            val pos = if (dragSeekTargetMs >= 0L) dragSeekTargetMs else state.playerState.positionMs
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(formatPlayerTime(pos), color = Color.White, style = MaterialTheme.typography.labelMedium.tnum())
+                                Slider(
+                                    value = (pos.toFloat() / dur).coerceIn(0f, 1f),
+                                    onValueChange = { frac ->
+                                        viewModel.setUserSeeking(true)
+                                        dragSeekTargetMs = (frac * dur).toLong()
+                                    },
+                                    onValueChangeFinished = {
+                                        if (dragSeekTargetMs >= 0L) viewModel.seekTo(dragSeekTargetMs)
+                                        dragSeekTargetMs = -1L
+                                        viewModel.setUserSeeking(false)
+                                    },
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = Color.White,
+                                        activeTrackColor = Color.White,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                                    ),
+                                    modifier = Modifier.weight(1f).height(24.dp),
+                                )
+                                Text(formatPlayerTime(dur), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium.tnum())
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                // Left: Play/Pause + icon-only Prev/Next
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Icon(
+                                        if (state.playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        "播放/暂停",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp).clickable(onClick = viewModel::togglePlayPause),
+                                    )
+                                    if (state.playlist.size > 1) {
+                                        Icon(
+                                            Icons.Rounded.SkipPrevious,
+                                            "上一集",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp).clickable(onClick = viewModel::playPrevEpisode),
+                                        )
+                                        Icon(
+                                            Icons.Rounded.SkipNext,
+                                            "下一集",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp).clickable(onClick = viewModel::playNextEpisode),
+                                        )
+                                    }
+                                }
+
+                                // Right: Sub / Audio / Speed / Settings / Fullscreen
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    if (isFullscreen) {
+                                        if (state.playlist.size > 1) {
+                                            Text("选集", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { activeDrawer = PlayerDrawerTab.EPISODES })
+                                        }
+                                        Text("字幕", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { showOnlineSubSearch = false; activeDrawer = PlayerDrawerTab.SUBTITLE })
+                                        Text("音轨", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { activeDrawer = PlayerDrawerTab.AUDIO })
+                                        Text(
+                                            text = if (kotlin.math.abs(state.playerState.playbackSpeed - 1f) < 0.01f) "倍速" else "${"%.2f".format(state.playerState.playbackSpeed)}x",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium).tnum(),
+                                            modifier = Modifier.clickable { activeDrawer = PlayerDrawerTab.SPEED },
+                                        )
+                                        Icon(
+                                            Icons.Rounded.Settings,
+                                            "设置",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(19.dp).clickable { activeDrawer = PlayerDrawerTab.SETTINGS },
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                        contentDescription = if (isFullscreen) "退出全屏" else "全屏",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp).clickable { applyOrientation(!isFullscreen) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Unified Dark Liquid-Glass Right Side Drawer (Fullscreen)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isFullscreen && activeDrawer != PlayerDrawerTab.NONE,
+                    enter = slideInHorizontally { it } + fadeIn(),
+                    exit = slideOutHorizontally { it } + fadeOut(),
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(320.dp),
+                ) {
+                    MagnetGlassSurface(
+                        modifier = Modifier.fillMaxSize(),
+                        role = GlassRole.PLAYER_DOCK,
+                        hazeState = videoHazeState,
+                        showBorder = true,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0xFF141519).copy(alpha = 0.84f))
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = when (activeDrawer) {
+                                        PlayerDrawerTab.EPISODES -> "选集"
+                                        PlayerDrawerTab.SUBTITLE -> if (showOnlineSubSearch) "在线搜索字幕" else "字幕"
+                                        PlayerDrawerTab.AUDIO -> "音轨"
+                                        PlayerDrawerTab.SPEED -> "倍速"
+                                        PlayerDrawerTab.SETTINGS -> "播放设置"
+                                        PlayerDrawerTab.NONE -> ""
+                                    },
+                                    color = Color.White,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    "关闭",
+                                    tint = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(20.dp).clickable { activeDrawer = PlayerDrawerTab.NONE },
+                                )
+                            }
+
+                            when (activeDrawer) {
+                                PlayerDrawerTab.SPEED -> {
+                                    val speed = state.playerState.playbackSpeed
+                                    val presets = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                                    // 3x2 symmetric grid
+                                    presets.chunked(3).forEach { row ->
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            row.forEach { preset ->
+                                                val active = kotlin.math.abs(speed - preset) < 0.005f
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(38.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(if (active) selectedBg else chipBg)
+                                                        .border(0.75.dp, if (active) Color.Transparent else chipBorder, RoundedCornerShape(10.dp))
+                                                        .clickable { viewModel.setSpeed(preset) },
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        text = "${preset}x",
+                                                        color = if (active) Color.Black else Color.White,
+                                                        style = MaterialTheme.typography.labelLarge.tnum(),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("精细倍速", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                                        Text(
+                                            text = "${"%.2f".format(speed)}x",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.titleSmall.tnum(),
+                                        )
+                                    }
+                                    Slider(
+                                        value = speed.coerceIn(0.10f, 5.00f),
+                                        onValueChange = { raw ->
+                                            val rounded = (raw * 100f).roundToInt() / 100f
+                                            viewModel.setSpeed(rounded)
+                                        },
+                                        valueRange = 0.10f..5.00f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = Color.White,
+                                            activeTrackColor = Color.White,
+                                            inactiveTrackColor = Color.White.copy(alpha = 0.2f),
+                                        ),
+                                    )
+                                    // 3 physical fine-tune buttons: -0.01 / 1.0x / +0.01
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(
+                                            "-0.01" to { viewModel.setSpeed((speed - 0.01f).coerceIn(0.10f, 5.00f)) },
+                                            "1.0x" to { viewModel.setSpeed(1.0f) },
+                                            "+0.01" to { viewModel.setSpeed((speed + 0.01f).coerceIn(0.10f, 5.00f)) },
+                                        ).forEach { (label, action) ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(chipBg)
+                                                    .border(0.75.dp, chipBorder, RoundedCornerShape(10.dp))
+                                                    .clickable(onClick = action),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge.tnum())
+                                            }
+                                        }
+                                    }
+                                }
+
+                                PlayerDrawerTab.SUBTITLE -> {
+                                    if (!showOnlineSubSearch) {
+                                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            item {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(chipBg)
+                                                        .border(0.75.dp, chipBorder, RoundedCornerShape(12.dp))
+                                                        .clickable { viewModel.selectSubtitleTrack(-1) }
+                                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                                ) {
+                                                    Text("关闭字幕", color = Color.White, fontSize = 13.sp)
+                                                }
+                                            }
+                                            items(state.playerState.subtitleTracks, key = { it.id }) { track ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(if (track.selected) selectedBg else chipBg)
+                                                        .border(0.75.dp, if (track.selected) Color.Transparent else chipBorder, RoundedCornerShape(12.dp))
+                                                        .clickable { viewModel.selectSubtitleTrack(track.id) }
+                                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                                ) {
+                                                    Text(track.title, color = if (track.selected) Color.Black else Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                            item {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(chipBg)
+                                                        .border(0.75.dp, chipBorder, RoundedCornerShape(12.dp))
+                                                        .clickable {
+                                                            onlineSubQuery = state.title
+                                                            showOnlineSubSearch = true
+                                                            viewModel.searchOnlineSubtitles(state.title)
+                                                        }
+                                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text("在线搜索字幕", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                                    Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(36.dp)
+                                                    .clip(CircleShape)
+                                                    .background(chipBg)
+                                                    .border(0.75.dp, chipBorder, CircleShape)
+                                                    .padding(horizontal = 12.dp),
+                                                contentAlignment = Alignment.CenterStart,
+                                            ) {
+                                                BasicTextField(
+                                                    value = onlineSubQuery,
+                                                    onValueChange = { onlineSubQuery = it },
+                                                    singleLine = true,
+                                                    textStyle = MaterialTheme.typography.bodySmall.copy(color = Color.White, fontSize = 12.5.sp),
+                                                    cursorBrush = SolidColor(Color.White),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(CircleShape)
+                                                    .background(selectedBg)
+                                                    .clickable { viewModel.searchOnlineSubtitles(onlineSubQuery) },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(Icons.Rounded.Search, "搜索", tint = Color.Black, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        if (state.isSearchingSubtitles) {
+                                            Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+                                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
+                                            }
+                                        } else {
+                                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                items(state.onlineSubtitles, key = { it.id }) { sub ->
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .background(chipBg)
+                                                            .border(0.75.dp, chipBorder, RoundedCornerShape(12.dp))
+                                                            .clickable { viewModel.downloadAndAttachSubtitle(sub) }
+                                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    ) {
+                                                        Text(sub.title, color = Color.White, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        Text("${sub.source} · ${sub.language} · ${sub.format.uppercase()}", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                PlayerDrawerTab.AUDIO -> {
+                                    if (state.playerState.audioTracks.isEmpty()) {
+                                        Text("当前视频仅包含默认音轨", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
+                                    } else {
+                                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(state.playerState.audioTracks, key = { it.id }) { track ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(if (track.selected) selectedBg else chipBg)
+                                                        .border(0.75.dp, if (track.selected) Color.Transparent else chipBorder, RoundedCornerShape(12.dp))
+                                                        .clickable { viewModel.selectAudioTrack(track.id) }
+                                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                                ) {
+                                                    Text(track.title, color = if (track.selected) Color.Black else Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                PlayerDrawerTab.EPISODES -> {
+                                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(state.playlist, key = { it.index }) { ep ->
+                                            val active = ep.index == state.fileIndex
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(if (active) selectedBg else chipBg)
+                                                    .border(0.75.dp, if (active) Color.Transparent else chipBorder, RoundedCornerShape(12.dp))
+                                                    .clickable {
+                                                        viewModel.load(state.infoHash, ep.index, forceReload = true)
+                                                        activeDrawer = PlayerDrawerTab.NONE
+                                                    }
+                                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                            ) {
+                                                Text(ep.name, color = if (active) Color.Black else Color.White, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                PlayerDrawerTab.SETTINGS -> {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(chipBg)
+                                            .border(0.75.dp, chipBorder, RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("播放器氛围取色", color = Color.White, fontSize = 13.sp)
+                                        MagnetSatinSwitch(
+                                            checked = state.playerAmbientGlow,
+                                            onCheckedChange = viewModel::setPlayerAmbientGlow,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(chipBg)
+                                            .border(0.75.dp, chipBorder, RoundedCornerShape(12.dp))
+                                            .clickable { viewModel.switchEngineAndRetry() }
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    ) {
+                                        Text("切换内核（当前：${state.activeEngineType.name}）", color = Color.White, fontSize = 13.sp)
+                                    }
+                                }
+
+                                PlayerDrawerTab.NONE -> Unit
+                            }
+                        }
+                    }
                 }
             }
 
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.hairline))
-
-            // 16-Frame Progressive Sprite Preview Strip / 4x4 Grid
-            if (state.spriteTimestamps.isNotEmpty()) {
+            // Portrait Info & Action Strip below video
+            if (!isFullscreen) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .weight(1f)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("进度预览", color = colors.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        Text(
-                            text = if (state.spriteExpanded) "收起" else "全部 16 帧",
-                            color = colors.inkMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable(onClick = viewModel::toggleSpriteExpanded),
-                        )
+                    Text(
+                        text = state.title.ifBlank { "加载中…" },
+                        color = colors.inkPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf(
+                            Icons.Rounded.ClosedCaption to "字幕",
+                            Icons.Rounded.Audiotrack to "音轨",
+                            Icons.Rounded.Speed to "${"%.1f".format(state.playerState.playbackSpeed)}x",
+                        ).forEachIndexed { idx, (icon, label) ->
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.bgRecessed)
+                                    .clickable {
+                                        applyOrientation(true)
+                                        activeDrawer = when (idx) {
+                                            0 -> PlayerDrawerTab.SUBTITLE
+                                            1 -> PlayerDrawerTab.AUDIO
+                                            else -> PlayerDrawerTab.SPEED
+                                        }
+                                    },
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(icon, null, tint = colors.inkPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(label, color = colors.inkPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
                     }
-                    if (state.spriteExpanded) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(4),
-                            modifier = Modifier.height(220.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                    if (state.playlist.size > 1) {
+                        Text("选集（${state.playlist.size}）", color = colors.inkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentPadding = PaddingValues(bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            itemsIndexed(state.spriteTimestamps) { idx, ts ->
-                                SpriteTile(
-                                    bitmap = state.spriteFrames.getOrNull(idx),
-                                    timestampMs = ts,
-                                    onClick = { viewModel.seekTo(ts) },
-                                    modifier = Modifier.aspectRatio(16f / 9f),
-                                )
-                            }
-                        }
-                    } else {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            itemsIndexed(state.spriteTimestamps) { idx, ts ->
-                                SpriteTile(
-                                    bitmap = state.spriteFrames.getOrNull(idx),
-                                    timestampMs = ts,
-                                    onClick = { viewModel.seekTo(ts) },
-                                    modifier = Modifier.width(86.dp).aspectRatio(16f / 9f),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Adaptive Playlist Section
-            Text(
-                text = "播放列表 (${state.playlist.size})",
-                color = colors.inkMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(state.playlist, key = { it.index }) { entry ->
-                    val active = entry.index == state.fileIndex
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) colors.bgRecessed else Color.Transparent)
-                            .clickable { viewModel.load(infoHash, entry.index) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = entry.name,
-                            color = if (active) colors.inkPrimary else colors.inkSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
-
-        // Skip Intro Picker Sheet (safe with fixed MagnetGlassBottomSheet)
-        MagnetGlassBottomSheet(visible = showSkipIntroSheet, onDismissRequest = { showSkipIntroSheet = false }) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-                Text("跳过片头", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
-                SKIP_INTRO_OPTIONS.forEach { sec ->
-                    val selected = state.skipIntroSec == sec
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                viewModel.setSkipIntroSec(sec)
-                                showSkipIntroSheet = false
-                            }
-                            .padding(horizontal = 12.dp, vertical = 13.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(if (sec == 0) "关闭" else "跳过前 $sec 秒", color = colors.inkPrimary, fontSize = 14.sp)
-                        if (selected) Icon(Icons.Rounded.Check, null, tint = colors.accent, modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-        }
-
-        // Audio & Subtitle Track Sheet
-        MagnetGlassBottomSheet(visible = showTracksSheet, onDismissRequest = { showTracksSheet = false }) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("字幕与音轨", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                if (ps.audioTracks.isEmpty() && ps.subtitleTracks.isEmpty()) {
-                    Text("视频加载完成后将显示可用音轨与字幕", color = colors.inkMuted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
-                } else {
-                    ps.subtitleTracks.forEach { track ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.selectSubtitleTrack(track.id)
-                                    showTracksSheet = false
+                            items(state.playlist, key = { it.index }) { ep ->
+                                val active = ep.index == state.fileIndex
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (active) colors.actionBg else colors.bgSurface)
+                                        .border(0.5.dp, colors.hairline, RoundedCornerShape(14.dp))
+                                        .clickable { viewModel.load(state.infoHash, ep.index, forceReload = true) }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(Icons.Rounded.VideoLibrary, null, tint = if (active) colors.actionFg else colors.inkMuted, modifier = Modifier.size(16.dp))
+                                    Text(ep.name, color = if (active) colors.actionFg else colors.inkPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("字幕: ${track.title}", color = colors.inkPrimary, fontSize = 13.5.sp)
-                            if (track.selected) Icon(Icons.Rounded.Check, null, tint = colors.accent, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                    ps.audioTracks.forEach { track ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.selectAudioTrack(track.id)
-                                    showTracksSheet = false
-                                }
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("音轨: ${track.title}", color = colors.inkPrimary, fontSize = 13.5.sp)
-                            if (track.selected) Icon(Icons.Rounded.Check, null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PlayerErrorOverlay(
-    message: String,
-    switchEngineLabel: String,
-    hazeState: HazeState?,
-    onRetry: () -> Unit,
-    onSwitchEngine: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    MagnetGlassSurface(
-        modifier = modifier.padding(horizontal = 20.dp),
-        role = GlassRole.PLAYER_DOCK,
-        shape = RoundedCornerShape(18.dp),
-        hazeState = hazeState,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = message,
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 12.5.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .height(30.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable(onClick = onRetry)
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("重试加载", color = Color.Black, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Box(
-                    modifier = Modifier
-                        .height(30.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .clickable(onClick = onSwitchEngine)
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(switchEngineLabel, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun VideoSurfaceHost(viewModel: VideoPlayerViewModel, modifier: Modifier = Modifier) {
-    AndroidView(
-        factory = { ctx ->
-            TextureView(ctx).apply {
-                var currentSurface: Surface? = null
-                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-                        currentSurface?.release()
-                        val s = Surface(surface)
-                        currentSurface = s
-                        viewModel.activeEngine()?.attachSurface(s)
-                    }
-
-                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
-
-                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                        viewModel.activeEngine()?.detachSurface()
-                        currentSurface?.release()
-                        currentSurface = null
-                        return true
-                    }
-
-                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
-                }
-            }
-        },
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun GlassCircleButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    sizeDp: Int,
-    hazeState: HazeState? = null,
-    onClick: () -> Unit,
-) {
-    MagnetGlassSurface(
-        modifier = Modifier
-            .size(sizeDp.dp)
-            .clickable(onClick = onClick),
-        role = GlassRole.PLAYER_DOCK,
-        shape = CircleShape,
-        hazeState = hazeState,
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size((sizeDp * 0.45f).dp))
-        }
-    }
-}
-
-@Composable
-private fun AdaptiveControlPill(label: String, onClick: () -> Unit) {
-    val colors = MagnetTheme.colors
-    Box(
-        modifier = Modifier
-            .height(32.dp)
-            .clip(CircleShape)
-            .background(colors.bgRecessed)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = colors.inkPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
-private fun DockPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .height(32.dp)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (enabled) 0.12f else 0.05f))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(icon, null, tint = Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(14.dp))
-        Text(label, color = Color.White.copy(alpha = if (enabled) 1f else 0.35f), fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun UpwardSpeedDropUp(
-    visible: Boolean,
-    currentSpeed: Float,
-    onSelect: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
-) {
-    val reducedMotion = MagnetTheme.reducedMotion
-    AnimatedVisibility(
-        visible = visible,
-        modifier = modifier,
-        enter = if (reducedMotion) {
-            fadeIn(tween(1))
-        } else {
-            scaleIn(
-                animationSpec = tween(MagnetMotion.DropupDurationMs, easing = MagnetMotion.StandardEasing),
-                initialScale = 0.94f,
-                transformOrigin = TransformOrigin(0.5f, 1f),
-            ) + fadeIn(tween(MagnetMotion.QuickDurationMs))
-        },
-        exit = if (reducedMotion) {
-            fadeOut(tween(1))
-        } else {
-            scaleOut(
-                animationSpec = tween(MagnetMotion.QuickDurationMs, easing = MagnetMotion.StandardEasing),
-                targetScale = 0.94f,
-                transformOrigin = TransformOrigin(0.5f, 1f),
-            ) + fadeOut(tween(120))
-        },
-    ) {
-        MagnetGlassSurface(
-            modifier = Modifier.width(96.dp),
-            role = GlassRole.DROPUP,
-            shape = RoundedCornerShape(16.dp),
-            hazeState = hazeState,
-        ) {
-            Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SPEED_OPTIONS.forEach { rate ->
-                    val selected = kotlin.math.abs(currentSpeed - rate) < 0.01f
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) MagnetTheme.colors.bgRecessed else Color.Transparent)
-                            .clickable { onSelect(rate) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${rate}x",
-                            color = if (selected) MagnetTheme.colors.inkPrimary else MagnetTheme.colors.inkSecondary,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            ).tnum(),
-                        )
-                        if (selected) {
-                            Icon(Icons.Rounded.Check, null, tint = MagnetTheme.colors.inkPrimary, modifier = Modifier.size(12.dp))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScrubberRow(
-    positionMs: Long,
-    durationMs: Long,
-    onSeek: (Long) -> Unit,
-    onSeekingChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val safeDur = durationMs.coerceAtLeast(1L)
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = formatPlayerTime(positionMs),
-            color = Color.White.copy(alpha = 0.9f),
-            style = MaterialTheme.typography.labelMedium.tnum(),
-            modifier = Modifier.width(42.dp),
-        )
-        Slider(
-            value = (positionMs.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f),
-            onValueChange = { frac ->
-                onSeekingChange(true)
-                onSeek((frac * safeDur).toLong())
-            },
-            onValueChangeFinished = { onSeekingChange(false) },
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color.White.copy(alpha = 0.28f),
-            ),
-            modifier = Modifier.weight(1f).height(20.dp),
-        )
-        Text(
-            text = formatPlayerTime(durationMs),
-            color = Color.White.copy(alpha = 0.55f),
-            style = MaterialTheme.typography.labelMedium.tnum(),
-            modifier = Modifier.width(42.dp),
-        )
-    }
-}
-
-@Composable
-private fun SpriteTile(
-    bitmap: Bitmap?,
-    timestampMs: Long,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-    ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(3.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color.Black.copy(alpha = 0.7f))
-                .padding(horizontal = 4.dp, vertical = 1.dp),
-        ) {
-            Text(
-                text = formatPlayerTime(timestampMs),
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp).tnum(),
-            )
         }
     }
 }
 
 private fun formatPlayerTime(ms: Long): String {
-    val total = (ms / 1_000L).coerceAtLeast(0L)
-    val h = total / 3600
-    val m = (total % 3600) / 60
-    val s = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    return if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
 }

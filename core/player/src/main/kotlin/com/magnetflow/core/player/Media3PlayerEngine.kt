@@ -1,9 +1,11 @@
 package com.magnetflow.core.player
 
 import android.content.Context
+import android.net.Uri
 import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 class Media3PlayerEngine(
     context: Context,
@@ -29,6 +32,8 @@ class Media3PlayerEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val player = ExoPlayer.Builder(context.applicationContext).build()
     private var pollJob: Job? = null
+    private var currentUrl: String? = null
+    private val externalSubtitles = mutableListOf<MediaItem.SubtitleConfiguration>()
 
     init {
         player.addListener(
@@ -73,10 +78,10 @@ class Media3PlayerEngine(
         player.clearVideoSurface()
     }
 
-    override fun open(url: String, startPositionMs: Long, skipIntroSec: Int) {
-        val initialMs = SkipIntroController.initialSeekPositionMs(startPositionMs, skipIntroSec)
+    override fun open(url: String, startPositionMs: Long) {
+        currentUrl = url
         val item = MediaItem.fromUri(url)
-        player.setMediaItem(item, initialMs)
+        player.setMediaItem(item, startPositionMs.coerceAtLeast(0L))
         player.prepare()
         player.playWhenReady = true
     }
@@ -95,13 +100,39 @@ class Media3PlayerEngine(
     }
 
     override fun setSpeed(speed: Float) {
-        val clamped = speed.coerceIn(0.25f, 4.0f)
+        val clamped = speed.coerceIn(0.10f, 5.00f)
         player.setPlaybackSpeed(clamped)
         _state.update { it.copy(playbackSpeed = clamped) }
     }
 
     override fun selectAudioTrack(trackId: Int) = Unit
     override fun selectSubtitleTrack(trackId: Int) = Unit
+
+    override fun addExternalSubtitle(path: String) {
+        val url = currentUrl ?: return
+        val file = File(path)
+        if (!file.exists()) return
+        val mime = when (file.extension.lowercase()) {
+            "vtt" -> MimeTypes.TEXT_VTT
+            "ass", "ssa" -> MimeTypes.TEXT_SSA
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+        val config = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file))
+            .setMimeType(mime)
+            .setLabel(file.nameWithoutExtension)
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+        externalSubtitles.add(config)
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = player.isPlaying
+        val rebuilt = MediaItem.Builder()
+            .setUri(url)
+            .setSubtitleConfigurations(externalSubtitles)
+            .build()
+        player.setMediaItem(rebuilt, pos)
+        player.prepare()
+        player.playWhenReady = wasPlaying
+    }
 
     override fun release() {
         pollJob?.cancel()

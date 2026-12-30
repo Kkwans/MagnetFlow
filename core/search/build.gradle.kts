@@ -25,6 +25,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(libs.jsoup)
     implementation(libs.jsoup.xpath)
+    implementation(libs.htmlcleaner)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.hilt.android)

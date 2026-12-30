@@ -144,7 +144,7 @@ internal fun MagnetGlassSheetLayer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (tokens.isDark) 0.48f else 0.28f))
+                    .background(Color.Black.copy(alpha = if (tokens.isDark) 0.40f else 0.22f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -207,7 +207,13 @@ internal fun MagnetGlassSheetLayer(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 10.dp, bottom = 6.dp),
+                                .height(0.75.dp)
+                                .background(Color.White.copy(alpha = if (tokens.isDark) 0.16f else 0.55f)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
@@ -215,7 +221,7 @@ internal fun MagnetGlassSheetLayer(
                                     .width(36.dp)
                                     .height(4.dp)
                                     .clip(CircleShape)
-                                    .background(tokens.inkMuted.copy(alpha = 0.45f)),
+                                    .background(tokens.inkMuted.copy(alpha = 0.42f)),
                             )
                         }
                     }
