@@ -1,5 +1,7 @@
 package com.magnetflow.app.navigation
 
+import com.magnetflow.core.model.SourceAccessRegion
+import com.magnetflow.core.model.SourcesBundleV2
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -34,7 +36,10 @@ class MagnetFlowRoutesTest {
         val asset = File("src/main/assets/sources_v2.json")
         assertTrue("sources_v2.json must exist at ${asset.absolutePath}", asset.exists())
         val content = asset.readText(Charsets.UTF_8)
-        assertTrue(content.contains("\"schemaVersion\": \"2.0.0\""))
-        assertTrue(content.contains("\"totalSources\": 26"))
+        val payload = json.decodeFromString<SourcesBundleV2>(content)
+        assertEquals("2.0.0", payload.schemaVersion)
+        assertEquals(46, payload.sources.size)
+        assertEquals(32, payload.sources.count { it.accessRegion == SourceAccessRegion.CN_DIRECT })
+        assertEquals(14, payload.sources.count { it.accessRegion == SourceAccessRegion.PROXY_REQUIRED })
     }
 }
