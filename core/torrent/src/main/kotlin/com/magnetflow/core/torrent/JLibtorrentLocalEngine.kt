@@ -1,0 +1,407 @@
+package com.magnetflow.core.torrent
+
+import android.content.Context
+import com.frostwire.jlibtorrent.Priority
+import com.frostwire.jlibtorrent.SessionManager
+import com.frostwire.jlibtorrent.Sha1Hash
+import com.frostwire.jlibtorrent.TorrentHandle
+import com.frostwire.jlibtorrent.TorrentInfo
+import com.magnetflow.core.database.dao.DownloadTaskDao
+import com.magnetflow.core.database.entity.DownloadTaskEntity
+import com.magnetflow.core.database.preferences.AppPreferencesRepository
+import com.magnetflow.core.metadata.TorrentClassifier
+import com.magnetflow.core.model.DownloadStatus
+import com.magnetflow.core.model.TorrentFileEntry
+import com.magnetflow.core.model.TorrentMetadata
+import com.magnetflow.core.search.InfoHashNormalizer
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class JLibtorrentLocalEngine @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val downloadTaskDao: DownloadTaskDao,
+    private val preferencesRepository: AppPreferencesRepository,
+    private val streamServer: LocalHttpStreamServer,
+) : TorrentEngine {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val json = Json { ignoreUnknownKeys = true }
+    private val sessionLock = Any()
+    @Volatile
+    private var sessionManager: SessionManager? = null
+
+    private val liveSpeeds = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val streamReleaseJobs = ConcurrentHashMap<String, Job>()
+    private val taskIdByHash = ConcurrentHashMap<String, String>()
+    private val torrentInfoCache = ConcurrentHashMap<String, TorrentInfo>()
+    private var tickerJob: Job? = null
+
+    private val streamCacheDir: File by lazy {
+        File(context.cacheDir, "stream_cache").apply { mkdirs() }
+    }
+
+    private fun ensureSession(): SessionManager = synchronized(sessionLock) {
+        sessionManager?.let { if (it.isRunning) return it }
+        val sm = SessionManager()
+        sm.start()
+        sessionManager = sm
+        startSpeedTicker()
+        sm
+    }
+
+    private fun startSpeedTicker() {
+        if (tickerJob?.isActive == true) return
+        tickerJob = scope.launch {
+            while (true) {
+                delay(1_000L)
+                val sm = sessionManager ?: continue
+                if (!sm.isRunning) continue
+                val speeds = mutableMapOf<String, Long>()
+                val now = System.currentTimeMillis()
+                for ((hash, taskId) in taskIdByHash) {
+                    val handle = runCatching { sm.find(Sha1Hash(hash)) }.getOrNull() ?: continue
+                    val status = runCatching { handle.status() }.getOrNull() ?: continue
+                    val rate = status.downloadRate().toLong().coerceAtLeast(0L)
+                    speeds[taskId] = rate
+                    val done = status.totalWantedDone()
+                    val total = status.totalWanted()
+                    downloadTaskDao.updateProgress(taskId, done, total, now)
+                    if (total > 0L && done >= total && status.isFinished) {
+                        downloadTaskDao.updateStatus(taskId, DownloadStatus.COMPLETED.name, null, now)
+                    }
+                }
+                liveSpeeds.value = speeds
+            }
+        }
+    }
+
+    override suspend fun fetchMetadata(
+        infoHash: String,
+        magnetUri: String,
+        timeoutMs: Long,
+    ): Result<TorrentMetadata> = withContext(Dispatchers.IO) {
+        val hash = infoHash.trim().lowercase()
+        torrentInfoCache[hash]?.let { return@withContext Result.success(toMetadata(hash, it)) }
+
+        try {
+            val sm = ensureSession()
+            val normalizedMagnet = magnetUri.ifBlank { InfoHashNormalizer.toMagnetUri(hash) }
+            val timeoutSec = (timeoutMs / 1_000L).toInt().coerceIn(3, 25)
+            val data = sm.fetchMagnet(normalizedMagnet, timeoutSec, streamCacheDir)
+                ?: return@withContext Result.failure(NoSuchElementException("BEP-9 metadata timeout"))
+            val ti = TorrentInfo.bdecode(data)
+            torrentInfoCache[hash] = ti
+            Result.success(toMetadata(hash, ti))
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    override suspend fun prepareStream(
+        infoHash: String,
+        magnetUri: String,
+        fileIndex: Int,
+    ): Result<StreamHandle> = withContext(Dispatchers.IO) {
+        val hash = infoHash.trim().lowercase()
+        streamReleaseJobs.remove(hash)?.cancel()
+        pruneStreamCacheIfNeeded()
+
+        val sm = ensureSession()
+        val ti = torrentInfoCache[hash] ?: run {
+            val fetched = fetchMetadata(hash, magnetUri, timeoutMs = 12_000L)
+            if (fetched.isFailure) return@withContext Result.failure(fetched.exceptionOrNull()!!)
+            torrentInfoCache[hash] ?: return@withContext Result.failure(IllegalStateException("Missing TorrentInfo"))
+        }
+
+        val files = ti.files()
+        val safeIndex = fileIndex.coerceIn(0, (files.numFiles() - 1).coerceAtLeast(0))
+        val targetSaveDir = File(streamCacheDir, hash).apply { mkdirs() }
+        val existingHandle = runCatching { sm.find(Sha1Hash(hash)) }.getOrNull()
+        val handle = existingHandle ?: run {
+            val priorities = Array(files.numFiles()) { i ->
+                if (i == safeIndex) Priority.SEVEN else Priority.IGNORE
+            }
+            sm.download(ti, targetSaveDir, null, priorities, null, com.frostwire.jlibtorrent.swig.torrent_flags_t())
+            sm.find(Sha1Hash(hash))
+        }
+
+        if (handle != null) {
+            runCatching {
+                handle.filePriority(safeIndex, Priority.SEVEN)
+                prioritizeHeadAndTail(ti, handle, safeIndex)
+                handle.resume()
+            }
+        }
+
+        val port = streamServer.ensureStarted { reqHash, reqIdx ->
+            resolveLocalTarget(reqHash, reqIdx)
+        }
+        val filePath = File(targetSaveDir, files.filePath(safeIndex)).absolutePath
+        val fileSize = files.fileSize(safeIndex)
+        Result.success(
+            StreamHandle(
+                infoHash = hash,
+                fileIndex = safeIndex,
+                streamUrl = "http://127.0.0.1:$port/stream/$hash/$safeIndex",
+                filePath = filePath,
+                fileSize = fileSize,
+            ),
+        )
+    }
+
+    override suspend fun startSelectiveDownload(
+        infoHash: String,
+        magnetUri: String,
+        title: String,
+        coverUrl: String?,
+        selectedFileIndices: List<Int>,
+        saveDir: String,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val hash = infoHash.trim().lowercase()
+        val taskId = "dl_${hash.take(12)}_${UUID.randomUUID().toString().take(6)}"
+        val now = System.currentTimeMillis()
+        val resolvedDir = resolveSaveDirectory(saveDir)
+
+        val ti = torrentInfoCache[hash] ?: fetchMetadata(hash, magnetUri, 12_000L).let {
+            torrentInfoCache[hash]
+        }
+        val totalBytes = if (ti != null && selectedFileIndices.isNotEmpty()) {
+            val files = ti.files()
+            selectedFileIndices.distinct()
+                .filter { it in 0 until files.numFiles() }
+                .sumOf { files.fileSize(it) }
+        } else {
+            ti?.totalSize() ?: 0L
+        }
+
+        val primaryIdx = selectedFileIndices.firstOrNull() ?: 0
+        downloadTaskDao.upsert(
+            DownloadTaskEntity(
+                id = taskId,
+                infoHash = hash,
+                magnetUri = magnetUri,
+                title = title,
+                coverUrl = coverUrl,
+                selectedFileIndicesJson = json.encodeToString(selectedFileIndices),
+                primaryFileIndex = primaryIdx,
+                saveDir = resolvedDir.absolutePath,
+                downloadedBytes = 0L,
+                totalBytes = totalBytes,
+                status = DownloadStatus.DOWNLOADING.name,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+        taskIdByHash[hash] = taskId
+
+        scope.launch {
+            runCatching {
+                val sm = ensureSession()
+                if (ti != null) {
+                    val selectedSet = selectedFileIndices.toSet()
+                    val priorities = Array(ti.files().numFiles()) { idx ->
+                        if (selectedSet.isEmpty() || idx in selectedSet) Priority.NORMAL else Priority.IGNORE
+                    }
+                    sm.download(ti, resolvedDir, null, priorities, null, com.frostwire.jlibtorrent.swig.torrent_flags_t())
+                } else {
+                    sm.download(magnetUri, resolvedDir, com.frostwire.jlibtorrent.swig.torrent_flags_t())
+                }
+                DownloadForegroundService.start(context, title)
+            }.onFailure { err ->
+                downloadTaskDao.updateStatus(taskId, DownloadStatus.ERROR.name, err.message, System.currentTimeMillis())
+            }
+        }
+
+        Result.success(taskId)
+    }
+
+    override suspend fun pauseTask(taskId: String): Unit = withContext(Dispatchers.IO) {
+        val task = downloadTaskDao.getById(taskId) ?: return@withContext
+        downloadTaskDao.updateStatus(taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+        runCatching { sessionManager?.find(Sha1Hash(task.infoHash))?.pause() }
+        Unit
+    }
+
+    override suspend fun resumeTask(taskId: String): Unit = withContext(Dispatchers.IO) {
+        val task = downloadTaskDao.getById(taskId) ?: return@withContext
+        downloadTaskDao.updateStatus(taskId, DownloadStatus.DOWNLOADING.name, null, System.currentTimeMillis())
+        taskIdByHash[task.infoHash] = taskId
+        runCatching {
+            val sm = ensureSession()
+            val handle = sm.find(Sha1Hash(task.infoHash))
+            if (handle != null) {
+                handle.resume()
+            } else {
+                sm.download(task.magnetUri, File(task.saveDir), com.frostwire.jlibtorrent.swig.torrent_flags_t())
+            }
+        }
+        Unit
+    }
+
+    override suspend fun pauseAll(): Unit = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        downloadTaskDao.pauseAllActive(now)
+        for ((hash, _) in taskIdByHash) {
+            runCatching { sessionManager?.find(Sha1Hash(hash))?.pause() }
+        }
+    }
+
+    override suspend fun resumeAll(): Unit = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        downloadTaskDao.resumeAllPaused(now)
+        for ((hash, _) in taskIdByHash) {
+            runCatching { sessionManager?.find(Sha1Hash(hash))?.resume() }
+        }
+    }
+
+    override suspend fun deleteTask(taskId: String, deleteFiles: Boolean): Unit = withContext(Dispatchers.IO) {
+        val task = downloadTaskDao.getById(taskId) ?: return@withContext
+        taskIdByHash.remove(task.infoHash)
+        runCatching {
+            val sm = sessionManager
+            val handle = sm?.find(Sha1Hash(task.infoHash))
+            if (sm != null && handle != null) {
+                sm.remove(handle)
+            }
+        }
+        if (deleteFiles) {
+            runCatching { File(task.saveDir).deleteRecursively() }
+        }
+        downloadTaskDao.deleteById(taskId)
+    }
+
+    override fun observeLiveSpeeds(): StateFlow<Map<String, Long>> = liveSpeeds.asStateFlow()
+
+    override suspend fun exportTorrentBytes(infoHash: String): ByteArray? = withContext(Dispatchers.IO) {
+        torrentInfoCache[infoHash.trim().lowercase()]?.bencode()
+    }
+
+    override fun releaseStreamSoon(infoHash: String) {
+        val hash = infoHash.trim().lowercase()
+        streamReleaseJobs.remove(hash)?.cancel()
+        streamReleaseJobs[hash] = scope.launch {
+            delay(60_000L)
+            if (!taskIdByHash.containsKey(hash)) {
+                runCatching {
+                    val sm = sessionManager
+                    val handle = sm?.find(Sha1Hash(hash))
+                    if (sm != null && handle != null) sm.remove(handle)
+                }
+            }
+        }
+    }
+
+    private fun resolveLocalTarget(infoHash: String, fileIndex: Int): LocalStreamTarget? {
+        val ti = torrentInfoCache[infoHash] ?: return null
+        val files = ti.files()
+        if (fileIndex !in 0 until files.numFiles()) return null
+        val handle = runCatching { sessionManager?.find(Sha1Hash(infoHash)) }.getOrNull()
+        val baseDir = handle?.savePath()?.let { File(it) } ?: File(streamCacheDir, infoHash)
+        val file = File(baseDir, files.filePath(fileIndex))
+        val name = files.fileName(fileIndex).lowercase()
+        val mime = when {
+            name.endsWith(".mp4") || name.endsWith(".m4v") -> "video/mp4"
+            name.endsWith(".mkv") -> "video/x-matroska"
+            name.endsWith(".webm") -> "video/webm"
+            name.endsWith(".avi") -> "video/x-msvideo"
+            name.endsWith(".ts") -> "video/mp2t"
+            else -> "application/octet-stream"
+        }
+        return LocalStreamTarget(
+            file = file,
+            totalSize = files.fileSize(fileIndex),
+            contentType = mime,
+            onSeekByteOffset = { byteOffset ->
+                if (handle != null) {
+                    runCatching {
+                        val req = ti.mapFile(fileIndex, byteOffset, 1024)
+                        val startPiece = req.piece()
+                        for (offset in 0..4) {
+                            val p = startPiece + offset
+                            if (p < ti.numPieces()) {
+                                handle.setPieceDeadline(p, offset * 200)
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    private fun prioritizeHeadAndTail(ti: TorrentInfo, handle: TorrentHandle, fileIndex: Int) {
+        val fileSize = ti.files().fileSize(fileIndex)
+        if (fileSize <= 0L) return
+        val headEnd = (fileSize * 2 / 100).coerceAtLeast(1024 * 1024L).coerceAtMost(fileSize)
+        val tailStart = (fileSize - (fileSize * 1 / 100).coerceAtLeast(512 * 1024L)).coerceAtLeast(0L)
+        val headPiece = ti.mapFile(fileIndex, 0L, 1).piece()
+        val headEndPiece = ti.mapFile(fileIndex, (headEnd - 1L).coerceAtLeast(0L), 1).piece()
+        for (p in headPiece..headEndPiece) {
+            handle.setPieceDeadline(p, (p - headPiece) * 150)
+        }
+        val tailPiece = ti.mapFile(fileIndex, tailStart, 1).piece()
+        if (tailPiece < ti.numPieces()) {
+            handle.setPieceDeadline(tailPiece, 1_500)
+        }
+    }
+
+    private suspend fun pruneStreamCacheIfNeeded() {
+        val maxBytes = preferencesRepository.preferences.first().cacheSizeMb.toLong() * 1024L * 1024L
+        val entries = streamCacheDir.listFiles().orEmpty().sortedBy { it.lastModified() }
+        var total = entries.sumOf { directorySize(it) }
+        for (entry in entries) {
+            if (total <= maxBytes) break
+            if (entry.name in taskIdByHash.values) continue
+            val size = directorySize(entry)
+            if (entry.deleteRecursively()) total -= size
+        }
+    }
+
+    private fun directorySize(file: File): Long =
+        if (file.isFile) file.length() else file.listFiles().orEmpty().sumOf { directorySize(it) }
+
+    private fun resolveSaveDirectory(raw: String): File {
+        val base = context.getExternalFilesDir(null) ?: context.filesDir
+        val sanitized = raw.trim().trimStart('/').ifBlank { "Download/MagnetFlow" }
+        return File(base, sanitized).apply { mkdirs() }
+    }
+
+    private fun toMetadata(hash: String, ti: TorrentInfo): TorrentMetadata {
+        val storage = ti.files()
+        val fileList = (0 until storage.numFiles()).map { idx ->
+            TorrentFileEntry(
+                index = idx,
+                path = storage.filePath(idx),
+                name = storage.fileName(idx),
+                sizeBytes = storage.fileSize(idx),
+            )
+        }
+        return TorrentMetadata(
+            infoHash = hash,
+            title = ti.name().ifBlank { hash },
+            totalSizeBytes = ti.totalSize(),
+            fileCount = fileList.size,
+            primaryType = TorrentClassifier.classify(fileList),
+            files = fileList,
+            resolvedTier = 2,
+            cachedAt = System.currentTimeMillis(),
+        )
+    }
+}

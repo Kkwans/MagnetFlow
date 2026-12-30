@@ -1,0 +1,1081 @@
+package com.magnetflow.feature.detail
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.magnetflow.core.designsystem.component.MagnetSatinSwitch
+import com.magnetflow.core.designsystem.component.OpticalChevronRight
+import com.magnetflow.core.designsystem.glass.GlassRole
+import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
+import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
+import com.magnetflow.core.designsystem.theme.MagnetTheme
+import com.magnetflow.core.designsystem.theme.tnum
+import com.magnetflow.core.metadata.DetailFileBucket
+import com.magnetflow.core.metadata.TorrentClassifier
+import com.magnetflow.core.model.GlassStyle
+import com.magnetflow.core.model.TorrentFileEntry
+
+@Composable
+fun MagnetDetailScreen(
+    infoHash: String,
+    magnetUri: String,
+    onBack: () -> Unit,
+    onOpenVideoPlayer: (infoHash: String, fileIndex: Int) -> Unit,
+    onOpenImageViewer: (infoHash: String, startIndex: Int) -> Unit,
+    onOpenDownloads: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: MagnetDetailViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val colors = MagnetTheme.colors
+    val ambientGlow = MagnetTheme.ambientGlow
+    val glassStyle = MagnetTheme.glassStyle
+    val context = LocalContext.current
+    val listState = rememberLazyListState()
+
+    val isScrolled by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 18 }
+    }
+
+    var showMoreSheet by remember { mutableStateOf(false) }
+    var showInfoSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(infoHash, magnetUri) {
+        viewModel.load(infoHash, magnetUri)
+    }
+
+    fun copyMagnet() {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("magnet", state.magnetUri))
+        Toast.makeText(context, "已复制磁力链接", Toast.LENGTH_SHORT).show()
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
+        // Seamless Ambient Cover Glow flowing behind status bar & header
+        val coverUrl = state.metadata?.previewUrls?.firstOrNull()
+        if (ambientGlow && glassStyle != GlassStyle.SOLID && !coverUrl.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(260.dp),
+            ) {
+                AsyncImage(
+                    model = coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(0.32f)
+                        .blur(58.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, colors.bgCanvas),
+                            ),
+                        ),
+                )
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 68.dp, bottom = if (state.selectMode) 110.dp else 40.dp),
+        ) {
+            // Header Block
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 8.dp, bottom = 20.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(68.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(colors.bgSurface)
+                                .clickable {
+                                    val firstImg = state.visibleGroupedFiles.values.flatten()
+                                        .firstOrNull { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.IMAGE }
+                                    val firstVid = state.visibleGroupedFiles.values.flatten()
+                                        .firstOrNull { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.VIDEO }
+                                    when {
+                                        firstImg != null -> onOpenImageViewer(state.infoHash, 0)
+                                        firstVid != null -> onOpenVideoPlayer(state.infoHash, firstVid.index)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (!coverUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = coverUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(if (state.nsfwBlur) Modifier.blur(20.dp) else Modifier),
+                                )
+                            } else {
+                                Text(
+                                    text = "BT",
+                                    color = colors.inkMuted,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = state.metadata?.title ?: "正在解析种子元数据…",
+                                color = colors.inkPrimary,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 22.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val sizeText = formatFileSize(state.metadata?.totalSizeBytes ?: 0L)
+                            val countText = state.totalCleanFileCount.takeIf { it > 0 }?.let { "$it 个文件" }
+                                ?: state.metadata?.fileCount?.takeIf { it > 0 }?.let { "$it 个文件" }
+                            val metaLine = listOfNotNull(sizeText.takeIf { it.isNotBlank() }, countText)
+                                .joinToString(" · ")
+                            if (metaLine.isNotEmpty()) {
+                                Text(
+                                    text = metaLine,
+                                    color = colors.inkSecondary,
+                                    style = MaterialTheme.typography.bodySmall.tnum(),
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    // Default Primary CTAs: Copy Magnet + Select Download
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .clip(CircleShape)
+                                .background(colors.actionBg)
+                                .clickable(onClick = ::copyMagnet),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                tint = colors.actionFg,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "复制磁力",
+                                color = colors.actionFg,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .clip(CircleShape)
+                                .background(colors.bgRecessed)
+                                .clickable(onClick = viewModel::toggleSelectMode),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = if (state.selectMode) Icons.Rounded.Check else Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = colors.inkPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (state.selectMode) "完成选择" else "选择下载",
+                                color = colors.inkPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .height(0.5.dp)
+                        .background(colors.hairline),
+                )
+            }
+
+            // Extension Filter Tabs + Search Toggle (20dp symmetrical optical edges)
+            item {
+                val buckets = DetailFileBucket.entries.filter {
+                    it == DetailFileBucket.ALL || (state.bucketCounts[it] ?: 0) > 0
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    LazyRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(buckets) { bucket ->
+                            val active = state.selectedBucket == bucket
+                            val count = state.bucketCounts[bucket] ?: 0
+                            Column(
+                                modifier = Modifier.clickable { viewModel.selectBucket(bucket) },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = bucket.label,
+                                        color = if (active) colors.inkPrimary else colors.inkMuted,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                    Text(
+                                        text = count.toString(),
+                                        color = (if (active) colors.inkPrimary else colors.inkMuted).copy(alpha = 0.6f),
+                                        style = MaterialTheme.typography.labelMedium.tnum(),
+                                        modifier = Modifier.padding(start = 4.dp),
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(24.dp)
+                                        .height(1.5.dp)
+                                        .background(if (active) colors.inkPrimary else Color.Transparent),
+                                )
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(if (state.searchOpen) colors.bgRecessed else Color.Transparent)
+                                .clickable(onClick = viewModel::toggleSearchOpen),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "筛选文件",
+                                tint = if (state.searchOpen) colors.inkPrimary else colors.inkMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        if (state.selectMode) {
+                            Box(
+                                modifier = Modifier
+                                    .height(30.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.bgRecessed)
+                                    .clickable(onClick = viewModel::toggleSelectAllClean)
+                                    .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (state.selectedFileIndices.size == state.totalCleanFileCount && state.totalCleanFileCount > 0) "全不选" else "全选",
+                                    color = colors.inkPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (state.searchOpen) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 10.dp)
+                            .height(36.dp)
+                            .clip(CircleShape)
+                            .background(colors.bgRecessed)
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = colors.inkMuted,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (state.fileQuery.isEmpty()) {
+                                Text(text = "筛选当前种子内的文件", color = colors.inkMuted, fontSize = 13.sp)
+                            }
+                            BasicTextField(
+                                value = state.fileQuery,
+                                onValueChange = viewModel::onFileQueryChanged,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.inkPrimary, fontSize = 13.sp),
+                                cursorBrush = SolidColor(colors.inkPrimary),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (state.fileQuery.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "清空",
+                                tint = colors.inkMuted,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clickable { viewModel.onFileQueryChanged("") },
+                            )
+                        }
+                    }
+                }
+            }
+
+            when {
+                state.isLoading -> {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.inkSecondary,
+                            )
+                            Text(
+                                text = "正在获取文件列表…",
+                                color = colors.inkMuted,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+                }
+
+                state.errorMessage != null && state.visibleGroupedFiles.isEmpty() -> {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = state.errorMessage.orEmpty(),
+                                color = colors.inkSecondary,
+                                fontSize = 13.5.sp,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.actionBg)
+                                    .clickable { viewModel.load(infoHash, magnetUri, forceRefresh = true) }
+                                    .padding(horizontal = 18.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = "重试解析",
+                                    color = colors.actionFg,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                state.visibleGroupedFiles.isEmpty() -> {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(text = "没有匹配的文件", color = colors.inkMuted, fontSize = 13.sp)
+                        }
+                    }
+                }
+
+                else -> {
+                    state.visibleGroupedFiles.forEach { (dir, files) ->
+                        val collapsed = dir in state.collapsedDirs
+                        item(key = "dir_$dir") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.toggleDirCollapsed(dir) }
+                                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (collapsed) Icons.Rounded.KeyboardArrowRight else Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = colors.inkMuted,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = dir,
+                                        color = colors.inkMuted,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Text(
+                                    text = files.size.toString(),
+                                    color = colors.inkMuted,
+                                    style = MaterialTheme.typography.labelMedium.tnum(),
+                                )
+                            }
+                        }
+                        if (!collapsed) {
+                            itemsIndexed(files, key = { _, f -> "file_${f.index}" }) { idx, file ->
+                                if (idx > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                start = if (state.selectMode) 76.dp else 52.dp,
+                                                end = 20.dp,
+                                            )
+                                            .height(0.5.dp)
+                                            .background(colors.hairline),
+                                    )
+                                }
+                                DetailFileRow(
+                                    file = file,
+                                    selectMode = state.selectMode,
+                                    checked = file.index in state.selectedFileIndices,
+                                    watchedPct = state.watchedPctByFile[file.index],
+                                    onClick = {
+                                        if (state.selectMode) {
+                                            viewModel.toggleFileSelection(file.index)
+                                        } else {
+                                            when (TorrentClassifier.bucketForFile(file.name)) {
+                                                DetailFileBucket.VIDEO -> onOpenVideoPlayer(state.infoHash, file.index)
+                                                DetailFileBucket.IMAGE -> onOpenImageViewer(state.infoHash, file.index)
+                                                else -> Toast.makeText(context, "已选中 ${file.name}", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Smart Ad Filter Hidden Drawer
+            if (state.hiddenJunkFiles.isNotEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = viewModel::toggleHiddenJunkDrawer)
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "已自动隐藏 ${state.hiddenJunkFiles.size} 个广告与杂项文件",
+                                color = colors.inkMuted,
+                                fontSize = 12.sp,
+                            )
+                            Icon(
+                                imageVector = if (state.showHiddenJunkDrawer) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = colors.inkMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        if (state.showHiddenJunkDrawer) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colors.bgSurface)
+                                    .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp)),
+                            ) {
+                                state.hiddenJunkFiles.forEachIndexed { idx, jf ->
+                                    if (idx > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp)
+                                                .height(0.5.dp)
+                                                .background(colors.hairline),
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = jf.name,
+                                                color = colors.inkSecondary.copy(alpha = 0.72f),
+                                                fontSize = 12.sp,
+                                                textDecoration = TextDecoration.LineThrough,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${jf.adReason.orEmpty()} · ${formatFileSize(jf.sizeBytes)}",
+                                                color = colors.inkMuted,
+                                                style = MaterialTheme.typography.labelSmall.tnum(),
+                                                modifier = Modifier.padding(top = 2.dp),
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(colors.bgRecessed)
+                                                .clickable { viewModel.restoreHiddenFile(jf.index) }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        ) {
+                                            Text(
+                                                text = "恢复",
+                                                color = colors.inkSecondary,
+                                                fontSize = 11.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Seamless Top Bar (Transparent at scroll=0 -> Frosted on scroll)
+        if (isScrolled) {
+            MagnetGlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter),
+                role = GlassRole.BAR,
+                showBorder = false,
+            ) {
+                Column {
+                    DetailTopBarContent(
+                        isBookmarked = state.isBookmarked,
+                        onBack = onBack,
+                        onToggleBookmark = viewModel::toggleBookmark,
+                        onMore = { showMoreSheet = true },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.5.dp)
+                            .background(colors.hairline),
+                    )
+                }
+            }
+        } else {
+            DetailTopBarContent(
+                isBookmarked = state.isBookmarked,
+                onBack = onBack,
+                onToggleBookmark = viewModel::toggleBookmark,
+                onMore = { showMoreSheet = true },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+
+        // Sticky Selection Download Bar
+        if (state.selectMode) {
+            MagnetGlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter),
+                role = GlassRole.BAR,
+                showBorder = false,
+            ) {
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.5.dp)
+                            .background(colors.hairline),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                text = "已选 ${state.selectedFileIndices.size} 项",
+                                color = colors.inkPrimary,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp).tnum(),
+                            )
+                            Text(
+                                text = formatFileSize(state.selectedSizeBytes),
+                                color = colors.inkMuted,
+                                style = MaterialTheme.typography.labelMedium.tnum(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(40.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (state.selectedFileIndices.isNotEmpty()) colors.actionBg else colors.bgRecessed,
+                                )
+                                .clickable(enabled = state.selectedFileIndices.isNotEmpty()) {
+                                    viewModel.startDownloadSelected(
+                                        onStarted = {
+                                            Toast.makeText(context, "已加入下载队列", Toast.LENGTH_SHORT).show()
+                                            onOpenDownloads()
+                                        },
+                                        onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+                                    )
+                                }
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "下载所选",
+                                color = if (state.selectedFileIndices.isNotEmpty()) colors.actionFg else colors.inkMuted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // More Actions Sheet
+        MagnetGlassBottomSheet(visible = showMoreSheet, onDismissRequest = { showMoreSheet = false }) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+                Text(
+                    text = "更多操作",
+                    color = colors.inkPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                DetailSheetRow(Icons.Rounded.ContentCopy, "复制磁力链接") {
+                    showMoreSheet = false
+                    copyMagnet()
+                }
+                DetailSheetRow(Icons.AutoMirrored.Rounded.OpenInNew, "用其他应用打开") {
+                    showMoreSheet = false
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(state.magnetUri)))
+                    }.onFailure {
+                        Toast.makeText(context, "未找到支持磁力链的应用", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = viewModel::toggleAdFilter)
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Rounded.Shield, contentDescription = null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
+                        Text("自动隐藏广告文件", color = colors.inkPrimary, fontSize = 14.sp)
+                    }
+                    MagnetSatinSwitch(checked = state.adFilterEnabled, onCheckedChange = { viewModel.toggleAdFilter() })
+                }
+                DetailSheetRow(Icons.Rounded.Info, "查看种子信息") {
+                    showMoreSheet = false
+                    showInfoSheet = true
+                }
+            }
+        }
+
+        // Torrent Info Sheet
+        MagnetGlassBottomSheet(visible = showInfoSheet, onDismissRequest = { showInfoSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("种子信息", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.bgRecessed)
+                        .padding(12.dp),
+                ) {
+                    Text("特征码 (InfoHash)", color = colors.inkMuted, fontSize = 11.5.sp)
+                    Text(
+                        text = state.infoHash,
+                        color = colors.inkPrimary,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.bgRecessed)
+                            .padding(12.dp),
+                    ) {
+                        Text("总大小", color = colors.inkMuted, fontSize = 11.5.sp)
+                        Text(
+                            text = formatFileSize(state.metadata?.totalSizeBytes ?: 0L),
+                            color = colors.inkPrimary,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).tnum(),
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.bgRecessed)
+                            .padding(12.dp),
+                    ) {
+                        Text("解析来源层级", color = colors.inkMuted, fontSize = 11.5.sp)
+                        Text(
+                            text = "Tier ${state.metadata?.resolvedTier ?: 0}",
+                            color = colors.inkPrimary,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).tnum(),
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailTopBarContent(
+    isBookmarked: Boolean,
+    onBack: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MagnetTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(colors.bgRecessed)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(colors.bgRecessed)
+                    .clickable(onClick = onToggleBookmark),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    contentDescription = "收藏",
+                    tint = if (isBookmarked) colors.inkPrimary else colors.inkSecondary,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(colors.bgRecessed)
+                    .clickable(onClick = onMore),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.MoreHoriz, contentDescription = "更多", tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailFileRow(
+    file: TorrentFileEntry,
+    selectMode: Boolean,
+    checked: Boolean,
+    watchedPct: Int?,
+    onClick: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    val bucket = TorrentClassifier.bucketForFile(file.name)
+    val isPlayable = bucket == DetailFileBucket.VIDEO || bucket == DetailFileBucket.IMAGE
+    val icon = when (bucket) {
+        DetailFileBucket.VIDEO -> Icons.Rounded.PlayCircleOutline
+        DetailFileBucket.SUBTITLE -> Icons.Rounded.ClosedCaption
+        DetailFileBucket.IMAGE -> Icons.Rounded.Image
+        else -> Icons.AutoMirrored.Rounded.InsertDriveFile
+    }
+    val ext = file.name.substringAfterLast('.', "").uppercase()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (selectMode) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(if (checked) colors.actionBg else Color.Transparent)
+                    .border(1.5.dp, if (checked) colors.actionBg else colors.hairlineStrong, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.actionFg, modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+        Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isPlayable) colors.inkPrimary else colors.inkMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = file.name,
+                color = colors.inkPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = formatFileSize(file.sizeBytes),
+                    color = colors.inkSecondary,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold).tnum(),
+                )
+                file.durationMs?.takeIf { it > 0L }?.let { dur ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(colors.bgRecessed)
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    ) {
+                        Text(
+                            text = formatDuration(dur),
+                            color = colors.inkPrimary,
+                            style = MaterialTheme.typography.labelMedium.tnum(),
+                        )
+                    }
+                }
+                if (ext.isNotEmpty()) {
+                    Text(text = ext, color = colors.inkMuted, fontSize = 11.sp)
+                }
+                if (watchedPct != null && watchedPct > 0) {
+                    Text(
+                        text = "· 已看 $watchedPct%",
+                        color = colors.inkSecondary,
+                        style = MaterialTheme.typography.labelMedium.tnum(),
+                    )
+                }
+            }
+        }
+        if (!selectMode && isPlayable) {
+            OpticalChevronRight(tint = colors.inkMuted)
+        }
+    }
+}
+
+@Composable
+private fun DetailSheetRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
+        Text(label, color = colors.inkPrimary, fontSize = 14.sp)
+    }
+}
+
+internal fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+    if (gb >= 1.0) return "%.2f GB".format(gb)
+    val mb = bytes / (1024.0 * 1024.0)
+    if (mb >= 1.0) return "%.1f MB".format(mb)
+    val kb = bytes / 1024.0
+    if (kb >= 1.0) return "%.0f KB".format(kb)
+    return "$bytes B"
+}
+
+internal fun formatDuration(ms: Long): String {
+    val total = (ms / 1_000L).coerceAtLeast(0L)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+}

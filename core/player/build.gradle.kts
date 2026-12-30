@@ -1,5 +1,7 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
 }
 
 android {
@@ -19,9 +21,14 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    api(project(":core:database"))
+    implementation(project(":core:metadata"))
     implementation(libs.libmpv)
     api(libs.media3.exoplayer)
     api(libs.media3.ui)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
     testImplementation(libs.junit)
 }
