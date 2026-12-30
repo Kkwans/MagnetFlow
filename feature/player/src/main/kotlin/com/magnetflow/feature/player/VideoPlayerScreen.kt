@@ -95,6 +95,9 @@ import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
 import com.magnetflow.core.designsystem.theme.MagnetMotion
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 private val SPEED_OPTIONS = listOf(3.0f, 2.0f, 1.5f, 1.25f, 1.0f, 0.75f)
 private val SKIP_INTRO_OPTIONS = listOf(0, 15, 30, 90)
@@ -153,18 +156,21 @@ fun VideoPlayerScreen(
     val curIdx = state.playlist.indexOfFirst { it.index == state.fileIndex }.coerceAtLeast(0)
 
     if (isFullscreen) {
+        val playerHazeState = rememberHazeState()
         // Landscape Cinema Fullscreen — 1:1 with prototype renderFullscreen()
         Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
-            VideoSurfaceHost(viewModel = viewModel, modifier = Modifier.fillMaxSize())
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.70f)),
+            Box(modifier = Modifier.fillMaxSize().hazeSource(playerHazeState)) {
+                VideoSurfaceHost(viewModel = viewModel, modifier = Modifier.fillMaxSize())
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.70f)),
+                            ),
                         ),
-                    ),
-            )
+                )
+            }
 
             // Lock Screen Glass Button
             MagnetGlassSurface(
@@ -179,6 +185,7 @@ fun VideoPlayerScreen(
                     },
                 role = GlassRole.PLAYER_DOCK,
                 shape = CircleShape,
+                hazeState = playerHazeState,
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
@@ -205,7 +212,7 @@ fun VideoPlayerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        GlassCircleButton(icon = Icons.AutoMirrored.Rounded.ArrowBack, sizeDp = 40) {
+                        GlassCircleButton(icon = Icons.AutoMirrored.Rounded.ArrowBack, sizeDp = 40, hazeState = playerHazeState) {
                             isFullscreen = false
                         }
                         Text(
@@ -223,6 +230,7 @@ fun VideoPlayerScreen(
                             .clickable { showEpisodeDrawer = !showEpisodeDrawer },
                         role = GlassRole.PLAYER_DOCK,
                         shape = CircleShape,
+                        hazeState = playerHazeState,
                     ) {
                         Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                             Text("选集", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
@@ -236,13 +244,14 @@ fun VideoPlayerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(36.dp),
                 ) {
-                    GlassCircleButton(icon = Icons.Rounded.Replay10, sizeDp = 48) { viewModel.seekRelative(-10_000L) }
+                    GlassCircleButton(icon = Icons.Rounded.Replay10, sizeDp = 48, hazeState = playerHazeState) { viewModel.seekRelative(-10_000L) }
                     GlassCircleButton(
                         icon = if (ps.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         sizeDp = 68,
+                        hazeState = playerHazeState,
                         onClick = viewModel::togglePlayPause,
                     )
-                    GlassCircleButton(icon = Icons.Rounded.Forward10, sizeDp = 48) { viewModel.seekRelative(10_000L) }
+                    GlassCircleButton(icon = Icons.Rounded.Forward10, sizeDp = 48, hazeState = playerHazeState) { viewModel.seekRelative(10_000L) }
                 }
 
                 // Bottom Floating Liquid-Glass Control Dock
@@ -253,6 +262,7 @@ fun VideoPlayerScreen(
                         .padding(horizontal = 24.dp, vertical = 20.dp),
                     role = GlassRole.PLAYER_DOCK,
                     shape = RoundedCornerShape(22.dp),
+                    hazeState = playerHazeState,
                 ) {
                     Column(
                         modifier = Modifier
@@ -296,6 +306,7 @@ fun VideoPlayerScreen(
                                     UpwardSpeedDropUp(
                                         visible = showSpeedMenu,
                                         currentSpeed = ps.playbackSpeed,
+                                        hazeState = playerHazeState,
                                         onSelect = {
                                             viewModel.setSpeed(it)
                                             showSpeedMenu = false
@@ -333,6 +344,7 @@ fun VideoPlayerScreen(
                         .padding(16.dp),
                     role = GlassRole.SHEET,
                     shape = RoundedCornerShape(26.dp),
+                    hazeState = playerHazeState,
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Row(
@@ -714,6 +726,7 @@ private fun VideoSurfaceHost(viewModel: VideoPlayerViewModel, modifier: Modifier
 private fun GlassCircleButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     sizeDp: Int,
+    hazeState: HazeState? = null,
     onClick: () -> Unit,
 ) {
     MagnetGlassSurface(
@@ -722,6 +735,7 @@ private fun GlassCircleButton(
             .clickable(onClick = onClick),
         role = GlassRole.PLAYER_DOCK,
         shape = CircleShape,
+        hazeState = hazeState,
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size((sizeDp * 0.45f).dp))
@@ -772,6 +786,7 @@ private fun UpwardSpeedDropUp(
     currentSpeed: Float,
     onSelect: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
 ) {
     val reducedMotion = MagnetTheme.reducedMotion
     AnimatedVisibility(
@@ -800,6 +815,7 @@ private fun UpwardSpeedDropUp(
             modifier = Modifier.width(96.dp),
             role = GlassRole.DROPUP,
             shape = RoundedCornerShape(16.dp),
+            hazeState = hazeState,
         ) {
             Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SPEED_OPTIONS.forEach { rate ->

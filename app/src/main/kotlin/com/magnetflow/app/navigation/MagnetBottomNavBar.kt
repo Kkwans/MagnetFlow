@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.magnetflow.core.designsystem.glass.GlassRole
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
 import com.magnetflow.core.designsystem.theme.MagnetTheme
+import dev.chrisbanes.haze.HazeState
 
 enum class MagnetTopTab(
     val label: String,
@@ -45,12 +46,14 @@ enum class MagnetTopTab(
 fun MagnetBottomNavBar(
     activeTab: MagnetTopTab,
     onTabSelected: (MagnetTopTab) -> Unit,
+    hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
     val colors = MagnetTheme.colors
     MagnetGlassSurface(
         modifier = modifier.fillMaxWidth(),
         role = GlassRole.BAR,
+        hazeState = hazeState,
         showBorder = false,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

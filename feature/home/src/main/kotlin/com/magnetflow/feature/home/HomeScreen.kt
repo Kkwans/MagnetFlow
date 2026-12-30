@@ -59,6 +59,8 @@ import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.search.InfoHashNormalizer
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 @Composable
 fun HomeScreen(
@@ -201,6 +203,7 @@ fun HomeScreen(
                         } else {
                             0f
                         }
+                        val heroHazeState = rememberHazeState()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -209,35 +212,38 @@ fun HomeScreen(
                                 .background(colors.bgSurface)
                                 .clickable { onOpenPlayer(latest.infoHash, latest.fileIndex) },
                         ) {
-                            if (!latest.coverUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = latest.coverUrl,
-                                    contentDescription = latest.fileName,
-                                    contentScale = ContentScale.Crop,
+                            Box(modifier = Modifier.fillMaxSize().hazeSource(heroHazeState)) {
+                                if (!latest.coverUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = latest.coverUrl,
+                                        contentDescription = latest.fileName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(if (state.nsfwBlur) Modifier.blur(20.dp) else Modifier),
+                                    )
+                                }
+                                Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .then(if (state.nsfwBlur) Modifier.blur(20.dp) else Modifier),
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                Color.Black.copy(alpha = 0.25f),
-                                                Color.Black.copy(alpha = 0.80f),
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    Color.Black.copy(alpha = 0.25f),
+                                                    Color.Black.copy(alpha = 0.80f),
+                                                ),
                                             ),
                                         ),
-                                    ),
-                            )
+                                )
+                            }
                             MagnetGlassSurface(
                                 modifier = Modifier
                                     .size(52.dp)
                                     .align(Alignment.Center),
                                 role = GlassRole.PLAYER_DOCK,
                                 shape = CircleShape,
+                                hazeState = heroHazeState,
                             ) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Icon(

@@ -20,8 +20,6 @@ import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.model.AppPreferences
 import com.magnetflow.core.model.ThemeMode
 import dagger.hilt.android.AndroidEntryPoint
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -52,17 +50,16 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
-            val rootHazeState = rememberHazeState()
             MagnetFlowTheme(
                 themeMode = prefs.themeMode,
                 skinId = prefs.skinId,
                 glassStyle = prefs.glassStyle,
                 ambientGlow = prefs.ambientGlow,
                 reducedMotion = prefs.reducedMotion,
-                hazeState = rootHazeState,
+                hazeState = null,
             ) {
                 Surface(
-                    modifier = Modifier.fillMaxSize().hazeSource(rootHazeState),
+                    modifier = Modifier.fillMaxSize(),
                     color = MagnetTheme.colors.bgCanvas,
                     contentColor = MagnetTheme.colors.inkPrimary,
                 ) {

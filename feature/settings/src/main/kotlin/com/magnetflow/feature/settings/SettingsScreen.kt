@@ -289,13 +289,12 @@ fun SettingsScreen(
         }
 
         // Proxy Config Sheet (for PROXY_REQUIRED international sources)
-        if (showProxySheet) {
-            var proxyEnabled by remember(prefs) { mutableStateOf(prefs.proxyEnabled) }
-            var proxyType by remember(prefs) { mutableStateOf(prefs.proxyType) }
-            var proxyHost by remember(prefs) { mutableStateOf(prefs.proxyHost) }
-            var proxyPort by remember(prefs) { mutableStateOf(prefs.proxyPort.toString()) }
+        var proxyEnabled by remember(prefs, showProxySheet) { mutableStateOf(prefs.proxyEnabled) }
+        var proxyType by remember(prefs, showProxySheet) { mutableStateOf(prefs.proxyType) }
+        var proxyHost by remember(prefs, showProxySheet) { mutableStateOf(prefs.proxyHost) }
+        var proxyPort by remember(prefs, showProxySheet) { mutableStateOf(prefs.proxyPort.toString()) }
 
-            MagnetGlassBottomSheet(visible = true, onDismissRequest = { showProxySheet = false }) {
+        MagnetGlassBottomSheet(visible = showProxySheet, onDismissRequest = { showProxySheet = false }) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -355,7 +354,6 @@ fun SettingsScreen(
                         Text("保存", color = colors.actionFg, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-            }
         }
     }
 }

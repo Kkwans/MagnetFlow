@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,8 +67,10 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -86,6 +89,8 @@ import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.model.MagnetItem
 import com.magnetflow.core.model.SourceStatus
 import com.magnetflow.core.search.SearchSortMode
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 
 @OptIn(FlowPreview::class)
@@ -149,14 +154,117 @@ fun SearchResultsScreen(
         }
     }
 
+    val screenHazeState = rememberHazeState()
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerHeightDp = with(LocalDensity.current) { headerHeightPx.toDp() }
+
     Box(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Sticky Frosted Compound Header — 1:1 with prototype renderSearchResults()
-            MagnetGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                role = GlassRole.BAR,
-                showBorder = false,
-            ) {
+        // Results Body scrolls underneath the sticky frosted header for real Haze blur
+        Box(modifier = Modifier.fillMaxSize().hazeSource(screenHazeState)) {
+            when {
+                state.isSearching && state.displayedItems.isEmpty() -> {
+                    Box(modifier = Modifier.fillMaxSize().padding(top = headerHeightDp)) {
+                        LoadingSkeletonList()
+                    }
+                }
+
+                state.displayedItems.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = headerHeightDp)
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = state.statusMessage ?: "未找到相关资源",
+                            color = colors.inkSecondary,
+                            fontSize = 14.sp,
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.actionBg)
+                                .clickable(onClick = viewModel::retrySearch)
+                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                text = "重新搜索",
+                                color = colors.actionFg,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+
+                state.viewMode == ResultViewMode.GRID -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeightDp + 14.dp, bottom = 32.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(
+                            items = state.displayedItems,
+                            key = { it.infoHash.ifBlank { it.detailUrl ?: it.title } },
+                        ) { item ->
+                            ResultGridCard(
+                                item = item,
+                                query = state.query,
+                                nsfwBlur = state.nsfwBlur,
+                                onClick = { openResolved(item) },
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeightDp + 4.dp, bottom = 32.dp),
+                    ) {
+                        itemsIndexed(
+                            items = state.displayedItems,
+                            key = { _, it -> it.infoHash.ifBlank { it.detailUrl ?: it.title } },
+                        ) { idx, item ->
+                            if (idx > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 98.dp)
+                                        .height(0.5.dp)
+                                        .background(colors.hairline),
+                                )
+                            }
+                            ResultListRow(
+                                item = item,
+                                query = state.query,
+                                nsfwBlur = state.nsfwBlur,
+                                onClick = { openResolved(item) },
+                                onMoreClick = { actionTarget = item },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sticky Frosted Compound Header — 1:1 with prototype renderSearchResults()
+        MagnetGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .onSizeChanged { headerHeightPx = it.height },
+            role = GlassRole.BAR,
+            hazeState = screenHazeState,
+            showBorder = false,
+        ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
@@ -317,98 +425,6 @@ fun SearchResultsScreen(
                     )
                 }
             }
-
-            // Results Body
-            when {
-                state.isSearching && state.displayedItems.isEmpty() -> {
-                    LoadingSkeletonList()
-                }
-
-                state.displayedItems.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = state.statusMessage ?: "未找到相关资源",
-                            color = colors.inkSecondary,
-                            fontSize = 14.sp,
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(colors.actionBg)
-                                .clickable(onClick = viewModel::retrySearch)
-                                .padding(horizontal = 18.dp, vertical = 9.dp),
-                        ) {
-                            Text(
-                                text = "重新搜索",
-                                color = colors.actionFg,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-
-                state.viewMode == ResultViewMode.GRID -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        state = gridState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        items(
-                            items = state.displayedItems,
-                            key = { it.infoHash.ifBlank { it.detailUrl ?: it.title } },
-                        ) { item ->
-                            ResultGridCard(
-                                item = item,
-                                query = state.query,
-                                nsfwBlur = state.nsfwBlur,
-                                onClick = { openResolved(item) },
-                            )
-                        }
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-                    ) {
-                        itemsIndexed(
-                            items = state.displayedItems,
-                            key = { _, it -> it.infoHash.ifBlank { it.detailUrl ?: it.title } },
-                        ) { idx, item ->
-                            if (idx > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 98.dp)
-                                        .height(0.5.dp)
-                                        .background(colors.hairline),
-                                )
-                            }
-                            ResultListRow(
-                                item = item,
-                                query = state.query,
-                                nsfwBlur = state.nsfwBlur,
-                                onClick = { openResolved(item) },
-                                onMoreClick = { actionTarget = item },
-                            )
-                        }
-                    }
-                }
-            }
-        }
 
         // Sort Picker Glass Sheet
         MagnetGlassBottomSheet(visible = showSortSheet, onDismissRequest = { showSortSheet = false }) {

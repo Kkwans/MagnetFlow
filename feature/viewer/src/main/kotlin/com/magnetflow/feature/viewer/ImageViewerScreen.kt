@@ -63,6 +63,8 @@ import com.magnetflow.core.designsystem.glass.GlassRole
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.magnetflow.core.model.GlassStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -122,38 +124,41 @@ fun ImageViewerScreen(
                 val safeInitial = startIndex.coerceIn(0, (state.images.size - 1).coerceAtLeast(0))
                 val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { state.images.size })
                 val currentImage = state.images[pagerState.currentPage]
+                val viewerHazeState = rememberHazeState()
 
-                // Dual-layer Crossfade Ambient Blurred Background (Zero Flicker!)
-                if (ambientGlow && glassStyle != GlassStyle.SOLID && Build.VERSION.SDK_INT >= 31) {
-                    Crossfade(
-                        targetState = currentImage.url,
-                        animationSpec = tween(320),
-                        label = "viewer_ambient",
-                    ) { url ->
-                        AsyncImage(
-                            model = url,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .alpha(0.45f)
-                                .blur(64.dp),
+                Box(modifier = Modifier.fillMaxSize().hazeSource(viewerHazeState)) {
+                    // Dual-layer Crossfade Ambient Blurred Background (Zero Flicker!)
+                    if (ambientGlow && glassStyle != GlassStyle.SOLID && Build.VERSION.SDK_INT >= 31) {
+                        Crossfade(
+                            targetState = currentImage.url,
+                            animationSpec = tween(320),
+                            label = "viewer_ambient",
+                        ) { url ->
+                            AsyncImage(
+                                model = url,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .alpha(0.45f)
+                                    .blur(64.dp),
+                            )
+                        }
+                        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+                    }
+
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                    ) { page ->
+                        val item = state.images[page]
+                        ZoomableAsyncImage(
+                            model = item.url,
+                            contentDescription = item.title,
+                            onClick = { hudVisible = !hudVisible },
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
-                }
-
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
-                ) { page ->
-                    val item = state.images[page]
-                    ZoomableAsyncImage(
-                        model = item.url,
-                        contentDescription = item.title,
-                        onClick = { hudVisible = !hudVisible },
-                        modifier = Modifier.fillMaxSize(),
-                    )
                 }
 
                 // Top Frosted HUD
@@ -175,6 +180,7 @@ fun ImageViewerScreen(
                             modifier = Modifier.size(36.dp).clickable(onClick = onBack),
                             role = GlassRole.PLAYER_DOCK,
                             shape = CircleShape,
+                            hazeState = viewerHazeState,
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = Color.White, modifier = Modifier.size(18.dp))
@@ -183,6 +189,7 @@ fun ImageViewerScreen(
                         MagnetGlassSurface(
                             role = GlassRole.PLAYER_DOCK,
                             shape = CircleShape,
+                            hazeState = viewerHazeState,
                         ) {
                             Text(
                                 text = "${pagerState.currentPage + 1} / ${state.images.size}",
@@ -240,6 +247,7 @@ fun ImageViewerScreen(
                             modifier = Modifier.fillMaxWidth(),
                             role = GlassRole.PLAYER_DOCK,
                             shape = RoundedCornerShape(16.dp),
+                            hazeState = viewerHazeState,
                         ) {
                             Row(
                                 modifier = Modifier

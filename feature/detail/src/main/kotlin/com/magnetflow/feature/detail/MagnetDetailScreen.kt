@@ -87,6 +87,8 @@ import com.magnetflow.core.designsystem.glass.GlassRole
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
 import com.magnetflow.core.designsystem.theme.MagnetTheme
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.metadata.DetailFileBucket
 import com.magnetflow.core.metadata.TorrentClassifier
@@ -128,7 +130,10 @@ fun MagnetDetailScreen(
         Toast.makeText(context, "已复制磁力链接", Toast.LENGTH_SHORT).show()
     }
 
+    val detailHazeState = rememberHazeState()
     Box(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
+        // Wrap ambient glow + scrollable LazyColumn as sibling haze source under top/bottom glass bars
+        Box(modifier = Modifier.fillMaxSize().hazeSource(detailHazeState)) {
         // Seamless Ambient Cover Glow flowing behind status bar & header
         val coverUrl = state.metadata?.previewUrls?.firstOrNull()
         if (ambientGlow && glassStyle != GlassStyle.SOLID && !coverUrl.isNullOrBlank()) {
@@ -677,6 +682,7 @@ fun MagnetDetailScreen(
                 }
             }
         }
+        }
 
         // Seamless Top Bar (Transparent at scroll=0 -> Frosted on scroll)
         if (isScrolled) {
@@ -685,6 +691,7 @@ fun MagnetDetailScreen(
                     .fillMaxWidth()
                     .align(Alignment.TopCenter),
                 role = GlassRole.BAR,
+                hazeState = detailHazeState,
                 showBorder = false,
             ) {
                 Column {
@@ -719,6 +726,7 @@ fun MagnetDetailScreen(
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter),
                 role = GlassRole.BAR,
+                hazeState = detailHazeState,
                 showBorder = false,
             ) {
                 Column {

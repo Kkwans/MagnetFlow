@@ -60,6 +60,8 @@ import com.magnetflow.core.designsystem.component.MagnetSatinSwitch
 import com.magnetflow.core.designsystem.glass.GlassRole
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
 import com.magnetflow.core.designsystem.theme.MagnetTheme
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -119,11 +121,13 @@ fun SearchEntryScreen(
         }
     }
 
+    val screenHazeState = rememberHazeState()
     Column(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
         // Sticky Frosted Search Header — 1:1 with prototype renderSearchEntry()
         MagnetGlassSurface(
             modifier = Modifier.fillMaxWidth(),
             role = GlassRole.BAR,
+            hazeState = screenHazeState,
             showBorder = false,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -234,6 +238,7 @@ fun SearchEntryScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .hazeSource(screenHazeState)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
