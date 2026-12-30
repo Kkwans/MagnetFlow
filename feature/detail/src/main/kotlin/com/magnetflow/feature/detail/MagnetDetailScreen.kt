@@ -89,6 +89,9 @@ import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import androidx.compose.material.icons.rounded.UnfoldLess
+import androidx.compose.material.icons.rounded.UnfoldMore
+import com.magnetflow.core.designsystem.adaptive.LocalMagnetSplitController
 import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.metadata.DetailFileBucket
 import com.magnetflow.core.metadata.TorrentClassifier
@@ -104,6 +107,7 @@ fun MagnetDetailScreen(
     onOpenImageViewer: (infoHash: String, startIndex: Int) -> Unit,
     onOpenDownloads: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInSplitPane: Boolean = false,
     viewModel: MagnetDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -697,6 +701,7 @@ fun MagnetDetailScreen(
                 Column {
                     DetailTopBarContent(
                         isBookmarked = state.isBookmarked,
+                        embeddedInSplitPane = embeddedInSplitPane,
                         onBack = onBack,
                         onToggleBookmark = viewModel::toggleBookmark,
                         onMore = { showMoreSheet = true },
@@ -712,6 +717,7 @@ fun MagnetDetailScreen(
         } else {
             DetailTopBarContent(
                 isBookmarked = state.isBookmarked,
+                embeddedInSplitPane = embeddedInSplitPane,
                 onBack = onBack,
                 onToggleBookmark = viewModel::toggleBookmark,
                 onMore = { showMoreSheet = true },
@@ -895,12 +901,14 @@ fun MagnetDetailScreen(
 @Composable
 private fun DetailTopBarContent(
     isBookmarked: Boolean,
+    embeddedInSplitPane: Boolean,
     onBack: () -> Unit,
     onToggleBookmark: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MagnetTheme.colors
+    val splitController = LocalMagnetSplitController.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -909,15 +917,35 @@ private fun DetailTopBarContent(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(colors.bgRecessed)
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
+        if (embeddedInSplitPane && splitController != null) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(colors.bgRecessed)
+                    .clickable(onClick = { splitController.toggleLeftPane() }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (splitController.leftCollapsed) Icons.Rounded.UnfoldMore else Icons.Rounded.UnfoldLess,
+                    contentDescription = if (splitController.leftCollapsed) "展开左侧列表" else "全宽查看详情",
+                    tint = colors.inkPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else if (!embeddedInSplitPane) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(colors.bgRecessed)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
+            }
+        } else {
+            Spacer(modifier = Modifier.size(36.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(

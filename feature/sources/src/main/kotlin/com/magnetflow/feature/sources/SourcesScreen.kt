@@ -58,6 +58,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magnetflow.core.database.entity.SearchSourceEntity
+import com.magnetflow.core.designsystem.adaptive.LocalMagnetWindowLayout
 import com.magnetflow.core.designsystem.component.MagnetSatinSwitch
 import com.magnetflow.core.designsystem.component.OpticalChevronRight
 import com.magnetflow.core.designsystem.glass.GlassRole
@@ -76,6 +77,7 @@ fun SourcesScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = MagnetTheme.colors
+    val windowLayout = LocalMagnetWindowLayout.current
     val context = LocalContext.current
 
     var showImportSheet by remember { mutableStateOf(false) }
@@ -103,7 +105,7 @@ fun SourcesScreen(
     Box(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 104.dp),
+            contentPadding = PaddingValues(bottom = if (windowLayout.useNavigationRail) 36.dp else 108.dp),
         ) {
             // Header — 1:1 with prototype renderSources()
             item {
@@ -228,94 +230,64 @@ fun SourcesScreen(
                 }
             }
 
-            // Grouped Rounded Sources Card
+            // Grouped Sources (2-column grid on tablets >= 840dp, grouped rounded list on phones)
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(colors.bgSurface)
-                        .border(0.5.dp, colors.hairline, RoundedCornerShape(20.dp)),
-                ) {
-                    state.filteredSources.forEachIndexed { idx, source ->
-                        if (idx > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp)
-                                    .height(0.5.dp)
-                                    .background(colors.hairline),
-                            )
-                        }
-                        val isProxy = source.accessRegion == SourceAccessRegion.PROXY_REQUIRED.name
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = source.name,
-                                        color = colors.inkPrimary,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                if (windowLayout.useDualPane) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        state.filteredSources.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                pair.forEach { source ->
                                     Box(
                                         modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(colors.bgRecessed)
-                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(colors.bgSurface)
+                                            .border(0.5.dp, colors.hairline, RoundedCornerShape(18.dp)),
                                     ) {
-                                        Text(
-                                            text = if (isProxy) "需代理" else "直连",
-                                            color = if (isProxy) colors.accent else colors.inkSecondary,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Medium,
+                                        SourceItemRow(
+                                            source = source,
+                                            onToggle = { enabled -> viewModel.toggleSource(source.id, enabled) },
+                                            onUnlock = { cfUnlockTarget = source },
                                         )
                                     }
-                                    if (source.status == SourceStatus.CF_BLOCKED.name) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(colors.accentSoft)
-                                                .clickable { cfUnlockTarget = source }
-                                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                                        ) {
-                                            Text(
-                                                text = "去验证",
-                                                color = colors.inkPrimary,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Medium,
-                                            )
-                                        }
-                                    }
                                 }
-                                Text(
-                                    text = buildString {
-                                        append(source.activeMirror.removePrefix("https://").removePrefix("http://"))
-                                        source.latencyMs?.let { append(" · ${it}ms") }
-                                        if (source.status == SourceStatus.TIMEOUT.name) append(" · 超时")
-                                        if (source.status == SourceStatus.ERROR.name) append(" · 异常")
-                                    },
-                                    color = colors.inkMuted,
-                                    style = MaterialTheme.typography.bodySmall.tnum(),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 3.dp),
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(colors.bgSurface)
+                            .border(0.5.dp, colors.hairline, RoundedCornerShape(20.dp)),
+                    ) {
+                        state.filteredSources.forEachIndexed { idx, source ->
+                            if (idx > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp)
+                                        .height(0.5.dp)
+                                        .background(colors.hairline),
                                 )
                             }
-                            MagnetSatinSwitch(
-                                checked = source.enabled,
-                                onCheckedChange = { enabled -> viewModel.toggleSource(source.id, enabled) },
+                            SourceItemRow(
+                                source = source,
+                                onToggle = { enabled -> viewModel.toggleSource(source.id, enabled) },
+                                onUnlock = { cfUnlockTarget = source },
                             )
                         }
                     }
@@ -541,5 +513,84 @@ private fun ImportOptionTile(
             }
         }
         OpticalChevronRight(tint = colors.inkMuted)
+    }
+}
+
+@Composable
+private fun SourceItemRow(
+    source: SearchSourceEntity,
+    onToggle: (Boolean) -> Unit,
+    onUnlock: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    val isProxy = source.accessRegion == SourceAccessRegion.PROXY_REQUIRED.name
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = source.name,
+                    color = colors.inkPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.bgRecessed)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = if (isProxy) "需代理" else "直连",
+                        color = if (isProxy) colors.accent else colors.inkSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                if (source.status == SourceStatus.CF_BLOCKED.name) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.accentSoft)
+                            .clickable(onClick = onUnlock)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "去验证",
+                            color = colors.inkPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+            Text(
+                text = buildString {
+                    append(source.activeMirror.removePrefix("https://").removePrefix("http://"))
+                    source.latencyMs?.let { append(" · ${it}ms") }
+                    if (source.status == SourceStatus.TIMEOUT.name) append(" · 超时")
+                    if (source.status == SourceStatus.ERROR.name) append(" · 异常")
+                },
+                color = colors.inkMuted,
+                style = MaterialTheme.typography.bodySmall.tnum(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+        MagnetSatinSwitch(
+            checked = source.enabled,
+            onCheckedChange = onToggle,
+        )
     }
 }

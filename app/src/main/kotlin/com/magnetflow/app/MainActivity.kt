@@ -9,12 +9,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magnetflow.app.navigation.MagnetFlowNavHost
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
+import com.magnetflow.core.designsystem.adaptive.LocalMagnetWindowLayout
+import com.magnetflow.core.designsystem.adaptive.rememberMagnetWindowLayout
 import com.magnetflow.core.designsystem.theme.MagnetFlowTheme
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.model.AppPreferences
@@ -50,20 +53,26 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
-            MagnetFlowTheme(
-                themeMode = prefs.themeMode,
-                skinId = prefs.skinId,
-                glassStyle = prefs.glassStyle,
-                ambientGlow = prefs.ambientGlow,
-                reducedMotion = prefs.reducedMotion,
-                hazeState = null,
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MagnetTheme.colors.bgCanvas,
-                    contentColor = MagnetTheme.colors.inkPrimary,
+            val windowLayout = rememberMagnetWindowLayout()
+            CompositionLocalProvider(LocalMagnetWindowLayout provides windowLayout) {
+                MagnetFlowTheme(
+                    themeMode = prefs.themeMode,
+                    skinId = prefs.skinId,
+                    glassStyle = prefs.glassStyle,
+                    ambientGlow = prefs.ambientGlow,
+                    reducedMotion = prefs.reducedMotion,
+                    hazeState = null,
                 ) {
-                    MagnetFlowNavHost()
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MagnetTheme.colors.bgCanvas,
+                        contentColor = MagnetTheme.colors.inkPrimary,
+                    ) {
+                        MagnetFlowNavHost(
+                            currentThemeMode = prefs.themeMode,
+                            onSetThemeMode = { mode -> preferencesRepository.setThemeMode(mode) },
+                        )
+                    }
                 }
             }
         }

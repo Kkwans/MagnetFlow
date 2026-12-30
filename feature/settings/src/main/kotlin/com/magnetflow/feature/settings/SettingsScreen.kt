@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.magnetflow.core.designsystem.adaptive.LocalMagnetWindowLayout
 import com.magnetflow.core.designsystem.component.MagnetSatinSwitch
 import com.magnetflow.core.designsystem.component.OpticalChevronRight
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
@@ -123,10 +125,16 @@ fun SettingsScreen(
     val torrentLabel = if (prefs.torrentEngine == TorrentEngineType.LOCAL_JLIBTORRENT) "内置引擎" else "远端 TorrServer"
     val proxyLabel = if (prefs.proxyEnabled) "${prefs.proxyType} ${prefs.proxyHost}:${prefs.proxyPort}" else "关闭"
 
-    Box(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
+    val windowLayout = LocalMagnetWindowLayout.current
+    Box(
+        modifier = modifier.fillMaxSize().background(colors.bgCanvas),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 108.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (!windowLayout.isCompact) Modifier.widthIn(max = 720.dp) else Modifier),
+            contentPadding = PaddingValues(bottom = if (windowLayout.useNavigationRail) 36.dp else 108.dp),
         ) {
             item {
                 Text(

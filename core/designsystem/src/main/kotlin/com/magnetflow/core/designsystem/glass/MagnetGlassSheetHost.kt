@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.magnetflow.core.designsystem.adaptive.LocalMagnetWindowLayout
 import com.magnetflow.core.designsystem.theme.MagnetMotion
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import dev.chrisbanes.haze.HazeState
@@ -104,7 +106,13 @@ internal fun MagnetGlassSheetLayer(
 ) {
     val reducedMotion = MagnetTheme.reducedMotion
     val tokens = MagnetTheme.colors
-    val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val windowLayout = LocalMagnetWindowLayout.current
+    val boundedTablet = windowLayout.useBoundedModalSheet
+    val sheetShape = if (boundedTablet) {
+        RoundedCornerShape(24.dp)
+    } else {
+        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -146,7 +154,17 @@ internal fun MagnetGlassSheetLayer(
         ) {
             MagnetGlassSurface(
                 modifier = modifier
-                    .fillMaxWidth()
+                    .then(
+                        if (boundedTablet) {
+                            Modifier
+                                .navigationBarsPadding()
+                                .padding(horizontal = 24.dp, vertical = 20.dp)
+                                .widthIn(max = 520.dp)
+                                .fillMaxWidth()
+                        } else {
+                            Modifier.fillMaxWidth()
+                        },
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -159,7 +177,7 @@ internal fun MagnetGlassSheetLayer(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .then(if (boundedTablet) Modifier else Modifier.navigationBarsPadding())
                         .padding(bottom = 16.dp),
                 ) {
                     if (showHandle) {
