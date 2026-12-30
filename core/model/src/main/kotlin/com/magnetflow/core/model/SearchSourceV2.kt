@@ -27,6 +27,7 @@ data class SearchSourceV2(
     val enabled: Boolean = true,
     val priority: Int = 100,
     val tags: List<String> = emptyList(),
+    val accessRegion: SourceAccessRegion = SourceAccessRegion.CN_DIRECT,
     val updatedAt: String = "",
     val mirrors: List<String> = emptyList(),
     val request: SourceRequestV2 = SourceRequestV2(),

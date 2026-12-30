@@ -2,10 +2,17 @@ package com.magnetflow.feature.search
 
 import com.magnetflow.core.database.dao.BookmarkDao
 import com.magnetflow.core.database.dao.SearchSourceDao
+import com.magnetflow.core.database.dao.TorrentMetadataCacheDao
 import com.magnetflow.core.database.entity.BookmarkEntity
 import com.magnetflow.core.database.entity.SearchSourceEntity
+import com.magnetflow.core.database.entity.TorrentMetadataCacheEntity
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
+import com.magnetflow.core.metadata.CustomCloudMetadataProvider
+import com.magnetflow.core.metadata.MetadataOrchestrator
+import com.magnetflow.core.metadata.TorrentMetadataFetcher
+import com.magnetflow.core.metadata.WhatsLinkMetadataProvider
 import com.magnetflow.core.model.SearchSourceV2
+import com.magnetflow.core.model.TorrentMetadata
 import com.magnetflow.core.model.SourceListRuleV2
 import com.magnetflow.core.model.SourceParserV2
 import com.magnetflow.core.model.SourceRequestV2
@@ -47,6 +54,8 @@ private class FakeSourceDao(private val list: List<SearchSourceEntity>) : Search
     override suspend fun insertAllIgnore(sources: List<SearchSourceEntity>): List<Long> = emptyList()
     override suspend fun upsertAll(sources: List<SearchSourceEntity>) = Unit
     override suspend fun setEnabled(id: String, enabled: Boolean, updatedAt: Long) = Unit
+    override suspend fun setEnabledByRegion(region: String, enabled: Boolean, updatedAt: Long) = Unit
+    override suspend fun setAllEnabled(enabled: Boolean, updatedAt: Long) = Unit
     override suspend fun updateHealth(id: String, latencyMs: Long?, status: String, activeMirror: String, updatedAt: Long) = Unit
 }
 
@@ -116,12 +125,29 @@ class SearchResultsViewModelTest {
             }
         }
         val factory = RuleParserFactory(XPathRuleParser(), CssRuleParser(), JsonRuleParser())
+        val prefs = AppPreferencesRepository(FakeDataStore())
+        val fakeCache = object : TorrentMetadataCacheDao {
+            override suspend fun getByHash(infoHash: String): TorrentMetadataCacheEntity? = null
+            override suspend fun upsert(entry: TorrentMetadataCacheEntity) = Unit
+            override suspend fun deleteExpired(cutoffMs: Long): Int = 0
+        }
+        val fakeBep9 = object : TorrentMetadataFetcher {
+            override suspend fun fetchViaBep9(infoHash: String, magnetUri: String, timeoutMs: Long): Result<TorrentMetadata> =
+                Result.failure(NoSuchElementException("skip"))
+        }
         val vm = SearchResultsViewModel(
             searchSourceDao = FakeSourceDao(listOf(sourceEntity)),
             bookmarkDao = FakeBookmarkDao(),
-            preferencesRepository = AppPreferencesRepository(FakeDataStore()),
+            preferencesRepository = prefs,
             searchEngine = MultiSourceSearchEngine(fetcher, factory),
             twoHopDetailResolver = TwoHopDetailResolver(fetcher, factory),
+            metadataOrchestrator = MetadataOrchestrator(
+                cacheDao = fakeCache,
+                preferencesRepository = prefs,
+                whatsLinkProvider = WhatsLinkMetadataProvider(fetcher),
+                customCloudProvider = CustomCloudMetadataProvider(fetcher),
+                bep9Fetcher = fakeBep9,
+            ),
         )
         val collectJob = backgroundScope.launch { vm.uiState.collect {} }
 

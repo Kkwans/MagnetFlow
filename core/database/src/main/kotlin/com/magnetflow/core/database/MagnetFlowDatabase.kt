@@ -27,7 +27,7 @@ import com.magnetflow.core.database.entity.TorrentMetadataCacheEntity
         SearchHistoryEntity::class,
         DownloadTaskEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class MagnetFlowDatabase : RoomDatabase() {

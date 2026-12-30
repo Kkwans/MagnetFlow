@@ -18,4 +18,10 @@ data class AppPreferences(
     val cacheSizeMb: Int = 128,
     val downloadPath: String = "/Download/MagnetFlow",
     val externalPlayer: String = "SYSTEM_CHOOSER",
+    val proxyEnabled: Boolean = false,
+    val proxyType: String = "HTTP",
+    val proxyHost: String = "127.0.0.1",
+    val proxyPort: Int = 7890,
+    val torrServerUrl: String = "",
+    val customCloudUrl: String = "",
 )

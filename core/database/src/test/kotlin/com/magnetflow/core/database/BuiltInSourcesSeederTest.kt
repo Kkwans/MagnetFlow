@@ -40,13 +40,13 @@ class BuiltInSourcesSeederTest {
     }
 
     @Test
-    fun seedsAll26DeduplicatedSourcesIdempotently() = runTest {
+    fun seedsAllCnAndGlobalSourcesIdempotently() = runTest {
         val assetFile = File("../../app/src/main/assets/sources_v2.json")
         assertTrue("Expected sources_v2.json at ${assetFile.absolutePath}", assetFile.exists())
 
         val firstCount = assetFile.inputStream().use { seeder.seedFromStream(it, nowMs = 1234L) }
-        assertEquals(26, firstCount)
-        assertEquals(26, db.searchSourceDao().count())
+        assertTrue("Expected >= 40 built-in sources, got $firstCount", firstCount >= 40)
+        assertEquals(firstCount, db.searchSourceDao().count())
         assertNull(db.searchSourceDao().getById("src_10028"))
 
         val skrBt = db.searchSourceDao().getById("src_10029")
@@ -54,8 +54,12 @@ class BuiltInSourcesSeederTest {
         assertEquals("磁力多 (SkrBT)", skrBt?.name)
         assertTrue(skrBt?.activeMirror?.startsWith("http") == true)
 
+        val all = db.searchSourceDao().getAll()
+        assertTrue(all.any { it.accessRegion == "CN_DIRECT" })
+        assertTrue(all.any { it.accessRegion == "PROXY_REQUIRED" })
+
         val secondCount = assetFile.inputStream().use { seeder.seedFromStream(it, nowMs = 5678L) }
         assertEquals(0, secondCount)
-        assertEquals(26, db.searchSourceDao().count())
+        assertEquals(firstCount, db.searchSourceDao().count())
     }
 }

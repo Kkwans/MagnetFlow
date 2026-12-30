@@ -26,18 +26,14 @@ class BuiltInSourcesSeeder @Inject constructor(
     suspend fun seedIfEmpty(
         assetName: String = DEFAULT_ASSET_NAME,
         nowMs: Long = System.currentTimeMillis(),
-    ): Int {
-        if (searchSourceDao.count() > 0) return 0
-        return context.assets.open(assetName).use { input ->
-            seedFromStream(input, nowMs)
-        }
+    ): Int = context.assets.open(assetName).use { input ->
+        seedFromStream(input, nowMs)
     }
 
     suspend fun seedFromStream(
         inputStream: InputStream,
         nowMs: Long = System.currentTimeMillis(),
     ): Int {
-        if (searchSourceDao.count() > 0) return 0
         val raw = inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         val bundle = json.decodeFromString<SourcesBundleV2>(raw)
         val entities = bundle.sources.map { source ->
@@ -51,6 +47,7 @@ class BuiltInSourcesSeeder @Inject constructor(
                 activeMirror = source.mirrors.firstOrNull().orEmpty(),
                 latencyMs = null,
                 status = SourceStatus.UNKNOWN.name,
+                accessRegion = source.accessRegion.name,
                 subscriptionUrl = bundle.subscriptionMeta.updateUrl.ifBlank { null },
                 updatedAt = nowMs,
             )

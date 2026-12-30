@@ -38,6 +38,12 @@ interface SearchSourceDao {
     @Query("UPDATE search_sources SET enabled = :enabled, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setEnabled(id: String, enabled: Boolean, updatedAt: Long)
 
+    @Query("UPDATE search_sources SET enabled = :enabled, updatedAt = :updatedAt WHERE accessRegion = :region")
+    suspend fun setEnabledByRegion(region: String, enabled: Boolean, updatedAt: Long)
+
+    @Query("UPDATE search_sources SET enabled = :enabled, updatedAt = :updatedAt")
+    suspend fun setAllEnabled(enabled: Boolean, updatedAt: Long)
+
     @Query("UPDATE search_sources SET latencyMs = :latencyMs, status = :status, activeMirror = :activeMirror, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateHealth(
         id: String,

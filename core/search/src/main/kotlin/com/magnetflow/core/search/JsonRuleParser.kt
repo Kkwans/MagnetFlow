@@ -19,14 +19,19 @@ class JsonRuleParser @Inject constructor() : RuleParser {
         if (content.isBlank() || listRule.item.isBlank()) return emptyList()
 
         val root = runCatching { json.parseToJsonElement(content) }.getOrNull() ?: return emptyList()
-        val array = resolvePath(root, listRule.item) as? JsonArray ?: return emptyList()
+        val array = if (listRule.item.trim() == "$") {
+            root as? JsonArray
+        } else {
+            resolvePath(root, listRule.item) as? JsonArray
+        } ?: return emptyList()
 
         return array.mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
             val title = readString(obj, listRule.title).trim()
             if (title.isEmpty()) return@mapNotNull null
 
-            val sizeText = readString(obj, listRule.size).trim()
+            val rawSize = readString(obj, listRule.size).trim()
+            val sizeText = formatIfRawBytes(rawSize)
             val dateText = readString(obj, listRule.date).trim()
             val rawDetail = readString(obj, listRule.detailUrl).trim()
             val detailUrl = rawDetail.takeIf { it.isNotEmpty() }?.let {
@@ -65,6 +70,16 @@ class JsonRuleParser @Inject constructor() : RuleParser {
         if (path.isBlank()) return ""
         val elem = resolvePath(obj, path) ?: return ""
         return (elem as? JsonPrimitive)?.contentOrNull.orEmpty()
+    }
+
+    private fun formatIfRawBytes(raw: String): String {
+        val bytes = raw.toLongOrNull() ?: return raw
+        if (bytes < 1024L) return "$bytes B"
+        val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+        if (gb >= 1.0) return "%.2f GB".format(gb)
+        val mb = bytes / (1024.0 * 1024.0)
+        if (mb >= 1.0) return "%.1f MB".format(mb)
+        return "%.0f KB".format(bytes / 1024.0)
     }
 
     private fun resolvePath(root: JsonElement, rawPath: String): JsonElement? {

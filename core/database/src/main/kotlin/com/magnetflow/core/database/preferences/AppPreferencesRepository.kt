@@ -35,6 +35,12 @@ class AppPreferencesRepository @Inject constructor(
         val CACHE_SIZE_MB = intPreferencesKey("cache_size_mb")
         val DOWNLOAD_PATH = stringPreferencesKey("download_path")
         val EXTERNAL_PLAYER = stringPreferencesKey("external_player")
+        val PROXY_ENABLED = booleanPreferencesKey("proxy_enabled")
+        val PROXY_TYPE = stringPreferencesKey("proxy_type")
+        val PROXY_HOST = stringPreferencesKey("proxy_host")
+        val PROXY_PORT = intPreferencesKey("proxy_port")
+        val TORRSERVER_URL = stringPreferencesKey("torrserver_url")
+        val CUSTOM_CLOUD_URL = stringPreferencesKey("custom_cloud_url")
     }
 
     private val defaults = AppPreferences()
@@ -55,6 +61,12 @@ class AppPreferencesRepository @Inject constructor(
             cacheSizeMb = prefs[Keys.CACHE_SIZE_MB] ?: defaults.cacheSizeMb,
             downloadPath = prefs[Keys.DOWNLOAD_PATH] ?: defaults.downloadPath,
             externalPlayer = prefs[Keys.EXTERNAL_PLAYER] ?: defaults.externalPlayer,
+            proxyEnabled = prefs[Keys.PROXY_ENABLED] ?: defaults.proxyEnabled,
+            proxyType = prefs[Keys.PROXY_TYPE] ?: defaults.proxyType,
+            proxyHost = prefs[Keys.PROXY_HOST] ?: defaults.proxyHost,
+            proxyPort = prefs[Keys.PROXY_PORT] ?: defaults.proxyPort,
+            torrServerUrl = prefs[Keys.TORRSERVER_URL] ?: defaults.torrServerUrl,
+            customCloudUrl = prefs[Keys.CUSTOM_CLOUD_URL] ?: defaults.customCloudUrl,
         )
     }
 
@@ -72,6 +84,12 @@ class AppPreferencesRepository @Inject constructor(
     suspend fun setCacheSizeMb(value: Int) = edit { it[Keys.CACHE_SIZE_MB] = value }
     suspend fun setDownloadPath(value: String) = edit { it[Keys.DOWNLOAD_PATH] = value }
     suspend fun setExternalPlayer(value: String) = edit { it[Keys.EXTERNAL_PLAYER] = value }
+    suspend fun setProxyEnabled(value: Boolean) = edit { it[Keys.PROXY_ENABLED] = value }
+    suspend fun setProxyType(value: String) = edit { it[Keys.PROXY_TYPE] = value }
+    suspend fun setProxyHost(value: String) = edit { it[Keys.PROXY_HOST] = value }
+    suspend fun setProxyPort(value: Int) = edit { it[Keys.PROXY_PORT] = value }
+    suspend fun setTorrServerUrl(value: String) = edit { it[Keys.TORRSERVER_URL] = value }
+    suspend fun setCustomCloudUrl(value: String) = edit { it[Keys.CUSTOM_CLOUD_URL] = value }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         dataStore.edit(block)

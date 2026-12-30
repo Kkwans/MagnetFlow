@@ -16,6 +16,7 @@ data class SearchSourceEntity(
     val activeMirror: String,
     val latencyMs: Long? = null,
     val status: String,
+    val accessRegion: String = "CN_DIRECT",
     val subscriptionUrl: String? = null,
     val updatedAt: Long,
 )

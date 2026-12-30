@@ -24,8 +24,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filter
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -82,6 +88,7 @@ import com.magnetflow.core.model.SourceStatus
 import com.magnetflow.core.search.SearchSortMode
 import kotlinx.coroutines.launch
 
+@OptIn(FlowPreview::class)
 @Composable
 fun SearchResultsScreen(
     query: String,
@@ -99,9 +106,36 @@ fun SearchResultsScreen(
 
     var showSortSheet by remember { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<MagnetItem?>(null) }
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     LaunchedEffect(query) {
         viewModel.startSearchIfNeeded(query)
+    }
+
+    // Two-stage viewport lazy metadata enrichment (300ms scroll-idle debounce)
+    LaunchedEffect(listState, gridState, state.viewMode, state.displayedItems) {
+        snapshotFlow {
+            val isScrolling = if (state.viewMode == ResultViewMode.LIST) {
+                listState.isScrollInProgress
+            } else {
+                gridState.isScrollInProgress
+            }
+            val visibleIndices = if (state.viewMode == ResultViewMode.LIST) {
+                listState.layoutInfo.visibleItemsInfo.map { it.index }
+            } else {
+                gridState.layoutInfo.visibleItemsInfo.map { it.index }
+            }
+            isScrolling to visibleIndices
+        }
+            .debounce(300L)
+            .filter { (scrolling, _) -> !scrolling }
+            .collect { (_, indices) ->
+                val visible = indices.mapNotNull { state.displayedItems.getOrNull(it) }
+                if (visible.isNotEmpty()) {
+                    viewModel.enrichVisibleItems(visible)
+                }
+            }
     }
 
     fun openResolved(item: MagnetItem) {
@@ -324,6 +358,7 @@ fun SearchResultsScreen(
                 state.viewMode == ResultViewMode.GRID -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
+                        state = gridState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -345,6 +380,7 @@ fun SearchResultsScreen(
 
                 else -> {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
                     ) {

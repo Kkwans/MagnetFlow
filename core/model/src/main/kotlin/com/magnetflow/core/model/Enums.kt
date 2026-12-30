@@ -53,3 +53,9 @@ enum class MediaCategory {
     AUDIO,
     OTHER,
 }
+
+@Serializable
+enum class SourceAccessRegion {
+    CN_DIRECT,
+    PROXY_REQUIRED,
+}

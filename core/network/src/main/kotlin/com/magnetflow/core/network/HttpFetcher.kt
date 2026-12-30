@@ -34,6 +34,7 @@ interface HttpFetcher {
 class OkHttpFetcher @Inject constructor(
     private val baseClient: OkHttpClient,
     private val cookieJar: DynamicCookieJar,
+    private val proxyConfigProvider: ProxyConfigProvider,
 ) : HttpFetcher {
 
     override suspend fun execute(request: HttpRequest): HttpResponse = withContext(Dispatchers.IO) {
@@ -41,6 +42,9 @@ class OkHttpFetcher @Inject constructor(
             .callTimeout(request.timeoutMs.coerceAtLeast(1_000L), TimeUnit.MILLISECONDS)
         if (!request.useCookieJar) {
             clientBuilder.cookieJar(CookieJar.NO_COOKIES)
+        }
+        proxyConfigProvider.current().toJavaProxy()?.let { javaProxy ->
+            clientBuilder.proxy(javaProxy)
         }
         val client = clientBuilder.build()
 

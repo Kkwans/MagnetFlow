@@ -5,6 +5,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.magnetflow.core.database.MagnetFlowDatabase
 import com.magnetflow.core.database.dao.BookmarkDao
 import com.magnetflow.core.database.dao.CollectionDao
@@ -28,6 +30,12 @@ private val Context.magnetFlowDataStore: DataStore<Preferences> by preferencesDa
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
 
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE search_sources ADD COLUMN accessRegion TEXT NOT NULL DEFAULT 'CN_DIRECT'")
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): MagnetFlowDatabase =
@@ -35,7 +43,10 @@ object DatabaseModule {
             context,
             MagnetFlowDatabase::class.java,
             MagnetFlowDatabase.DATABASE_NAME,
-        ).build()
+        )
+            .addMigrations(MIGRATION_1_2)
+            .fallbackToDestructiveMigration(dropAllTables = false)
+            .build()
 
     @Provides
     fun provideSearchSourceDao(db: MagnetFlowDatabase): SearchSourceDao = db.searchSourceDao()

@@ -6,6 +6,7 @@ import com.magnetflow.core.database.dao.BookmarkDao
 import com.magnetflow.core.database.dao.SearchSourceDao
 import com.magnetflow.core.database.entity.BookmarkEntity
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
+import com.magnetflow.core.metadata.MetadataOrchestrator
 import com.magnetflow.core.model.MagnetItem
 import com.magnetflow.core.model.SearchSourceV2
 import com.magnetflow.core.model.SourceStatus
@@ -77,10 +78,12 @@ class SearchResultsViewModel @Inject constructor(
     private val preferencesRepository: AppPreferencesRepository,
     private val searchEngine: MultiSourceSearchEngine,
     private val twoHopDetailResolver: TwoHopDetailResolver,
+    private val metadataOrchestrator: MetadataOrchestrator,
 ) : ViewModel() {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val internalState = MutableStateFlow(InternalSearchState())
+    private val enrichedHashes = mutableSetOf<String>()
     private var loadedSourcesById: Map<String, SearchSourceV2> = emptyMap()
     private var activeJob: Job? = null
     private var startedQuery: String? = null
@@ -258,6 +261,42 @@ class SearchResultsViewModel @Inject constructor(
         val next = !uiState.value.nsfwBlur
         viewModelScope.launch {
             preferencesRepository.setNsfwBlur(next)
+        }
+    }
+
+    fun enrichVisibleItems(visibleItems: List<MagnetItem>) {
+        val orchestrator = metadataOrchestrator
+        val targets = visibleItems
+            .filter { it.infoHash.isNotBlank() && it.infoHash !in enrichedHashes }
+            .take(12)
+        if (targets.isEmpty()) return
+        targets.forEach { enrichedHashes.add(it.infoHash) }
+
+        viewModelScope.launch {
+            targets.forEach { item ->
+                val meta = orchestrator.resolve(
+                    infoHash = item.infoHash,
+                    magnetUri = item.magnetUri.ifBlank { InfoHashNormalizer.toMagnetUri(item.infoHash, item.title) },
+                    requireFileTree = false,
+                ).getOrNull() ?: return@forEach
+
+                internalState.update { state ->
+                    val updatedMap = state.itemsBySource.mapValues { (_, list) ->
+                        list.map { existing ->
+                            if (existing.infoHash == item.infoHash) {
+                                existing.copy(
+                                    fileCount = if (meta.fileCount > 0) meta.fileCount else existing.fileCount,
+                                    primaryType = meta.primaryType,
+                                    previewUrls = if (meta.previewUrls.isNotEmpty()) meta.previewUrls else existing.previewUrls,
+                                )
+                            } else {
+                                existing
+                            }
+                        }
+                    }
+                    state.copy(itemsBySource = updatedMap)
+                }
+            }
         }
     }
 
