@@ -1,5 +1,6 @@
 package com.magnetflow.feature.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.magnetflow.core.database.dao.BookmarkDao
@@ -12,7 +13,9 @@ import com.magnetflow.core.model.ThemeMode
 import com.magnetflow.core.model.TorrentEngineType
 import com.magnetflow.core.network.ProxyConfig
 import com.magnetflow.core.network.ProxyConfigProvider
-import com.magnetflow.core.updater.GitHubUpdater
+import com.magnetflow.core.updater.InAppUpdateManager
+import com.magnetflow.core.updater.InAppUpdateState
+import com.magnetflow.core.updater.InstallLaunchResult
 import com.magnetflow.core.updater.ReleaseUpdateInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.File
 import javax.inject.Inject
 
 @Serializable
@@ -38,7 +42,7 @@ class SettingsViewModel @Inject constructor(
     private val proxyConfigProvider: ProxyConfigProvider,
     private val bookmarkDao: BookmarkDao,
     private val searchSourceDao: SearchSourceDao,
-    private val gitHubUpdater: GitHubUpdater,
+    private val updateManager: InAppUpdateManager,
 ) : ViewModel() {
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
@@ -48,6 +52,8 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = AppPreferences(),
     )
+
+    val updateState: StateFlow<InAppUpdateState> = updateManager.state
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
     fun setSkinId(id: String) = viewModelScope.launch { preferencesRepository.setSkinId(id) }
@@ -78,11 +84,22 @@ class SettingsViewModel @Inject constructor(
         return json.encodeToString(BackupPayload(preferences = prefs, bookmarkHashes = hashes))
     }
 
-    fun checkUpdate(currentVersion: String, onResult: (ReleaseUpdateInfo?, String?) -> Unit) {
-        viewModelScope.launch {
-            gitHubUpdater.checkLatestRelease(currentVersion)
-                .onSuccess { onResult(it, null) }
-                .onFailure { onResult(null, it.message ?: "检查更新失败") }
-        }
+    fun checkUpdates(currentVersion: String) {
+        updateManager.checkUpdates(currentVersion)
     }
+
+    fun selectUpdateCandidate(info: ReleaseUpdateInfo) {
+        updateManager.selectCandidate(info)
+    }
+
+    fun downloadUpdate(info: ReleaseUpdateInfo) {
+        updateManager.downloadUpdate(info)
+    }
+
+    fun cancelUpdateDownload() {
+        updateManager.cancelDownload()
+    }
+
+    fun installDownloadedUpdate(context: Context, apkFile: File): InstallLaunchResult =
+        updateManager.installApk(context, apkFile)
 }

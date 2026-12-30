@@ -21,6 +21,8 @@ android {
 
 dependencies {
     api(project(":core:network"))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.hilt.android)
