@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.magnetflow.core.designsystem.adaptive.LocalMagnetWindowLayout
 import com.magnetflow.core.designsystem.glass.GlassRole
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
@@ -73,12 +75,18 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = MagnetTheme.colors
+    val windowLayout = LocalMagnetWindowLayout.current
     var showManualMagnetSheet by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
+    Box(
+        modifier = modifier.fillMaxSize().background(colors.bgCanvas),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 104.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (!windowLayout.isCompact) Modifier.widthIn(max = 1040.dp) else Modifier),
+            contentPadding = PaddingValues(bottom = if (windowLayout.useNavigationRail) 36.dp else 104.dp),
         ) {
             // Header — 1:1 with prototype renderHome()
             item {
@@ -362,14 +370,23 @@ fun HomeScreen(
                     }
 
                     if (state.recentItems.isEmpty()) {
-                        Text(
-                            text = "打开过的磁力资源会显示在这里",
-                            color = colors.inkMuted,
-                            fontSize = 12.5.sp,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(colors.bgSurface)
+                                .border(0.5.dp, colors.hairline, RoundedCornerShape(18.dp))
+                                .padding(horizontal = 18.dp, vertical = 22.dp),
+                        ) {
+                            Text(
+                                text = "打开过的磁力资源会显示在这里",
+                                color = colors.inkMuted,
+                                fontSize = 13.sp,
+                            )
+                        }
                     } else {
-                        val rows = state.recentItems.chunked(2)
+                        val columns = if (windowLayout.useDualPane) 3 else 2
+                        val rows = state.recentItems.chunked(columns)
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             rows.forEach { rowItems ->
                                 Row(
@@ -384,7 +401,7 @@ fun HomeScreen(
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
-                                    if (rowItems.size == 1) {
+                                    repeat((columns - rowItems.size).coerceAtLeast(0)) {
                                         Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }

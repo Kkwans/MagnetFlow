@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -202,9 +203,9 @@ fun SearchResultsScreen(
 
                 state.viewMode == ResultViewMode.GRID -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                        columns = GridCells.Adaptive(minSize = 184.dp),
                         state = gridState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeightDp + 14.dp, bottom = 32.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -226,7 +227,7 @@ fun SearchResultsScreen(
                 else -> {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeightDp + 4.dp, bottom = 32.dp),
                     ) {
                         itemsIndexed(
@@ -652,10 +653,11 @@ private fun ResultListRow(
                 )
             } else {
                 Text(
-                    text = item.sourceNames.firstOrNull()?.take(2) ?: "BT",
+                    text = placeholderBadgeForTitle(item.title),
                     color = colors.inkMuted,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp,
                 )
             }
         }
@@ -685,7 +687,8 @@ private fun ResultListRow(
             }
             val sourceLine = buildList {
                 if (item.sourceNames.isNotEmpty()) add(item.sourceNames.joinToString(", "))
-                if (item.dateText.isNotBlank()) add(item.dateText)
+                val formattedDate = formatDisplayDate(item.dateText)
+                if (formattedDate.isNotBlank()) add(formattedDate)
             }.joinToString(" · ")
             Text(
                 text = sourceLine,
@@ -744,10 +747,11 @@ private fun ResultGridCard(
                 )
             } else {
                 Text(
-                    text = item.sourceNames.firstOrNull()?.take(4) ?: "BT",
+                    text = placeholderBadgeForTitle(item.title),
                     color = colors.inkMuted,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.6.sp,
                 )
             }
             if (item.sizeText.isNotBlank()) {
@@ -871,6 +875,33 @@ private fun sortLabel(mode: SearchSortMode): String = when (mode) {
     SearchSortMode.RELEVANCE -> "热度"
     SearchSortMode.SIZE -> "体积"
     SearchSortMode.DATE -> "时间"
+}
+
+private fun placeholderBadgeForTitle(title: String): String {
+    val lower = title.lowercase()
+    return when {
+        listOf(".mp4", ".mkv", ".avi", ".mov", ".wmv", "1080p", "2160p", "4k", "x265", "hevc", "web-dl", "h264", "s01e", "s02e", "s03e", "s04e").any { lower.contains(it) } -> "VIDEO"
+        listOf(".flac", ".mp3", ".aac", ".wav", "ost").any { lower.contains(it) } -> "AUDIO"
+        listOf(".jpg", ".png", ".webp", "图集", "写真", "comic", "manga").any { lower.contains(it) } -> "IMG"
+        lower.endsWith(".iso") || lower.contains("linux") || lower.contains("ubuntu") -> "ISO"
+        listOf(".zip", ".rar", ".7z", ".tar").any { lower.contains(it) } -> "ARC"
+        else -> "MAGNET"
+    }
+}
+
+private fun formatDisplayDate(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    val epochSec = trimmed.toLongOrNull()
+    if (epochSec != null && epochSec in 1_000_000_000L..4_000_000_000L) {
+        return runCatching {
+            val date = java.time.Instant.ofEpochSecond(epochSec)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate()
+            "%04d/%02d/%02d".format(date.year, date.monthValue, date.dayOfMonth)
+        }.getOrDefault(trimmed)
+    }
+    return trimmed
 }
 
 private fun highlightKeyword(title: String, query: String, highlightColor: Color): AnnotatedString {

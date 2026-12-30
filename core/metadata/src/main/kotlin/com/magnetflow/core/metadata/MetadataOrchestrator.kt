@@ -38,7 +38,7 @@ class MetadataOrchestrator @Inject constructor(
         }
 
         // Tier 0: Local Room cache (30-day TTL)
-        val cached = cacheDao.getByHash(normalized)?.toDomain()
+        val cached = cacheDao.getByHash(normalized)?.toDomain()?.withSingleFileFallbackIfNeeded()
         val isFresh = cached != null && (nowMs - cached.cachedAt) <= CACHE_TTL_MS
         if (isFresh && (!requireFileTree || cached.files.isNotEmpty())) {
             return Result.success(cached.copy(resolvedTier = 0))
@@ -68,10 +68,10 @@ class MetadataOrchestrator @Inject constructor(
                 Result.failure(t)
             }
             if (wlResult.isSuccess) {
-                val meta = wlResult.getOrThrow()
+                val meta = wlResult.getOrThrow().withSingleFileFallbackIfNeeded()
                 previewFallback = meta
                 persist(meta)
-                if (!requireFileTree) {
+                if (!requireFileTree || meta.files.isNotEmpty()) {
                     return Result.success(meta)
                 }
             }
@@ -100,8 +100,28 @@ class MetadataOrchestrator @Inject constructor(
             return Result.success(merged)
         }
 
-        return previewFallback?.let { Result.success(it) }
+        return previewFallback?.withSingleFileFallbackIfNeeded()?.let { Result.success(it) }
             ?: bep9Result
+    }
+
+    private fun TorrentMetadata.withSingleFileFallbackIfNeeded(): TorrentMetadata {
+        if (files.isNotEmpty()) return this
+        if (fileCount <= 1 && title.isNotBlank() && totalSizeBytes > 0L) {
+            val synthesized = listOf(
+                TorrentFileEntry(
+                    index = 0,
+                    path = title,
+                    name = title,
+                    sizeBytes = totalSizeBytes,
+                ),
+            )
+            return copy(
+                fileCount = 1,
+                files = synthesized,
+                primaryType = if (primaryType == MediaCategory.OTHER) TorrentClassifier.classify(synthesized) else primaryType,
+            )
+        }
+        return this
     }
 
     suspend fun getCachedOnly(infoHash: String): TorrentMetadata? =
