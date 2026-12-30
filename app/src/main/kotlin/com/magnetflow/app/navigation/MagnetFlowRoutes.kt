@@ -12,6 +12,9 @@ data class LibraryRoute(val initialTab: Int = 0)
 data object SourcesRoute
 
 @Serializable
+data class SourceDetailRoute(val sourceId: String)
+
+@Serializable
 data object SettingsRoute
 
 @Serializable

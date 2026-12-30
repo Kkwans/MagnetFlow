@@ -13,6 +13,7 @@ import com.magnetflow.core.network.HttpFetcher
 import com.magnetflow.core.network.HttpRequest
 import com.magnetflow.core.search.CloudflareDetector
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -27,6 +28,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.net.SocketTimeoutException
 import java.net.URI
 import javax.inject.Inject
 
@@ -44,7 +46,19 @@ data class SourcesUiState(
     val enabledCount: Int = 0,
     val cnCount: Int = 0,
     val proxyCount: Int = 0,
+    val failedCount: Int = 0,
     val isTesting: Boolean = false,
+    val pingingIds: Set<String> = emptySet(),
+    val pingCompleted: Int = 0,
+    val pingTotal: Int = 0,
+    val isReorderMode: Boolean = false,
+)
+
+private data class PingRuntimeState(
+    val isTesting: Boolean = false,
+    val pingingIds: Set<String> = emptySet(),
+    val pingCompleted: Int = 0,
+    val pingTotal: Int = 0,
 )
 
 @HiltViewModel
@@ -56,18 +70,24 @@ class SourcesViewModel @Inject constructor(
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val filterFlow = MutableStateFlow(SourceFilter.ALL)
-    private val testingFlow = MutableStateFlow(false)
+    private val reorderModeFlow = MutableStateFlow(false)
+    private val pingStateFlow = MutableStateFlow(PingRuntimeState())
+    private var pingJob: Job? = null
 
     val uiState: StateFlow<SourcesUiState> = combine(
         searchSourceDao.observeAll(),
         filterFlow,
-        testingFlow,
-    ) { all, filter, testing ->
+        pingStateFlow,
+        reorderModeFlow,
+    ) { all, filter, ping, reorderMode ->
         val filtered = when (filter) {
             SourceFilter.ALL -> all
             SourceFilter.CN_DIRECT -> all.filter { it.accessRegion == SourceAccessRegion.CN_DIRECT.name }
             SourceFilter.PROXY_REQUIRED -> all.filter { it.accessRegion == SourceAccessRegion.PROXY_REQUIRED.name }
             SourceFilter.ENABLED -> all.filter { it.enabled }
+        }
+        val failedCount = all.count {
+            it.enabled && (it.status == SourceStatus.TIMEOUT.name || it.status == SourceStatus.ERROR.name)
         }
         SourcesUiState(
             allSources = all,
@@ -76,7 +96,12 @@ class SourcesViewModel @Inject constructor(
             enabledCount = all.count { it.enabled },
             cnCount = all.count { it.accessRegion == SourceAccessRegion.CN_DIRECT.name },
             proxyCount = all.count { it.accessRegion == SourceAccessRegion.PROXY_REQUIRED.name },
-            isTesting = testing,
+            failedCount = failedCount,
+            isTesting = ping.isTesting,
+            pingingIds = ping.pingingIds,
+            pingCompleted = ping.pingCompleted,
+            pingTotal = ping.pingTotal,
+            isReorderMode = reorderMode,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -86,6 +111,10 @@ class SourcesViewModel @Inject constructor(
 
     fun selectFilter(filter: SourceFilter) {
         filterFlow.value = filter
+    }
+
+    fun toggleReorderMode() {
+        reorderModeFlow.value = !reorderModeFlow.value
     }
 
     fun toggleSource(id: String, enabled: Boolean) {
@@ -108,52 +137,141 @@ class SourcesViewModel @Inject constructor(
         }
     }
 
-    fun pingAllSources() {
-        if (testingFlow.value) return
-        testingFlow.value = true
+    fun disableFailedSources(onDone: (Int) -> Unit = {}) {
         viewModelScope.launch {
+            val failedIds = searchSourceDao.getAll()
+                .filter { it.enabled && (it.status == SourceStatus.TIMEOUT.name || it.status == SourceStatus.ERROR.name) }
+                .map { it.id }
+            if (failedIds.isNotEmpty()) {
+                searchSourceDao.setEnabledByIds(failedIds, false, System.currentTimeMillis())
+            }
+            onDone(failedIds.size)
+        }
+    }
+
+    fun sortByLatency(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val all = searchSourceDao.getAll()
+            val sorted = all.sortedWith(
+                compareBy<SearchSourceEntity> { entity ->
+                    when (entity.status) {
+                        SourceStatus.OK.name -> if (entity.latencyMs != null) 0 else 1
+                        SourceStatus.UNKNOWN.name -> 2
+                        SourceStatus.CF_BLOCKED.name -> 3
+                        else -> 4
+                    }
+                }.thenBy { it.latencyMs ?: Long.MAX_VALUE }.thenBy { it.name },
+            )
+            searchSourceDao.updateSortOrders(sorted.map { it.id })
+            onDone()
+        }
+    }
+
+    fun moveSource(id: String, delta: Int) {
+        viewModelScope.launch {
+            val list = searchSourceDao.getAll().toMutableList()
+            val idx = list.indexOfFirst { it.id == id }
+            if (idx < 0) return@launch
+            val targetIdx = (idx + delta).coerceIn(0, list.lastIndex)
+            if (targetIdx == idx) return@launch
+            val item = list.removeAt(idx)
+            list.add(targetIdx, item)
+            searchSourceDao.updateSortOrders(list.map { it.id })
+        }
+    }
+
+    fun stopPing() {
+        pingJob?.cancel()
+        pingJob = null
+        pingStateFlow.value = PingRuntimeState()
+    }
+
+    fun pingAllSources() {
+        if (pingStateFlow.value.isTesting) {
+            stopPing()
+            return
+        }
+        pingJob = viewModelScope.launch {
+            val sources = searchSourceDao.getAll()
+            if (sources.isEmpty()) return@launch
+            pingStateFlow.value = PingRuntimeState(
+                isTesting = true,
+                pingingIds = emptySet(),
+                pingCompleted = 0,
+                pingTotal = sources.size,
+            )
             try {
                 val semaphore = Semaphore(6)
-                val sources = searchSourceDao.getAll()
                 coroutineScope {
                     sources.map { entity ->
                         async {
                             semaphore.withPermit {
-                                val target = entity.activeMirror.ifBlank { return@withPermit }
-                                val start = System.nanoTime()
-                                val res = runCatching {
-                                    httpFetcher.execute(
-                                        HttpRequest(
-                                            url = target,
-                                            method = "GET",
-                                            timeoutMs = 5_000L,
-                                        ),
-                                    )
+                                pingStateFlow.update { it.copy(pingingIds = it.pingingIds + entity.id) }
+                                try {
+                                    pingOneInternal(entity)
+                                } finally {
+                                    pingStateFlow.update {
+                                        it.copy(
+                                            pingingIds = it.pingingIds - entity.id,
+                                            pingCompleted = it.pingCompleted + 1,
+                                        )
+                                    }
                                 }
-                                val elapsed = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1L)
-                                val now = System.currentTimeMillis()
-                                val response = res.getOrNull()
-                                val status = when {
-                                    response == null -> SourceStatus.TIMEOUT
-                                    CloudflareDetector.isBlocked(response.statusCode, response.body) -> SourceStatus.CF_BLOCKED
-                                    response.statusCode in 200..499 -> SourceStatus.OK
-                                    else -> SourceStatus.ERROR
-                                }
-                                searchSourceDao.updateHealth(
-                                    id = entity.id,
-                                    latencyMs = if (status == SourceStatus.OK) elapsed else null,
-                                    status = status.name,
-                                    activeMirror = target,
-                                    updatedAt = now,
-                                )
                             }
                         }
                     }.awaitAll()
                 }
             } finally {
-                testingFlow.value = false
+                pingStateFlow.value = PingRuntimeState()
             }
         }
+    }
+
+    fun pingSingleSource(id: String) {
+        viewModelScope.launch {
+            val entity = searchSourceDao.getById(id) ?: return@launch
+            pingStateFlow.update { it.copy(pingingIds = it.pingingIds + id) }
+            try {
+                pingOneInternal(entity)
+            } finally {
+                pingStateFlow.update { it.copy(pingingIds = it.pingingIds - id) }
+            }
+        }
+    }
+
+    private suspend fun pingOneInternal(entity: SearchSourceEntity) {
+        val target = entity.activeMirror.ifBlank { return }
+        val start = System.nanoTime()
+        var timedOut = false
+        val res = try {
+            httpFetcher.execute(
+                HttpRequest(
+                    url = target,
+                    method = "GET",
+                    timeoutMs = 5_000L,
+                ),
+            )
+        } catch (_: SocketTimeoutException) {
+            timedOut = true
+            null
+        } catch (_: Throwable) {
+            null
+        }
+        val elapsed = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1L)
+        val status = when {
+            timedOut -> SourceStatus.TIMEOUT
+            res == null -> SourceStatus.TIMEOUT
+            CloudflareDetector.isBlocked(res.statusCode, res.body) -> SourceStatus.CF_BLOCKED
+            res.statusCode in 200..399 -> SourceStatus.OK
+            else -> SourceStatus.ERROR
+        }
+        searchSourceDao.updateHealth(
+            id = entity.id,
+            latencyMs = if (status == SourceStatus.OK || status == SourceStatus.CF_BLOCKED) elapsed else null,
+            status = status.name,
+            activeMirror = target,
+            updatedAt = System.currentTimeMillis(),
+        )
     }
 
     fun importFromJsonOrUrl(raw: String, onDone: (Int, String?) -> Unit) {
@@ -192,15 +310,16 @@ class SourcesViewModel @Inject constructor(
             }
 
             val existing = searchSourceDao.getAll().associateBy { it.id }
+            val nextBaseOrder = (existing.values.maxOfOrNull { it.sortOrder } ?: -1) + 1
             val now = System.currentTimeMillis()
-            val merged = parsedSources.map { src ->
+            val merged = parsedSources.mapIndexed { idx, src ->
                 val prev = existing[src.id]
                 SearchSourceEntity(
                     id = src.id,
                     name = src.name,
-                    // Preserve user local enabled toggle when updating existing rules
                     enabled = prev?.enabled ?: src.enabled,
                     priority = src.priority,
+                    sortOrder = prev?.sortOrder ?: (nextBaseOrder + idx),
                     tagsJson = json.encodeToString(src.tags),
                     ruleJson = json.encodeToString(src),
                     activeMirror = src.mirrors.firstOrNull().orEmpty(),

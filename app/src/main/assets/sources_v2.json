@@ -31,15 +31,12 @@
                                         "https://sobt22.top"
                                     ],
                         "request":  {
-                                        "method":  "POST",
+                                        "method":  "GET",
                                         "searchUrlTemplate":  "https://sobt22.top/[keyword].html?sort=rel\u0026page=[page]",
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
                                                         "Content-Type":  "application/x-www-form-urlencoded; charset=UTF-8",
-                                                        "Host":  "sobt22.top",
-                                                        "Origin":  "https://sobt22.top",
-                                                        "Referer":  "https://sobt22.top/q/%E7%BE%8E%E5%A5%B3.html",
                                                         "User-Agent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.95 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,
@@ -87,8 +84,6 @@
                                         "pageStart":  1,
                                         "headers":  {
                                                         "Content-Type":  "application/x-www-form-urlencoded; charset=UTF-8",
-                                                        "Host":  "btfox11.top",
-                                                        "Referer":  "https://btfox11.top/",
                                                         "User-Agent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.95 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,
@@ -135,8 +130,6 @@
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
-                                                        "Origin":  "https://clb13.vip",
-                                                        "Referer":  "https://clb13.vip/s/%E7%BE%8E%E5%A5%B3.html",
                                                         "User-Agent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.95 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,
@@ -183,8 +176,6 @@
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
-                                                        "Host":  "clm45.top",
-                                                        "Referer":  "https://clm45.top/search?word=%E7%BE%8E%E5%A5%B3",
                                                         "User-Agent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.95 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,
@@ -231,7 +222,6 @@
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
-                                                        "Referer":  "http://clg38.sbs/search?word=%E7%BE%8E%E5%A5%B3",
                                                         "User-Agent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.95 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,
@@ -278,7 +268,6 @@
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
-                                                        "Referer":  "http://btfox19.top",
                                                         "User-Agent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.95 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,
@@ -325,7 +314,6 @@
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
-                                                        "Referer":  "http://0mag.me/",
                                                         "User-Agent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.95 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,
@@ -372,7 +360,6 @@
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
-                                                        "Referer":  "zzb07.top",
                                                         "User-Agent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.95 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,
@@ -432,7 +419,7 @@
                                        "mode":  "list_direct",
                                        "list":  {
                                                     "item":  "//div[@class=\u0027sbar\u0027]",
-                                                    "title":  "//div[@class=\u0027ssbox\u0027]//h3",
+                                                    "title":  ".//div[@class=\u0027ssbox\u0027]//h3",
                                                     "size":  ".//span[3]/b/text()",
                                                     "date":  ".//span[2]/b/text()",
                                                     "detailUrl":  "",
@@ -704,8 +691,6 @@
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
-                                                        "origin":  "https://www.torrentkitty.ink/",
-                                                        "referer":  "https://www.torrentkitty.ink/search/%E5%A4%8D%E4%BB%87%E8%80%85%E8%81%94%E7%9B%9F/1?__cf_chl_tk=KyxtLv2hp5trtWHu1Fl0d5Ck7uX0HKDirblH4Q4kxJw-1642768927-0-gaNycGzNB-U",
                                                         "sec-fetch-dest":  "document",
                                                         "sec-fetch-mode":  "navigate",
                                                         "sec-fetch-site":  "same-origin",
@@ -757,7 +742,6 @@
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
-                                                        "referer":  "https://wuqiantv.top",
                                                         "User-Agent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.95 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,
@@ -817,11 +801,11 @@
                                        "mode":  "list_direct",
                                        "list":  {
                                                     "item":  "//ul[@class=\u0027media-list\u0027]/li[@class=\u0027media\u0027]",
-                                                    "title":  "//li[@class=\u0027media\u0027][1]/div[@class=\u0027media-body\u0027]/h4/a",
-                                                    "size":  "//li[@class=\u0027media\u0027][1]//div[@class=\u0027search-info\u0027]/span[@class=\u0027s_b\u0027][2]",
-                                                    "date":  "//li[@class=\u0027media\u0027][1]//div[@class=\u0027search-info\u0027]/span[@class=\u0027s_b\u0027][1]",
+                                                    "title":  ".//li[@class=\u0027media\u0027][1]/div[@class=\u0027media-body\u0027]/h4/a",
+                                                    "size":  ".//li[@class=\u0027media\u0027][1]//div[@class=\u0027search-info\u0027]/span[@class=\u0027s_b\u0027][2]",
+                                                    "date":  ".//li[@class=\u0027media\u0027][1]//div[@class=\u0027search-info\u0027]/span[@class=\u0027s_b\u0027][1]",
                                                     "detailUrl":  "",
-                                                    "magnet":  "//li[@class=\u0027media\u0027][1]/div[@class=\u0027media-body\u0027]/h4/a"
+                                                    "magnet":  ".//li[@class=\u0027media\u0027][1]/div[@class=\u0027media-body\u0027]/h4/a"
                                                 },
                                        "detail":  {
                                                       "magnet":  "",
@@ -850,8 +834,7 @@
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
-                                                        "User-Agent":  "Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/50.0.2661.87 Safari/537.36",
-                                                        "referer":  "https://clp126.shop"
+                                                        "User-Agent":  "Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/50.0.2661.87 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,
                                         "antiBot":  {
@@ -1096,8 +1079,8 @@
                                        "list":  {
                                                     "item":  "//div[@class=\u0027search_result\u0027]/dl",
                                                     "title":  ".//dt/a",
-                                                    "size":  "//dd[@class=\u0027info\u0027]/span[3]",
-                                                    "date":  "//dd[@class=\u0027info\u0027]/span[1]",
+                                                    "size":  ".//dd[@class=\u0027info\u0027]/span[3]",
+                                                    "date":  ".//dd[@class=\u0027info\u0027]/span[1]",
                                                     "detailUrl":  "",
                                                     "magnet":  ".//dt/a/@href"
                                                 },
@@ -1177,7 +1160,6 @@
                                         "headers":  {
                                                         "accept":  "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9",
                                                         "accept-language":  "zh-CN,zh;q=0.9",
-                                                        "referer":  "https://doc2.htmcdn.com:39988/search?word=%E7%BE%8E%E5%A5%B3",
                                                         "sec-ch-ua":  "\"Chromium\";v=\"21\", \" Not;A Brand\";v=\"99\"",
                                                         "sec-ch-ua-mobile":  "?0",
                                                         "sec-ch-ua-platform":  "\"Windows\"",
@@ -1232,7 +1214,6 @@
                                         "encoding":  "UTF-8",
                                         "pageStart":  1,
                                         "headers":  {
-                                                        "referer":  "skrbttv.top",
                                                         "User-Agent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/95.0.4638.69 Safari/537.36"
                                                     },
                                         "timeoutMs":  12000,

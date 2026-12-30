@@ -14,6 +14,7 @@ import com.magnetflow.core.database.dao.DownloadTaskDao
 import com.magnetflow.core.database.dao.PlaybackHistoryDao
 import com.magnetflow.core.database.dao.SearchHistoryDao
 import com.magnetflow.core.database.dao.SearchSourceDao
+import com.magnetflow.core.database.dao.SourceSearchLogDao
 import com.magnetflow.core.database.dao.TorrentMetadataCacheDao
 import dagger.Module
 import dagger.Provides
@@ -36,6 +37,27 @@ object DatabaseModule {
         }
     }
 
+    private val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE search_sources ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `source_search_logs` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`sourceId` TEXT NOT NULL, " +
+                    "`sourceName` TEXT NOT NULL, " +
+                    "`query` TEXT NOT NULL, " +
+                    "`status` TEXT NOT NULL, " +
+                    "`resultCount` INTEGER NOT NULL, " +
+                    "`latencyMs` INTEGER NOT NULL, " +
+                    "`timestamp` INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_source_search_logs_sourceId_timestamp` " +
+                    "ON `source_search_logs` (`sourceId`, `timestamp`)",
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): MagnetFlowDatabase =
@@ -44,12 +66,15 @@ object DatabaseModule {
             MagnetFlowDatabase::class.java,
             MagnetFlowDatabase.DATABASE_NAME,
         )
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .fallbackToDestructiveMigration(dropAllTables = false)
             .build()
 
     @Provides
     fun provideSearchSourceDao(db: MagnetFlowDatabase): SearchSourceDao = db.searchSourceDao()
+
+    @Provides
+    fun provideSourceSearchLogDao(db: MagnetFlowDatabase): SourceSearchLogDao = db.sourceSearchLogDao()
 
     @Provides
     fun provideTorrentMetadataCacheDao(db: MagnetFlowDatabase): TorrentMetadataCacheDao =

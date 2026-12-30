@@ -29,6 +29,8 @@ data class MagnetDetailUiState(
     val infoHash: String = "",
     val magnetUri: String = "",
     val isLoading: Boolean = true,
+    val isLoadingFileTree: Boolean = false,
+    val fileTreeError: String? = null,
     val errorMessage: String? = null,
     val metadata: TorrentMetadata? = null,
     val isBookmarked: Boolean = false,
@@ -53,6 +55,8 @@ private data class DetailLocalState(
     val infoHash: String = "",
     val magnetUri: String = "",
     val isLoading: Boolean = true,
+    val isLoadingFileTree: Boolean = false,
+    val fileTreeError: String? = null,
     val errorMessage: String? = null,
     val metadata: TorrentMetadata? = null,
     val selectedBucket: DetailFileBucket = DetailFileBucket.ALL,
@@ -129,6 +133,8 @@ class MagnetDetailViewModel @Inject constructor(
             infoHash = local.infoHash,
             magnetUri = local.magnetUri,
             isLoading = local.isLoading,
+            isLoadingFileTree = local.isLoadingFileTree,
+            fileTreeError = local.fileTreeError,
             errorMessage = local.errorMessage,
             metadata = local.metadata,
             isBookmarked = local.isBookmarked,
@@ -160,7 +166,16 @@ class MagnetDetailViewModel @Inject constructor(
         loadedHash = hash
 
         val uri = magnetUri.ifBlank { InfoHashNormalizer.toMagnetUri(hash) }
-        localState.update { it.copy(infoHash = hash, magnetUri = uri, isLoading = true, errorMessage = null) }
+        localState.update {
+            it.copy(
+                infoHash = hash,
+                magnetUri = uri,
+                isLoading = true,
+                isLoadingFileTree = true,
+                fileTreeError = null,
+                errorMessage = null,
+            )
+        }
 
         viewModelScope.launch {
             bookmarkDao.isBookmarked(hash).collect { bookmarked ->
@@ -175,14 +190,18 @@ class MagnetDetailViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            val result = metadataOrchestrator.resolve(hash, uri, requireFileTree = true)
-            result.onSuccess { meta ->
-                localState.update { it.copy(metadata = meta, isLoading = false, errorMessage = null) }
-            }.onFailure { err ->
+            metadataOrchestrator.resolveProgressive(hash, uri, requireFileTree = true).collect { progress ->
                 localState.update {
                     it.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "无法解析种子元数据（可能暂无做种节点）",
+                        metadata = progress.metadata ?: it.metadata,
+                        isLoading = progress.metadata == null && progress.isLoadingFileTree,
+                        isLoadingFileTree = progress.isLoadingFileTree,
+                        fileTreeError = progress.fileTreeError,
+                        errorMessage = if (progress.metadata == null && !progress.isLoadingFileTree) {
+                            progress.fileTreeError ?: "无法解析种子元数据（可能暂无做种节点）"
+                        } else {
+                            null
+                        },
                     )
                 }
             }

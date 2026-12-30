@@ -3,6 +3,8 @@ package com.magnetflow.core.torrent
 import android.content.Context
 import com.frostwire.jlibtorrent.Priority
 import com.frostwire.jlibtorrent.SessionManager
+import com.frostwire.jlibtorrent.SessionParams
+import com.frostwire.jlibtorrent.SettingsPack
 import com.frostwire.jlibtorrent.Sha1Hash
 import com.frostwire.jlibtorrent.TorrentHandle
 import com.frostwire.jlibtorrent.TorrentInfo
@@ -15,22 +17,31 @@ import com.magnetflow.core.model.TorrentFileEntry
 import com.magnetflow.core.model.TorrentMetadata
 import com.magnetflow.core.search.InfoHashNormalizer
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
+import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,6 +51,7 @@ class JLibtorrentLocalEngine @Inject constructor(
     private val downloadTaskDao: DownloadTaskDao,
     private val preferencesRepository: AppPreferencesRepository,
     private val streamServer: LocalHttpStreamServer,
+    private val okHttpClient: OkHttpClient,
 ) : TorrentEngine {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -58,10 +70,35 @@ class JLibtorrentLocalEngine @Inject constructor(
         File(context.cacheDir, "stream_cache").apply { mkdirs() }
     }
 
+    private val torrentCacheHttpClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .connectTimeout(4L, TimeUnit.SECONDS)
+            .readTimeout(6L, TimeUnit.SECONDS)
+            .callTimeout(7L, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
+
+    override fun warmup() {
+        scope.launch {
+            runCatching { ensureSession() }
+        }
+    }
+
     private fun ensureSession(): SessionManager = synchronized(sessionLock) {
         sessionManager?.let { if (it.isRunning) return it }
         val sm = SessionManager()
-        sm.start()
+        val settings = SettingsPack().apply {
+            setString(
+                com.frostwire.jlibtorrent.swig.settings_pack.string_types.dht_bootstrap_nodes.swigValue(),
+                DHT_BOOTSTRAP_NODES,
+            )
+            setBoolean(com.frostwire.jlibtorrent.swig.settings_pack.bool_types.enable_dht.swigValue(), true)
+            setBoolean(com.frostwire.jlibtorrent.swig.settings_pack.bool_types.enable_lsd.swigValue(), true)
+            setBoolean(com.frostwire.jlibtorrent.swig.settings_pack.bool_types.enable_natpmp.swigValue(), true)
+            setBoolean(com.frostwire.jlibtorrent.swig.settings_pack.bool_types.enable_upnp.swigValue(), true)
+        }
+        sm.start(SessionParams(settings))
         sessionManager = sm
         startSpeedTicker()
         sm
@@ -102,17 +139,100 @@ class JLibtorrentLocalEngine @Inject constructor(
         torrentInfoCache[hash]?.let { return@withContext Result.success(toMetadata(hash, it)) }
 
         try {
-            val sm = ensureSession()
-            val normalizedMagnet = magnetUri.ifBlank { InfoHashNormalizer.toMagnetUri(hash) }
-            val timeoutSec = (timeoutMs / 1_000L).toInt().coerceIn(3, 25)
-            val data = sm.fetchMagnet(normalizedMagnet, timeoutSec, streamCacheDir)
-                ?: return@withContext Result.failure(NoSuchElementException("BEP-9 metadata timeout"))
-            val ti = TorrentInfo.bdecode(data)
-            torrentInfoCache[hash] = ti
-            Result.success(toMetadata(hash, ti))
+            val baseMagnet = magnetUri.ifBlank { InfoHashNormalizer.toMagnetUri(hash) }
+            val enrichedMagnet = enrichMagnetWithTrackers(hash, baseMagnet)
+
+            val resolvedTi = raceTorrentCacheAndBep9(hash, enrichedMagnet, timeoutMs)
+            if (resolvedTi != null) {
+                torrentInfoCache[hash] = resolvedTi
+                Result.success(toMetadata(hash, resolvedTi))
+            } else {
+                Result.failure(NoSuchElementException("暂未连接到做种节点（已尝试 HTTP 镜像与 BEP-9）"))
+            }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             Result.failure(t)
         }
+    }
+
+    private suspend fun raceTorrentCacheAndBep9(
+        hash: String,
+        enrichedMagnet: String,
+        timeoutMs: Long,
+    ): TorrentInfo? = coroutineScope {
+        val winner = CompletableDeferred<TorrentInfo?>()
+
+        val httpJob = launch {
+            val fromMirror = fetchFromHttpTorrentMirrors(hash)
+            if (fromMirror != null) {
+                winner.complete(fromMirror)
+            }
+        }
+
+        val bep9Job = launch {
+            val sm = runCatching { ensureSession() }.getOrNull() ?: return@launch
+            val timeoutSec = (timeoutMs / 1_000L).toInt().coerceIn(8, 30)
+            val data = runCatching { sm.fetchMagnet(enrichedMagnet, timeoutSec, streamCacheDir) }.getOrNull()
+            val ti = data?.let { runCatching { TorrentInfo.bdecode(it) }.getOrNull() }
+            if (ti != null) {
+                winner.complete(ti)
+            }
+        }
+
+        val completionJob = launch {
+            httpJob.join()
+            bep9Job.join()
+            if (!winner.isCompleted) {
+                winner.complete(null)
+            }
+        }
+
+        val result = winner.await()
+        httpJob.cancel()
+        bep9Job.cancel()
+        completionJob.cancel()
+        result
+    }
+
+    private suspend fun fetchFromHttpTorrentMirrors(infoHash: String): TorrentInfo? = coroutineScope {
+        val upper = infoHash.uppercase()
+        val urls = listOf(
+            "https://itorrents.org/torrent/$upper.torrent",
+            "https://btcache.me/torrent/$upper",
+            "https://torrage.info/torrent.php?h=$upper",
+        )
+        val jobs = urls.map { url ->
+            async {
+                runCatching {
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+                        .get()
+                        .build()
+                    torrentCacheHttpClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use null
+                        val bytes = resp.body?.bytes() ?: return@use null
+                        if (bytes.size < 20 || bytes[0] != 'd'.code.toByte()) return@use null
+                        TorrentInfo.bdecode(bytes)
+                    }
+                }.getOrNull()
+            }
+        }
+        val remaining = jobs.toMutableList()
+        while (remaining.isNotEmpty()) {
+            val (finished, ti) = select {
+                remaining.forEach { d ->
+                    d.onAwait { res -> d to res }
+                }
+            }
+            remaining.remove(finished)
+            if (ti != null) {
+                remaining.forEach { it.cancel() }
+                return@coroutineScope ti
+            }
+        }
+        null
     }
 
     override suspend fun prepareStream(
@@ -125,8 +245,9 @@ class JLibtorrentLocalEngine @Inject constructor(
         pruneStreamCacheIfNeeded()
 
         val sm = ensureSession()
+        val enrichedMagnet = enrichMagnetWithTrackers(hash, magnetUri.ifBlank { InfoHashNormalizer.toMagnetUri(hash) })
         val ti = torrentInfoCache[hash] ?: run {
-            val fetched = fetchMetadata(hash, magnetUri, timeoutMs = 12_000L)
+            val fetched = fetchMetadata(hash, enrichedMagnet, timeoutMs = 25_000L)
             if (fetched.isFailure) return@withContext Result.failure(fetched.exceptionOrNull()!!)
             torrentInfoCache[hash] ?: return@withContext Result.failure(IllegalStateException("Missing TorrentInfo"))
         }
@@ -179,8 +300,9 @@ class JLibtorrentLocalEngine @Inject constructor(
         val taskId = "dl_${hash.take(12)}_${UUID.randomUUID().toString().take(6)}"
         val now = System.currentTimeMillis()
         val resolvedDir = resolveSaveDirectory(saveDir)
+        val enrichedMagnet = enrichMagnetWithTrackers(hash, magnetUri.ifBlank { InfoHashNormalizer.toMagnetUri(hash, title) })
 
-        val ti = torrentInfoCache[hash] ?: fetchMetadata(hash, magnetUri, 12_000L).let {
+        val ti = torrentInfoCache[hash] ?: fetchMetadata(hash, enrichedMagnet, 25_000L).let {
             torrentInfoCache[hash]
         }
         val totalBytes = if (ti != null && selectedFileIndices.isNotEmpty()) {
@@ -197,7 +319,7 @@ class JLibtorrentLocalEngine @Inject constructor(
             DownloadTaskEntity(
                 id = taskId,
                 infoHash = hash,
-                magnetUri = magnetUri,
+                magnetUri = enrichedMagnet,
                 title = title,
                 coverUrl = coverUrl,
                 selectedFileIndicesJson = json.encodeToString(selectedFileIndices),
@@ -222,7 +344,7 @@ class JLibtorrentLocalEngine @Inject constructor(
                     }
                     sm.download(ti, resolvedDir, null, priorities, null, com.frostwire.jlibtorrent.swig.torrent_flags_t())
                 } else {
-                    sm.download(magnetUri, resolvedDir, com.frostwire.jlibtorrent.swig.torrent_flags_t())
+                    sm.download(enrichedMagnet, resolvedDir, com.frostwire.jlibtorrent.swig.torrent_flags_t())
                 }
                 DownloadForegroundService.start(context, title)
             }.onFailure { err ->
@@ -250,7 +372,8 @@ class JLibtorrentLocalEngine @Inject constructor(
             if (handle != null) {
                 handle.resume()
             } else {
-                sm.download(task.magnetUri, File(task.saveDir), com.frostwire.jlibtorrent.swig.torrent_flags_t())
+                val enriched = enrichMagnetWithTrackers(task.infoHash, task.magnetUri)
+                sm.download(enriched, File(task.saveDir), com.frostwire.jlibtorrent.swig.torrent_flags_t())
             }
         }
         Unit
@@ -323,6 +446,10 @@ class JLibtorrentLocalEngine @Inject constructor(
             name.endsWith(".webm") -> "video/webm"
             name.endsWith(".avi") -> "video/x-msvideo"
             name.endsWith(".ts") -> "video/mp2t"
+            name.endsWith(".jpg") || name.endsWith(".jpeg") -> "image/jpeg"
+            name.endsWith(".png") -> "image/png"
+            name.endsWith(".webp") -> "image/webp"
+            name.endsWith(".gif") -> "image/gif"
             else -> "application/octet-stream"
         }
         return LocalStreamTarget(
@@ -403,5 +530,41 @@ class JLibtorrentLocalEngine @Inject constructor(
             resolvedTier = 2,
             cachedAt = System.currentTimeMillis(),
         )
+    }
+
+    companion object {
+        const val DHT_BOOTSTRAP_NODES =
+            "router.bittorrent.com:6881,router.utorrent.com:6881,dht.transmissionbt.com:6881,dht.aelitis.com:6881"
+
+        val PUBLIC_TRACKERS = listOf(
+            "udp://tracker.opentrackr.org:1337/announce",
+            "udp://open.stealth.si:80/announce",
+            "udp://tracker.torrent.eu.org:451/announce",
+            "udp://exodus.desync.com:6969/announce",
+            "udp://tracker.moeking.me:6969/announce",
+            "udp://tracker.openbittorrent.com:6969/announce",
+            "udp://opentracker.i2p.rocks:6969/announce",
+            "udp://tracker.dler.org:6969/announce",
+            "udp://open.demonii.com:1337/announce",
+            "udp://explodie.org:6969/announce",
+            "udp://tracker.tiny-vps.com:6969/announce",
+            "udp://tracker.bittor.pw:1337/announce",
+            "http://tracker.opentrackr.org:1337/announce",
+            "https://tracker.tamersunion.org:443/announce",
+            "udp://p4p.arenabg.com:1337/announce",
+        )
+
+        fun enrichMagnetWithTrackers(infoHash: String, rawMagnet: String): String {
+            val base = rawMagnet.ifBlank { InfoHashNormalizer.toMagnetUri(infoHash) }
+            val existingLower = base.lowercase()
+            val sb = StringBuilder(base)
+            for (tracker in PUBLIC_TRACKERS) {
+                val encoded = URLEncoder.encode(tracker, "UTF-8")
+                if (!existingLower.contains(encoded.lowercase()) && !existingLower.contains(tracker.lowercase())) {
+                    sb.append("&tr=").append(encoded)
+                }
+            }
+            return sb.toString()
+        }
     }
 }

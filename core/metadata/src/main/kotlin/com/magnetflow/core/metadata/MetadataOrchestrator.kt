@@ -7,13 +7,21 @@ import com.magnetflow.core.model.MediaCategory
 import com.magnetflow.core.model.TorrentFileEntry
 import com.magnetflow.core.model.TorrentMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class MetadataProgress(
+    val metadata: TorrentMetadata?,
+    val isLoadingFileTree: Boolean,
+    val fileTreeError: String? = null,
+)
 
 @Singleton
 class MetadataOrchestrator @Inject constructor(
@@ -26,39 +34,52 @@ class MetadataOrchestrator @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true }
     private val bep9Semaphore = Semaphore(MAX_BEP9_CONCURRENCY)
 
-    suspend fun resolve(
+    fun resolveProgressive(
         infoHash: String,
         magnetUri: String,
-        requireFileTree: Boolean = false,
+        requireFileTree: Boolean = true,
         nowMs: Long = System.currentTimeMillis(),
-    ): Result<TorrentMetadata> {
+    ): Flow<MetadataProgress> = flow {
         val normalized = infoHash.trim().lowercase()
         if (normalized.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Blank InfoHash"))
+            emit(MetadataProgress(metadata = null, isLoadingFileTree = false, fileTreeError = "无效的 InfoHash"))
+            return@flow
         }
 
         // Tier 0: Local Room cache (30-day TTL)
         val cached = cacheDao.getByHash(normalized)?.toDomain()?.withSingleFileFallbackIfNeeded()
         val isFresh = cached != null && (nowMs - cached.cachedAt) <= CACHE_TTL_MS
         if (isFresh && (!requireFileTree || cached.files.isNotEmpty())) {
-            return Result.success(cached.copy(resolvedTier = 0))
+            emit(MetadataProgress(metadata = cached.copy(resolvedTier = 0), isLoadingFileTree = false))
+            return@flow
         }
 
-        // Tier 3: Optional custom cloud server (highest remote priority when configured)
+        var previewFallback: TorrentMetadata? = cached
+        if (cached != null) {
+            emit(
+                MetadataProgress(
+                    metadata = cached,
+                    isLoadingFileTree = requireFileTree && cached.files.isEmpty(),
+                ),
+            )
+        }
+
+        // Tier 3: Optional custom cloud server
         val cloudUrl = runCatching { preferencesRepository.preferences.first().customCloudUrl }.getOrDefault("")
         if (cloudUrl.isNotBlank()) {
             val cloudResult = customCloudProvider.fetchMetadata(cloudUrl, normalized)
             if (cloudResult.isSuccess) {
-                val meta = cloudResult.getOrThrow()
+                val meta = cloudResult.getOrThrow().withSingleFileFallbackIfNeeded()
+                persist(meta)
+                previewFallback = meta
                 if (!requireFileTree || meta.files.isNotEmpty()) {
-                    persist(meta)
-                    return Result.success(meta)
+                    emit(MetadataProgress(metadata = meta, isLoadingFileTree = false))
+                    return@flow
                 }
             }
         }
 
-        // Tier 1: WhatsLink fast preview API (returns screenshots & count)
-        var previewFallback: TorrentMetadata? = cached
+        // Tier 1: WhatsLink fast preview API (returns title, size, count & screenshots)
         if (!requireFileTree || cached?.previewUrls.isNullOrEmpty()) {
             val wlResult = try {
                 whatsLinkProvider.fetchMetadata(normalized, magnetUri)
@@ -71,13 +92,13 @@ class MetadataOrchestrator @Inject constructor(
                 val meta = wlResult.getOrThrow().withSingleFileFallbackIfNeeded()
                 previewFallback = meta
                 persist(meta)
-                if (!requireFileTree || meta.files.isNotEmpty()) {
-                    return Result.success(meta)
-                }
+                val needsMoreFiles = requireFileTree && meta.files.isEmpty()
+                emit(MetadataProgress(metadata = meta, isLoadingFileTree = needsMoreFiles))
+                if (!needsMoreFiles) return@flow
             }
         }
 
-        // Tier 2: Built-in jlibtorrent BEP-9 ut_metadata fallback (max 3 concurrent, 6s timeout)
+        // Tier 2: Race HTTP .torrent mirrors + jlibtorrent BEP-9 (25s timeout)
         val bep9Result = bep9Semaphore.withPermit {
             try {
                 bep9Fetcher.fetchViaBep9(normalized, magnetUri, timeoutMs = BEP9_TIMEOUT_MS)
@@ -97,11 +118,43 @@ class MetadataOrchestrator @Inject constructor(
                 cachedAt = nowMs,
             )
             persist(merged)
-            return Result.success(merged)
+            emit(MetadataProgress(metadata = merged, isLoadingFileTree = false))
+        } else {
+            val fallback = previewFallback?.withSingleFileFallbackIfNeeded()
+            if (fallback != null && fallback.files.isNotEmpty()) {
+                emit(MetadataProgress(metadata = fallback, isLoadingFileTree = false))
+            } else {
+                emit(
+                    MetadataProgress(
+                        metadata = fallback,
+                        isLoadingFileTree = false,
+                        fileTreeError = if (fallback != null) {
+                            "暂未连接到做种节点，无法读取文件列表"
+                        } else {
+                            bep9Result.exceptionOrNull()?.message ?: "无法解析种子元数据"
+                        },
+                    ),
+                )
+            }
         }
+    }
 
-        return previewFallback?.withSingleFileFallbackIfNeeded()?.let { Result.success(it) }
-            ?: bep9Result
+    suspend fun resolve(
+        infoHash: String,
+        magnetUri: String,
+        requireFileTree: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Result<TorrentMetadata> {
+        var last: MetadataProgress? = null
+        resolveProgressive(infoHash, magnetUri, requireFileTree, nowMs).collect { progress ->
+            last = progress
+        }
+        val finalMeta = last?.metadata
+        return if (finalMeta != null) {
+            Result.success(finalMeta)
+        } else {
+            Result.failure(NoSuchElementException(last?.fileTreeError ?: "无法解析种子元数据"))
+        }
     }
 
     private fun TorrentMetadata.withSingleFileFallbackIfNeeded(): TorrentMetadata {
@@ -168,6 +221,6 @@ class MetadataOrchestrator @Inject constructor(
     companion object {
         const val CACHE_TTL_MS = 30L * 24L * 60L * 60L * 1_000L
         const val MAX_BEP9_CONCURRENCY = 3
-        const val BEP9_TIMEOUT_MS = 6_000L
+        const val BEP9_TIMEOUT_MS = 25_000L
     }
 }

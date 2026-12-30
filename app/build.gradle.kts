@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -6,6 +9,53 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+fun loadUnifiedSigning(): Map<String, String>? {
+    val envPath = System.getenv("MAGNETFLOW_KEYSTORE_PATH")
+    val envStorePw = System.getenv("MAGNETFLOW_STORE_PASSWORD")
+    val envAlias = System.getenv("MAGNETFLOW_KEY_ALIAS")
+    val envKeyPw = System.getenv("MAGNETFLOW_KEY_PASSWORD")
+    if (!envPath.isNullOrBlank() && !envStorePw.isNullOrBlank() && !envAlias.isNullOrBlank() && !envKeyPw.isNullOrBlank()) {
+        val kf = File(envPath)
+        if (kf.isFile) {
+            return mapOf(
+                "storeFile" to kf.absolutePath,
+                "storePassword" to envStorePw,
+                "keyAlias" to envAlias,
+                "keyPassword" to envKeyPw,
+            )
+        }
+    }
+
+    val candidates = listOfNotNull(
+        System.getenv("MAGNETFLOW_SIGNING_FILE")?.takeIf { it.isNotBlank() }?.let(::File),
+        rootProject.file("signing.properties"),
+        File(System.getProperty("user.home"), ".magnetflow/signing.properties"),
+    )
+    for (file in candidates) {
+        if (!file.isFile) continue
+        val props = Properties()
+        file.inputStream().use(props::load)
+        val storeFile = props.getProperty("storeFile")?.trim()
+        val storePw = props.getProperty("storePassword")?.trim()
+        val keyAlias = props.getProperty("keyAlias")?.trim()
+        val keyPw = props.getProperty("keyPassword")?.trim()
+        if (!storeFile.isNullOrBlank() && !storePw.isNullOrBlank() && !keyAlias.isNullOrBlank() && !keyPw.isNullOrBlank()) {
+            val resolved = File(storeFile)
+            if (resolved.isFile) {
+                return mapOf(
+                    "storeFile" to resolved.absolutePath,
+                    "storePassword" to storePw,
+                    "keyAlias" to keyAlias,
+                    "keyPassword" to keyPw,
+                )
+            }
+        }
+    }
+    return null
+}
+
+val unifiedSigningProps = loadUnifiedSigning()
+
 android {
     namespace = "com.magnetflow.app"
     compileSdk = 37
@@ -13,15 +63,31 @@ android {
 
     defaultConfig {
         applicationId = "com.magnetflow.app"
-        minSdk = 26
+        minSdk = 34
         targetSdk = 36
-        versionCode = 10001
-        versionName = "1.0.0-rc.1"
+        versionCode = 10002
+        versionName = "1.0.0-rc.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
     }
+
+    signingConfigs {
+        if (unifiedSigningProps != null) {
+            create("magnetflow") {
+                storeFile = file(unifiedSigningProps.getValue("storeFile"))
+                storePassword = unifiedSigningProps.getValue("storePassword")
+                keyAlias = unifiedSigningProps.getValue("keyAlias")
+                keyPassword = unifiedSigningProps.getValue("keyPassword")
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
+    val sharedSigning = signingConfigs.findByName("magnetflow") ?: signingConfigs.getByName("debug")
 
     buildFeatures {
         compose = true
@@ -29,7 +95,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = sharedSigning
+        }
         release {
+            signingConfig = sharedSigning
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

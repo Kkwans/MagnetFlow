@@ -9,7 +9,7 @@ android {
     namespace = "com.magnetflow.feature.detail"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
-    defaultConfig { minSdk = 26 }
+    defaultConfig { minSdk = 34 }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -17,6 +17,10 @@ class XPathRuleParser @Inject constructor() : RuleParser {
         val itemNodes = runCatching { doc.selN(listRule.item) }.getOrDefault(emptyList())
         if (itemNodes.isEmpty()) return emptyList()
 
+        val customRegex = source.parser.detail.infoHashRegex.takeIf { it.isNotBlank() }?.let {
+            runCatching { Regex(it) }.getOrNull()
+        }
+
         return itemNodes.mapNotNull { node ->
             val title = selectText(node, listRule.title).trim()
             if (title.isEmpty()) return@mapNotNull null
@@ -27,7 +31,15 @@ class XPathRuleParser @Inject constructor() : RuleParser {
             val detailUrl = rawDetailUrl.takeIf { it.isNotEmpty() }?.let {
                 UrlTemplateBuilder.resolveUrl(baseUrl, it)
             }
-            val magnetOrHash = selectText(node, listRule.magnet).trim().ifEmpty { null }
+            var magnetOrHash = selectText(node, listRule.magnet).trim().ifEmpty { null }
+
+            // Fallback: extract magnet or 40-char infoHash directly from item HTML
+            if (magnetOrHash == null && node.isElement) {
+                val html = runCatching { node.asElement().outerHtml() }.getOrDefault("")
+                if (html.isNotBlank()) {
+                    magnetOrHash = InfoHashNormalizer.extractInfoHash(html, customRegex)
+                }
+            }
 
             RawParsedItem(
                 title = title,
@@ -61,8 +73,10 @@ class XPathRuleParser @Inject constructor() : RuleParser {
     }
 
     private fun selectText(node: JXNode, rawXpath: String): String {
-        val xpath = rawXpath.trim()
-        if (xpath.isEmpty()) return ""
+        val trimmed = rawXpath.trim()
+        if (trimmed.isEmpty()) return ""
+        // Normalize absolute XPaths inside list items so they stay scoped to the current node
+        val xpath = if (trimmed.startsWith("//")) ".$trimmed" else trimmed
         val selected = runCatching { node.selOne(xpath) }.getOrNull() ?: return ""
         return runCatching {
             when {

@@ -3,7 +3,7 @@ package com.magnetflow.core.designsystem.glass
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -20,23 +20,30 @@ fun MagnetGlassBottomSheet(
 ) {
     val hostState = LocalMagnetSheetHost.current
     if (hostState != null) {
-        val token = remember { Any() }
         val latestOnDismiss by rememberUpdatedState(onDismissRequest)
         val latestContent by rememberUpdatedState(content)
-        SideEffect {
-            hostState.upsert(
-                MagnetSheetEntry(
-                    token = token,
-                    visible = visible,
-                    showHandle = showHandle,
-                    onDismissRequest = { latestOnDismiss() },
-                    content = { latestContent() },
-                ),
+        val sheetState = remember(hostState) {
+            MagnetSheetState(
+                token = Any(),
+                initialVisible = visible,
+                initialShowHandle = showHandle,
+                initialOnDismissRequest = { latestOnDismiss() },
+                initialContent = { latestContent() },
             )
         }
-        DisposableEffect(hostState, token) {
+
+        // Sync visibility & handle strictly via LaunchedEffect — never mutate SnapshotStateList in SideEffect
+        LaunchedEffect(visible) {
+            sheetState.visible = visible
+        }
+        LaunchedEffect(showHandle) {
+            sheetState.showHandle = showHandle
+        }
+
+        DisposableEffect(hostState, sheetState) {
+            hostState.register(sheetState)
             onDispose {
-                hostState.remove(token)
+                hostState.unregister(sheetState.token)
             }
         }
     } else {

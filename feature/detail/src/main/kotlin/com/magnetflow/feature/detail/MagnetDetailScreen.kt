@@ -448,12 +448,12 @@ fun MagnetDetailScreen(
             }
 
             when {
-                state.isLoading -> {
+                state.isLoading || (state.isLoadingFileTree && state.visibleGroupedFiles.isEmpty()) -> {
                     item {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 48.dp),
+                                .padding(vertical = 48.dp, horizontal = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -462,8 +462,9 @@ fun MagnetDetailScreen(
                                 strokeWidth = 2.dp,
                                 color = colors.inkSecondary,
                             )
+                            val countHint = state.metadata?.fileCount?.takeIf { it > 0 }
                             Text(
-                                text = "正在获取文件列表…",
+                                text = if (countHint != null) "正在从种子节点获取 $countHint 个文件列表…" else "正在解析文件列表…",
                                 color = colors.inkMuted,
                                 fontSize = 13.sp,
                             )
@@ -471,7 +472,7 @@ fun MagnetDetailScreen(
                     }
                 }
 
-                state.errorMessage != null && state.visibleGroupedFiles.isEmpty() -> {
+                (state.fileTreeError != null || state.errorMessage != null) && state.visibleGroupedFiles.isEmpty() -> {
                     item {
                         Column(
                             modifier = Modifier
@@ -481,7 +482,7 @@ fun MagnetDetailScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text(
-                                text = state.errorMessage.orEmpty(),
+                                text = state.fileTreeError ?: state.errorMessage.orEmpty(),
                                 color = colors.inkSecondary,
                                 fontSize = 13.5.sp,
                             )
@@ -493,7 +494,7 @@ fun MagnetDetailScreen(
                                     .padding(horizontal = 18.dp, vertical = 9.dp),
                             ) {
                                 Text(
-                                    text = "重试解析",
+                                    text = "重新获取",
                                     color = colors.actionFg,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,

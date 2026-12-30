@@ -17,7 +17,9 @@ captures/
 *.dex
 *.class
 *.jks
+*.p12
 *.keystore
+signing.properties
 *.log
 hs_err_pid*
 replay_pid*

@@ -11,6 +11,7 @@ data class SearchSourceEntity(
     val name: String,
     val enabled: Boolean,
     val priority: Int,
+    val sortOrder: Int = 0,
     val tagsJson: String,
     val ruleJson: String,
     val activeMirror: String,
@@ -19,6 +20,21 @@ data class SearchSourceEntity(
     val accessRegion: String = "CN_DIRECT",
     val subscriptionUrl: String? = null,
     val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "source_search_logs",
+    indices = [Index(value = ["sourceId", "timestamp"])],
+)
+data class SourceSearchLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sourceId: String,
+    val sourceName: String,
+    val query: String,
+    val status: String,
+    val resultCount: Int,
+    val latencyMs: Long,
+    val timestamp: Long,
 )
 
 @Entity(tableName = "torrent_metadata_cache")

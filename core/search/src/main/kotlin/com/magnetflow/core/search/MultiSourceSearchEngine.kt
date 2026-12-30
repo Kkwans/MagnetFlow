@@ -33,6 +33,7 @@ sealed interface SearchEvent {
         val sourceName: String,
         val status: SourceStatus,
         val message: String,
+        val latencyMs: Long = 0L,
     ) : SearchEvent
 }
 
@@ -73,11 +74,13 @@ class MultiSourceSearchEngine @Inject constructor(
             .map { it.trim().trimEnd('/') }
             .filter { it.startsWith("http://") || it.startsWith("https://") }
             .distinct()
-            .take(2)
+            .take(3)
             .ifEmpty { listOf("") }
 
         var lastErrorStatus = SourceStatus.ERROR
         var lastErrorMessage = "请求失败"
+        var lastLatencyMs = 0L
+        val effectiveTimeoutMs = source.request.timeoutMs.coerceIn(2_000L, DEFAULT_TIMEOUT_MS)
 
         for (mirror in candidates) {
             val url = UrlTemplateBuilder.buildSearchUrl(
@@ -86,34 +89,40 @@ class MultiSourceSearchEngine @Inject constructor(
                 pageIndex = pageIndex,
                 activeMirror = mirror.ifBlank { null },
             )
+            val attemptStart = System.nanoTime()
             val response: HttpResponse = try {
                 httpFetcher.execute(
                     HttpRequest(
                         url = url,
                         method = source.request.method,
                         headers = source.request.headers,
-                        timeoutMs = source.request.timeoutMs,
+                        timeoutMs = effectiveTimeoutMs,
                         useCookieJar = source.request.antiBot.useCookieJar,
                     ),
                 )
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: SocketTimeoutException) {
+                lastLatencyMs = ((System.nanoTime() - attemptStart) / 1_000_000L).coerceAtLeast(1L)
                 lastErrorStatus = SourceStatus.TIMEOUT
-                lastErrorMessage = "请求超时"
+                lastErrorMessage = "连接超时 (${effectiveTimeoutMs}ms)"
                 continue
             } catch (t: Throwable) {
+                lastLatencyMs = ((System.nanoTime() - attemptStart) / 1_000_000L).coerceAtLeast(1L)
                 lastErrorStatus = SourceStatus.ERROR
                 lastErrorMessage = t.message ?: "网络异常"
                 continue
             }
+
+            lastLatencyMs = response.latencyMs
 
             if (CloudflareDetector.isBlocked(response.statusCode, response.body)) {
                 return SearchEvent.SourceFailed(
                     sourceId = source.id,
                     sourceName = source.name,
                     status = SourceStatus.CF_BLOCKED,
-                    message = "需要完成人机验证",
+                    message = "需要通过 Cloudflare 验证",
+                    latencyMs = lastLatencyMs,
                 )
             }
 
@@ -129,6 +138,7 @@ class MultiSourceSearchEngine @Inject constructor(
                     sourceName = source.name,
                     status = SourceStatus.ERROR,
                     message = "HTTP ${response.statusCode}",
+                    latencyMs = lastLatencyMs,
                 )
             }
 
@@ -173,10 +183,12 @@ class MultiSourceSearchEngine @Inject constructor(
             sourceName = source.name,
             status = lastErrorStatus,
             message = lastErrorMessage,
+            latencyMs = lastLatencyMs,
         )
     }
 
     companion object {
         const val DEFAULT_MAX_CONCURRENCY = 8
+        const val DEFAULT_TIMEOUT_MS = 8_000L
     }
 }

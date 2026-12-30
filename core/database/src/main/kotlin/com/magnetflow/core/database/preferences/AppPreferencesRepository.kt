@@ -25,6 +25,7 @@ class AppPreferencesRepository @Inject constructor(
         val SKIN_ID = stringPreferencesKey("skin_id")
         val GLASS_STYLE = stringPreferencesKey("glass_style")
         val AMBIENT_GLOW = booleanPreferencesKey("ambient_glow")
+        val PLAYER_AMBIENT_GLOW = booleanPreferencesKey("player_ambient_glow")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val CLIPBOARD_AUTO_DETECT = booleanPreferencesKey("clipboard_auto_detect")
         val AD_FILTER_ENABLED = booleanPreferencesKey("ad_filter_enabled")
@@ -51,6 +52,7 @@ class AppPreferencesRepository @Inject constructor(
             skinId = prefs[Keys.SKIN_ID] ?: defaults.skinId,
             glassStyle = prefs[Keys.GLASS_STYLE]?.let { enumOrDefault(it, defaults.glassStyle) } ?: defaults.glassStyle,
             ambientGlow = prefs[Keys.AMBIENT_GLOW] ?: defaults.ambientGlow,
+            playerAmbientGlow = prefs[Keys.PLAYER_AMBIENT_GLOW] ?: defaults.playerAmbientGlow,
             reducedMotion = prefs[Keys.REDUCED_MOTION] ?: defaults.reducedMotion,
             clipboardAutoDetect = prefs[Keys.CLIPBOARD_AUTO_DETECT] ?: defaults.clipboardAutoDetect,
             adFilterEnabled = prefs[Keys.AD_FILTER_ENABLED] ?: defaults.adFilterEnabled,
@@ -74,6 +76,7 @@ class AppPreferencesRepository @Inject constructor(
     suspend fun setSkinId(value: String) = edit { it[Keys.SKIN_ID] = value }
     suspend fun setGlassStyle(value: GlassStyle) = edit { it[Keys.GLASS_STYLE] = value.name }
     suspend fun setAmbientGlow(value: Boolean) = edit { it[Keys.AMBIENT_GLOW] = value }
+    suspend fun setPlayerAmbientGlow(value: Boolean) = edit { it[Keys.PLAYER_AMBIENT_GLOW] = value }
     suspend fun setReducedMotion(value: Boolean) = edit { it[Keys.REDUCED_MOTION] = value }
     suspend fun setClipboardAutoDetect(value: Boolean) = edit { it[Keys.CLIPBOARD_AUTO_DETECT] = value }
     suspend fun setAdFilterEnabled(value: Boolean) = edit { it[Keys.AD_FILTER_ENABLED] = value }

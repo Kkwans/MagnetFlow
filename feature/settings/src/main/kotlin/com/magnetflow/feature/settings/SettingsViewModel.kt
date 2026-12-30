@@ -59,6 +59,7 @@ class SettingsViewModel @Inject constructor(
     fun setSkinId(id: String) = viewModelScope.launch { preferencesRepository.setSkinId(id) }
     fun setGlassStyle(style: GlassStyle) = viewModelScope.launch { preferencesRepository.setGlassStyle(style) }
     fun setAmbientGlow(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAmbientGlow(enabled) }
+    fun setPlayerAmbientGlow(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setPlayerAmbientGlow(enabled) }
     fun setReducedMotion(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setReducedMotion(enabled) }
     fun setClipboardAutoDetect(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setClipboardAutoDetect(enabled) }
     fun setAdFilterEnabled(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAdFilterEnabled(enabled) }

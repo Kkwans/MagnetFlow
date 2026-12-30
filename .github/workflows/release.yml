@@ -24,23 +24,46 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Restore unified signing keystore (if configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.MAGNETFLOW_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/magnetflow-signing.p12"
+            echo "MAGNETFLOW_KEYSTORE_PATH=$RUNNER_TEMP/magnetflow-signing.p12" >> "$GITHUB_ENV"
+            echo "HAS_UNIFIED_SIGNING=true" >> "$GITHUB_ENV"
+          fi
+
       - name: Run unit tests
         run: |
           chmod +x gradlew
           ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Assemble Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Assemble APK
+        env:
+          MAGNETFLOW_STORE_PASSWORD: ${{ secrets.MAGNETFLOW_STORE_PASSWORD }}
+          MAGNETFLOW_KEY_ALIAS: ${{ secrets.MAGNETFLOW_KEY_ALIAS }}
+          MAGNETFLOW_KEY_PASSWORD: ${{ secrets.MAGNETFLOW_KEY_PASSWORD }}
+        run: |
+          if [ "$HAS_UNIFIED_SIGNING" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon
+            echo "APK_SRC=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+          else
+            ./gradlew assembleDebug --no-daemon
+            echo "APK_SRC=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+          fi
 
       - name: Rename APK for release
         if: startsWith(github.ref, 'refs/tags/')
-        run: cp app/build/outputs/apk/debug/app-debug.apk "MagnetFlow-${GITHUB_REF_NAME}-arm64-x86_64.apk"
+        run: cp "$APK_SRC" "MagnetFlow-${GITHUB_REF_NAME}-arm64-x86_64.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: MagnetFlow-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/debug/*.apk
 
       - name: Create GitHub Release (on tag)
         if: startsWith(github.ref, 'refs/tags/')

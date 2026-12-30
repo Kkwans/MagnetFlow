@@ -6,6 +6,7 @@ import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.URI
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,7 +16,7 @@ data class HttpRequest(
     val method: String = "GET",
     val headers: Map<String, String> = emptyMap(),
     val formBody: Map<String, String> = emptyMap(),
-    val timeoutMs: Long = 12_000L,
+    val timeoutMs: Long = 10_000L,
     val useCookieJar: Boolean = true,
 )
 
@@ -49,25 +50,43 @@ class OkHttpFetcher @Inject constructor(
         val client = clientBuilder.build()
 
         val reqBuilder = Request.Builder().url(request.url)
-        val parsedHost = runCatching { java.net.URI(request.url).host }.getOrNull()
+        val parsedUri = runCatching { URI(request.url) }.getOrNull()
+        val parsedHost = parsedUri?.host
+        val activeOrigin = if (parsedUri?.scheme != null && parsedUri.authority != null) {
+            "${parsedUri.scheme}://${parsedUri.authority}"
+        } else {
+            null
+        }
         val injectedUa = parsedHost?.let { cookieJar.getCustomUserAgent(it) }
 
         var hasUserAgent = false
         for ((k, v) in request.headers) {
-            // Skip Host header so mirror origin swaps never trigger mismatched Host rejections
             if (k.equals("Host", ignoreCase = true)) continue
-            if (k.equals("User-Agent", ignoreCase = true)) {
-                hasUserAgent = true
-                reqBuilder.header(k, injectedUa ?: v)
-            } else {
-                reqBuilder.header(k, v)
+            when {
+                k.equals("Origin", ignoreCase = true) && activeOrigin != null -> {
+                    reqBuilder.header(k, activeOrigin)
+                }
+                k.equals("Referer", ignoreCase = true) && activeOrigin != null -> {
+                    reqBuilder.header(k, "$activeOrigin/")
+                }
+                k.equals("User-Agent", ignoreCase = true) -> {
+                    hasUserAgent = true
+                    reqBuilder.header(k, injectedUa ?: v)
+                }
+                else -> reqBuilder.header(k, v)
             }
         }
         if (!hasUserAgent) {
             reqBuilder.header("User-Agent", injectedUa ?: DEFAULT_USER_AGENT)
         }
 
-        if (request.method.equals("POST", ignoreCase = true)) {
+        val effectiveMethod = if (request.method.equals("POST", ignoreCase = true) && request.formBody.isEmpty()) {
+            "GET"
+        } else {
+            request.method
+        }
+
+        if (effectiveMethod.equals("POST", ignoreCase = true)) {
             val form = FormBody.Builder().apply {
                 request.formBody.forEach { (k, v) -> add(k, v) }
             }.build()

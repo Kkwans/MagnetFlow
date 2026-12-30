@@ -2,6 +2,7 @@ package com.magnetflow.core.designsystem.glass
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,10 +24,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,29 +44,34 @@ import com.magnetflow.core.designsystem.theme.MagnetTheme
 import dev.chrisbanes.haze.HazeState
 
 @Stable
-data class MagnetSheetEntry(
+class MagnetSheetState(
     val token: Any,
-    val visible: Boolean,
-    val showHandle: Boolean,
-    val onDismissRequest: () -> Unit,
-    val content: @Composable ColumnScope.() -> Unit,
-)
+    initialVisible: Boolean,
+    initialShowHandle: Boolean,
+    initialOnDismissRequest: () -> Unit,
+    initialContent: @Composable ColumnScope.() -> Unit,
+) {
+    var visible by mutableStateOf(initialVisible)
+    var showHandle by mutableStateOf(initialShowHandle)
+    var onDismissRequest by mutableStateOf(initialOnDismissRequest)
+    var content by mutableStateOf(initialContent)
+}
 
 @Stable
 class MagnetSheetHostState {
-    private val _entries = mutableStateListOf<MagnetSheetEntry>()
-    val entries: List<MagnetSheetEntry> get() = _entries
+    private val _entries = mutableStateListOf<MagnetSheetState>()
+    val entries: List<MagnetSheetState> get() = _entries
 
-    fun upsert(entry: MagnetSheetEntry) {
-        val index = _entries.indexOfFirst { it.token === entry.token }
-        if (index >= 0) {
-            _entries[index] = entry
-        } else {
-            _entries.add(entry)
+    val hasVisibleSheet: Boolean
+        get() = _entries.any { it.visible }
+
+    fun register(state: MagnetSheetState) {
+        if (_entries.none { it.token === state.token }) {
+            _entries.add(state)
         }
     }
 
-    fun remove(token: Any) {
+    fun unregister(token: Any) {
         _entries.removeAll { it.token === token }
     }
 }
@@ -81,11 +91,13 @@ fun MagnetGlassSheetHostOverlay(
         entries.forEach { entry ->
             key(entry.token) {
                 BackHandler(enabled = entry.visible) {
-                    entry.onDismissRequest()
+                    if (entry.visible) entry.onDismissRequest()
                 }
                 MagnetGlassSheetLayer(
                     visible = entry.visible,
-                    onDismissRequest = entry.onDismissRequest,
+                    onDismissRequest = {
+                        if (entry.visible) entry.onDismissRequest()
+                    },
                     showHandle = entry.showHandle,
                     hazeState = hazeState,
                     content = entry.content,
@@ -104,6 +116,15 @@ internal fun MagnetGlassSheetLayer(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val transitionState = remember { MutableTransitionState(visible) }
+    LaunchedEffect(visible) {
+        transitionState.targetState = visible
+    }
+    // Completely unmount scrim & sheet layer once hidden so it never intercepts touches
+    if (!transitionState.currentState && !transitionState.targetState) {
+        return
+    }
+
     val reducedMotion = MagnetTheme.reducedMotion
     val tokens = MagnetTheme.colors
     val windowLayout = LocalMagnetWindowLayout.current
@@ -116,24 +137,26 @@ internal fun MagnetGlassSheetLayer(
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
-            visible = visible,
+            visibleState = transitionState,
             enter = fadeIn(tween(if (reducedMotion) 1 else MagnetMotion.QuickDurationMs)),
             exit = fadeOut(tween(if (reducedMotion) 1 else MagnetMotion.QuickDurationMs)),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (tokens.isDark) 0.50f else 0.30f))
+                    .background(Color.Black.copy(alpha = if (tokens.isDark) 0.48f else 0.28f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onDismissRequest,
+                        onClick = {
+                            if (visible) onDismissRequest()
+                        },
                     ),
             )
         }
 
         AnimatedVisibility(
-            visible = visible,
+            visibleState = transitionState,
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = if (reducedMotion) {
                 fadeIn(tween(1))

@@ -5,6 +5,7 @@ import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.database.seed.BuiltInSourcesSeeder
 import com.magnetflow.core.network.ProxyConfig
 import com.magnetflow.core.network.ProxyConfigProvider
+import com.magnetflow.core.torrent.TorrentEngine
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,10 +24,15 @@ class MagnetFlowApp : Application() {
     @Inject
     lateinit var proxyConfigProvider: ProxyConfigProvider
 
+    @Inject
+    lateinit var torrentEngine: TorrentEngine
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
+        // Pre-warm DHT & session in background so magnet parsing starts hot
+        torrentEngine.warmup()
         appScope.launch {
             runCatching { builtInSourcesSeeder.seedIfEmpty() }
         }

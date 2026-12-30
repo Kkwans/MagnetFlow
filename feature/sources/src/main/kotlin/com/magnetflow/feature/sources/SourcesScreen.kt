@@ -9,6 +9,13 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +34,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -35,7 +41,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +65,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +82,7 @@ import com.magnetflow.core.designsystem.component.OpticalChevronRight
 import com.magnetflow.core.designsystem.glass.GlassRole
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
+import com.magnetflow.core.designsystem.theme.MagnetSemanticColors
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.model.SourceAccessRegion
@@ -72,6 +91,7 @@ import com.magnetflow.core.model.SourceStatus
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun SourcesScreen(
+    onOpenSourceDetail: (sourceId: String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SourcesViewModel = hiltViewModel(),
 ) {
@@ -81,7 +101,7 @@ fun SourcesScreen(
     val context = LocalContext.current
 
     var showImportSheet by remember { mutableStateOf(false) }
-    var showGuideSheet by remember { mutableStateOf(false) }
+    var showMoreSheet by remember { mutableStateOf(false) }
     var importUrl by remember { mutableStateOf("") }
     var cfUnlockTarget by remember { mutableStateOf<SearchSourceEntity?>(null) }
 
@@ -102,85 +122,115 @@ fun SourcesScreen(
         }
     }
 
+    val rawPingProgress = if (state.pingTotal > 0) {
+        (state.pingCompleted.toFloat() / state.pingTotal.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val pingProgress by animateFloatAsState(
+        targetValue = rawPingProgress,
+        animationSpec = tween(240),
+        label = "ping_progress",
+    )
+
     Box(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = if (windowLayout.useNavigationRail) 36.dp else 108.dp),
         ) {
-            // Header — 1:1 with prototype renderSources()
-            item {
+            // Clean v10 Header: title + compact actions (Ping, Import, More)
+            item(key = "header") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .padding(horizontal = 20.dp)
-                        .padding(top = 12.dp, bottom = 12.dp),
+                        .padding(top = 12.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("搜索源", color = colors.inkPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "已启用 ${state.enabledCount} / ${state.allSources.size} · 直连 ${state.cnCount} · 需代理 ${state.proxyCount}",
+                            text = "已启用 ${state.enabledCount}/${state.allSources.size} · 直连 ${state.cnCount} · 代理 ${state.proxyCount}",
                             color = colors.inkMuted,
                             style = MaterialTheme.typography.bodySmall.tnum(),
                             modifier = Modifier.padding(top = 2.dp),
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
                             modifier = Modifier
-                                .height(36.dp)
+                                .height(32.dp)
                                 .clip(CircleShape)
                                 .background(colors.bgRecessed)
-                                .clickable(enabled = !state.isTesting, onClick = viewModel::pingAllSources)
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
+                                .clickable(onClick = viewModel::pingAllSources)
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Text(
-                                text = if (state.isTesting) "测速中…" else "测速",
-                                color = colors.inkSecondary,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
+                            if (state.isTesting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(11.dp),
+                                    strokeWidth = 1.5.dp,
+                                    color = colors.inkSecondary,
+                                )
+                                Text(
+                                    text = "${state.pingCompleted}/${state.pingTotal}",
+                                    color = colors.inkSecondary,
+                                    style = MaterialTheme.typography.labelMedium.tnum(),
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Speed, null, tint = colors.inkSecondary, modifier = Modifier.size(14.dp))
+                                Text("测速", color = colors.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
                         }
                         Box(
                             modifier = Modifier
-                                .height(36.dp)
+                                .height(32.dp)
                                 .clip(CircleShape)
                                 .background(colors.actionBg)
                                 .clickable { showImportSheet = true }
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("导入", color = colors.actionFg, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("导入", color = colors.actionFg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(colors.bgRecessed)
+                                .clickable { showMoreSheet = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.MoreHoriz, "更多操作", tint = colors.inkSecondary, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
             }
 
-            // Region Filter Chips + Quick Toggles
-            item {
+            // Single-Row Filter + Reorder Toggle
+            item(key = "filter_bar") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LazyRow(
                         modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        items(SourceFilter.entries) { filter ->
+                        items(SourceFilter.entries, key = { it.name }) { filter ->
                             val active = state.filter == filter
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(if (active) colors.actionBg else colors.bgRecessed)
+                                    .background(if (active) colors.actionBg else Color.Transparent)
                                     .clickable { viewModel.selectFilter(filter) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    .padding(horizontal = 12.dp, vertical = 5.dp),
                             ) {
                                 Text(
                                     text = filter.label,
@@ -191,47 +241,82 @@ fun SourcesScreen(
                             }
                         }
                     }
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (state.isReorderMode) colors.actionBg else Color.Transparent)
+                            .clickable(onClick = viewModel::toggleReorderMode)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SwapVert,
+                            contentDescription = "排序",
+                            tint = if (state.isReorderMode) colors.actionFg else colors.inkMuted,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = if (state.isReorderMode) "完成" else "排序",
+                            color = if (state.isReorderMode) colors.actionFg else colors.inkMuted,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
             }
 
-            // Quick batch region bar
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Smooth Zero-Flicker Ping Progress Bar
+            item(key = "ping_progress") {
+                AnimatedVisibility(
+                    visible = state.isTesting,
+                    enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                    exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(colors.bgRecessed)
-                            .clickable {
-                                viewModel.enableOnlyCnDirect()
-                                Toast.makeText(context, "已切换为仅开启国内直连源", Toast.LENGTH_SHORT).show()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 10.dp),
                     ) {
-                        Text("仅开国内直连", color = colors.inkSecondary, fontSize = 11.5.sp)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(colors.bgRecessed)
-                            .clickable {
-                                viewModel.enableAllSources()
-                                Toast.makeText(context, "已开启全部搜索源", Toast.LENGTH_SHORT).show()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(10.dp), strokeWidth = 1.5.dp, color = colors.inkSecondary)
+                                Text("测速中", color = colors.inkMuted, fontSize = 11.sp)
                             }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text("全部开启", color = colors.inkSecondary, fontSize = 11.5.sp)
+                            Text(
+                                text = "${state.pingCompleted} / ${state.pingTotal}",
+                                color = colors.inkMuted,
+                                style = MaterialTheme.typography.labelMedium.tnum(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .clip(CircleShape)
+                                .background(colors.bgRecessed),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        transformOrigin = TransformOrigin(0f, 0.5f)
+                                        scaleX = pingProgress.coerceAtLeast(0.02f)
+                                    }
+                                    .background(colors.inkPrimary),
+                            )
+                        }
                     }
                 }
             }
 
-            // Grouped Sources (2-column grid on tablets >= 840dp, grouped rounded list on phones)
-            item {
+            // Grouped Sources (2-column grid on wide tablets, grouped rounded list on phones)
+            item(key = "sources_list") {
                 if (windowLayout.useDualPane) {
                     Column(
                         modifier = Modifier
@@ -254,8 +339,13 @@ fun SourcesScreen(
                                     ) {
                                         SourceItemRow(
                                             source = source,
+                                            isPinging = source.id in state.pingingIds,
+                                            isReorderMode = state.isReorderMode,
+                                            onOpenDetail = { onOpenSourceDetail(source.id) },
                                             onToggle = { enabled -> viewModel.toggleSource(source.id, enabled) },
                                             onUnlock = { cfUnlockTarget = source },
+                                            onMoveUp = { viewModel.moveSource(source.id, -1) },
+                                            onMoveDown = { viewModel.moveSource(source.id, 1) },
                                         )
                                     }
                                 }
@@ -286,23 +376,57 @@ fun SourcesScreen(
                             }
                             SourceItemRow(
                                 source = source,
+                                isPinging = source.id in state.pingingIds,
+                                isReorderMode = state.isReorderMode,
+                                onOpenDetail = { onOpenSourceDetail(source.id) },
                                 onToggle = { enabled -> viewModel.toggleSource(source.id, enabled) },
                                 onUnlock = { cfUnlockTarget = source },
+                                onMoveUp = { viewModel.moveSource(source.id, -1) },
+                                onMoveDown = { viewModel.moveSource(source.id, 1) },
                             )
                         }
                     }
                 }
             }
+        }
 
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showGuideSheet = true }
-                        .padding(vertical = 18.dp),
-                    contentAlignment = Alignment.Center,
+        // More Actions Overflow Glass Sheet (v10 clean secondary actions)
+        MagnetGlassBottomSheet(visible = showMoreSheet, onDismissRequest = { showMoreSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+            ) {
+                Text("批量与排序", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+                MoreActionRow(Icons.Rounded.Sort, "按测速延迟自动排序") {
+                    showMoreSheet = false
+                    viewModel.sortByLatency {
+                        Toast.makeText(context, "已按延迟从快到慢排序", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                MoreActionRow(
+                    icon = Icons.Rounded.WifiOff,
+                    label = if (state.failedCount > 0) "关闭 ${state.failedCount} 个超时/异常源" else "关闭超时/异常源",
+                    tint = if (state.failedCount > 0) MagnetSemanticColors.error(colors.isDark) else colors.inkSecondary,
                 ) {
-                    Text("国内直连与海外代理源说明", color = colors.inkMuted, fontSize = 12.5.sp)
+                    showMoreSheet = false
+                    viewModel.disableFailedSources { count ->
+                        Toast.makeText(
+                            context,
+                            if (count > 0) "已关闭 $count 个无响应源" else "当前没有超时或异常源",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+                MoreActionRow(Icons.Rounded.Public, "仅启用国内直连源") {
+                    showMoreSheet = false
+                    viewModel.enableOnlyCnDirect()
+                    Toast.makeText(context, "已切换为仅开启国内直连源", Toast.LENGTH_SHORT).show()
+                }
+                MoreActionRow(Icons.Rounded.Speed, "全部开启") {
+                    showMoreSheet = false
+                    viewModel.enableAllSources()
+                    Toast.makeText(context, "已开启全部搜索源", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -408,21 +532,6 @@ fun SourcesScreen(
             }
         }
 
-        // Guide Sheet
-        MagnetGlassBottomSheet(visible = showGuideSheet, onDismissRequest = { showGuideSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("搜索源说明", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("• 直连：中国内地网络环境下可直接尝试访问的站点与镜像。", color = colors.inkSecondary, fontSize = 13.sp, lineHeight = 19.sp)
-                Text("• 需代理：ThePirateBay、Nyaa、动漫花园、1337x、YTS、Torrents-CSV 等国际源，建议在「设置 → 网络代理」填入 HTTP/SOCKS5 代理后启用。", color = colors.inkSecondary, fontSize = 13.sp, lineHeight = 19.sp)
-                Text("• 去验证：站点触发 Cloudflare 人机验证时，点击「去验证」完成一次确认即可自动记住 Cookie。", color = colors.inkSecondary, fontSize = 13.sp, lineHeight = 19.sp)
-            }
-        }
-
         // Built-in WebView Cloudflare Unlock Overlay
         val unlockTarget = cfUnlockTarget
         if (unlockTarget != null) {
@@ -484,6 +593,27 @@ fun SourcesScreen(
 }
 
 @Composable
+private fun MoreActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color = MagnetTheme.colors.inkSecondary,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(label, color = if (tint == MagnetSemanticColors.error(MagnetTheme.colors.isDark)) tint else MagnetTheme.colors.inkPrimary, fontSize = 14.sp)
+    }
+}
+
+@Composable
 private fun ImportOptionTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
@@ -519,22 +649,34 @@ private fun ImportOptionTile(
 @Composable
 private fun SourceItemRow(
     source: SearchSourceEntity,
+    isPinging: Boolean,
+    isReorderMode: Boolean,
+    onOpenDetail: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onUnlock: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
 ) {
     val colors = MagnetTheme.colors
     val isProxy = source.accessRegion == SourceAccessRegion.PROXY_REQUIRED.name
+    val domain = source.activeMirror.removePrefix("https://").removePrefix("http://").trimEnd('/')
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .clickable(enabled = !isReorderMode, onClick = onOpenDetail)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+        if (isReorderMode) {
+            Icon(Icons.Rounded.DragHandle, null, tint = colors.inkMuted, modifier = Modifier.size(18.dp))
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = source.name,
@@ -544,53 +686,130 @@ private fun SourceItemRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    text = if (isProxy) "需代理" else "直连",
+                    color = colors.inkMuted,
+                    fontSize = 11.sp,
+                )
+            }
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SourceLatencyInline(
+                    status = source.status,
+                    latencyMs = source.latencyMs,
+                    isPinging = isPinging,
+                )
+                Text(
+                    text = domain,
+                    color = colors.inkMuted,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (isReorderMode) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
                     modifier = Modifier
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(colors.bgRecessed)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                        .clickable(onClick = onMoveUp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = if (isProxy) "需代理" else "直连",
-                        color = if (isProxy) colors.accent else colors.inkSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
+                    Icon(Icons.Rounded.KeyboardArrowUp, "上移", tint = colors.inkSecondary, modifier = Modifier.size(16.dp))
                 }
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(colors.bgRecessed)
+                        .clickable(onClick = onMoveDown),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, "下移", tint = colors.inkSecondary, modifier = Modifier.size(16.dp))
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (source.status == SourceStatus.CF_BLOCKED.name) {
                     Box(
                         modifier = Modifier
+                            .height(28.dp)
                             .clip(CircleShape)
-                            .background(colors.accentSoft)
+                            .background(colors.bgRecessed)
                             .clickable(onClick = onUnlock)
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = "去验证",
-                            color = colors.inkPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
+                        Text("验证 ↗", color = colors.inkPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
                 }
+                MagnetSatinSwitch(
+                    checked = source.enabled,
+                    onCheckedChange = onToggle,
+                )
             }
-            Text(
-                text = buildString {
-                    append(source.activeMirror.removePrefix("https://").removePrefix("http://"))
-                    source.latencyMs?.let { append(" · ${it}ms") }
-                    if (source.status == SourceStatus.TIMEOUT.name) append(" · 超时")
-                    if (source.status == SourceStatus.ERROR.name) append(" · 异常")
-                },
-                color = colors.inkMuted,
-                style = MaterialTheme.typography.bodySmall.tnum(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp),
-            )
         }
-        MagnetSatinSwitch(
-            checked = source.enabled,
-            onCheckedChange = onToggle,
-        )
+    }
+}
+
+@Composable
+internal fun SourceLatencyInline(
+    status: String,
+    latencyMs: Long?,
+    isPinging: Boolean,
+) {
+    val colors = MagnetTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        when {
+            isPinging -> {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(10.dp),
+                    strokeWidth = 1.5.dp,
+                    color = colors.inkMuted,
+                )
+                Text("测速中", color = colors.inkMuted, fontSize = 11.5.sp)
+            }
+
+            status == SourceStatus.TIMEOUT.name || status == SourceStatus.ERROR.name -> {
+                val c = MagnetSemanticColors.error(colors.isDark)
+                Box(Modifier.size(5.5.dp).clip(CircleShape).background(c))
+                Text(
+                    text = if (status == SourceStatus.TIMEOUT.name) "超时" else "异常",
+                    color = c,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+
+            status == SourceStatus.CF_BLOCKED.name -> {
+                val c = MagnetSemanticColors.mid(colors.isDark)
+                Box(Modifier.size(5.5.dp).clip(CircleShape).background(c))
+                Text("待验证", color = c, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+            }
+
+            latencyMs != null -> {
+                val c = MagnetSemanticColors.latencyColor(latencyMs, colors.isDark)
+                Box(Modifier.size(5.5.dp).clip(CircleShape).background(c))
+                Text(
+                    text = "${latencyMs}ms",
+                    color = c,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium).tnum(),
+                )
+            }
+
+            else -> {
+                Text("未测速", color = colors.inkMuted, fontSize = 11.5.sp)
+            }
+        }
     }
 }

@@ -2,9 +2,11 @@ package com.magnetflow.feature.search
 
 import com.magnetflow.core.database.dao.BookmarkDao
 import com.magnetflow.core.database.dao.SearchSourceDao
+import com.magnetflow.core.database.dao.SourceSearchLogDao
 import com.magnetflow.core.database.dao.TorrentMetadataCacheDao
 import com.magnetflow.core.database.entity.BookmarkEntity
 import com.magnetflow.core.database.entity.SearchSourceEntity
+import com.magnetflow.core.database.entity.SourceSearchLogEntity
 import com.magnetflow.core.database.entity.TorrentMetadataCacheEntity
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.metadata.CustomCloudMetadataProvider
@@ -50,13 +52,28 @@ private class FakeSourceDao(private val list: List<SearchSourceEntity>) : Search
     override fun observeAll(): Flow<List<SearchSourceEntity>> = MutableStateFlow(list)
     override suspend fun getAll(): List<SearchSourceEntity> = list
     override suspend fun getById(id: String): SearchSourceEntity? = list.firstOrNull { it.id == id }
+    override fun observeById(id: String): Flow<SearchSourceEntity?> = MutableStateFlow(list.firstOrNull { it.id == id })
     override suspend fun count(): Int = list.size
     override suspend fun insertAllIgnore(sources: List<SearchSourceEntity>): List<Long> = emptyList()
     override suspend fun upsertAll(sources: List<SearchSourceEntity>) = Unit
     override suspend fun setEnabled(id: String, enabled: Boolean, updatedAt: Long) = Unit
+    override suspend fun setEnabledByIds(ids: List<String>, enabled: Boolean, updatedAt: Long) = Unit
     override suspend fun setEnabledByRegion(region: String, enabled: Boolean, updatedAt: Long) = Unit
     override suspend fun setAllEnabled(enabled: Boolean, updatedAt: Long) = Unit
+    override suspend fun updateSortOrder(id: String, sortOrder: Int) = Unit
     override suspend fun updateHealth(id: String, latencyMs: Long?, status: String, activeMirror: String, updatedAt: Long) = Unit
+}
+
+private class FakeSourceSearchLogDao : SourceSearchLogDao {
+    private val logs = MutableStateFlow<List<SourceSearchLogEntity>>(emptyList())
+    override fun observeBySource(sourceId: String, limit: Int): Flow<List<SourceSearchLogEntity>> = logs
+    override suspend fun insert(log: SourceSearchLogEntity) {
+        logs.value = listOf(log) + logs.value
+    }
+    override suspend fun pruneToLatest(sourceId: String, keep: Int) = Unit
+    override suspend fun clearForSource(sourceId: String) {
+        logs.value = logs.value.filterNot { it.sourceId == sourceId }
+    }
 }
 
 private class FakeBookmarkDao : BookmarkDao {
@@ -137,6 +154,7 @@ class SearchResultsViewModelTest {
         }
         val vm = SearchResultsViewModel(
             searchSourceDao = FakeSourceDao(listOf(sourceEntity)),
+            sourceSearchLogDao = FakeSourceSearchLogDao(),
             bookmarkDao = FakeBookmarkDao(),
             preferencesRepository = prefs,
             searchEngine = MultiSourceSearchEngine(fetcher, factory),

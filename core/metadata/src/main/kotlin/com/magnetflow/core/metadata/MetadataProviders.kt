@@ -26,7 +26,7 @@ interface MetadataProvider {
 }
 
 interface TorrentMetadataFetcher {
-    suspend fun fetchViaBep9(infoHash: String, magnetUri: String, timeoutMs: Long = 6_000L): Result<TorrentMetadata>
+    suspend fun fetchViaBep9(infoHash: String, magnetUri: String, timeoutMs: Long = 25_000L): Result<TorrentMetadata>
 }
 
 @Singleton

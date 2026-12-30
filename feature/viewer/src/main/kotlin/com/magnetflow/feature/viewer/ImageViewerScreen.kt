@@ -1,7 +1,6 @@
 package com.magnetflow.feature.viewer
 
 import android.content.ContentValues
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,6 +31,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BrokenImage
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +40,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,17 +61,21 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.magnetflow.core.designsystem.glass.GlassRole
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
+import com.magnetflow.core.model.GlassStyle
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
-import com.magnetflow.core.model.GlassStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
+import me.saket.telephoto.zoomable.rememberZoomableImageState
 import java.net.URL
 
 @Composable
@@ -86,19 +92,27 @@ fun ImageViewerScreen(
     val ambientGlow = MagnetTheme.ambientGlow
     val glassStyle = MagnetTheme.glassStyle
     var hudVisible by remember { mutableStateOf(true) }
+    val retryCounts = remember { mutableStateMapOf<String, Int>() }
 
     LaunchedEffect(infoHash) {
         viewModel.load(infoHash)
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFF0A0A0D))) {
         when {
             state.isLoading -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp).align(Alignment.Center),
-                    strokeWidth = 2.dp,
-                    color = Color.White,
-                )
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White,
+                    )
+                    Text("正在准备图集…", color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp)
+                }
             }
 
             state.images.isEmpty() -> {
@@ -107,15 +121,36 @@ fun ImageViewerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("暂无可预览的图片", color = Color.White.copy(alpha = 0.72f), fontSize = 14.sp)
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .clickable(onClick = onBack)
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
-                    ) {
-                        Text("返回", color = Color.White, fontSize = 13.sp)
+                    Icon(
+                        imageVector = Icons.Rounded.BrokenImage,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.45f),
+                        modifier = Modifier.size(36.dp),
+                    )
+                    Text(
+                        text = state.errorMessage ?: "暂无可预览的图片",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 14.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .clickable { viewModel.load(infoHash, forceRefresh = true) }
+                                .padding(horizontal = 18.dp, vertical = 8.dp),
+                        ) {
+                            Text("重试", color = Color.White, fontSize = 13.sp)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .clickable(onClick = onBack)
+                                .padding(horizontal = 18.dp, vertical = 8.dp),
+                        ) {
+                            Text("返回", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -127,8 +162,8 @@ fun ImageViewerScreen(
                 val viewerHazeState = rememberHazeState()
 
                 Box(modifier = Modifier.fillMaxSize().hazeSource(viewerHazeState)) {
-                    // Dual-layer Crossfade Ambient Blurred Background (Zero Flicker!)
-                    if (ambientGlow && glassStyle != GlassStyle.SOLID && Build.VERSION.SDK_INT >= 31) {
+                    // Dual-layer Crossfade Ambient Blurred Background (Zero Flicker)
+                    if (ambientGlow && glassStyle != GlassStyle.SOLID) {
                         Crossfade(
                             targetState = currentImage.url,
                             animationSpec = tween(320),
@@ -140,11 +175,11 @@ fun ImageViewerScreen(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .alpha(0.45f)
+                                    .alpha(0.42f)
                                     .blur(64.dp),
                             )
                         }
-                        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+                        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.36f)))
                     }
 
                     HorizontalPager(
@@ -152,12 +187,106 @@ fun ImageViewerScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) { page ->
                         val item = state.images[page]
-                        ZoomableAsyncImage(
-                            model = item.url,
-                            contentDescription = item.title,
-                            onClick = { hudVisible = !hudVisible },
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        val retryKey = retryCounts[item.id] ?: 0
+                        var pageLoadError by remember(item.id, retryKey) { mutableStateOf(false) }
+                        var pageLoaded by remember(item.id, retryKey) { mutableStateOf(false) }
+                        val zoomState = rememberZoomableImageState()
+
+                        val request = remember(item.url, retryKey) {
+                            ImageRequest.Builder(context)
+                                .data(item.url)
+                                .crossfade(true)
+                                .memoryCacheKey("${item.id}_$retryKey")
+                                .diskCacheKey("${item.id}_$retryKey")
+                                .listener(
+                                    onStart = { _ ->
+                                        pageLoadError = false
+                                        pageLoaded = false
+                                    },
+                                    onSuccess = { _, _ ->
+                                        pageLoadError = false
+                                        pageLoaded = true
+                                    },
+                                    onError = { _, _ ->
+                                        pageLoadError = true
+                                        pageLoaded = false
+                                    },
+                                )
+                                .build()
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(onClick = { hudVisible = !hudVisible }),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ZoomableAsyncImage(
+                                model = request,
+                                state = zoomState,
+                                contentDescription = item.title,
+                                onClick = { hudVisible = !hudVisible },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            if (!pageLoaded && !pageLoadError && !zoomState.isImageDisplayed) {
+                                MagnetGlassSurface(
+                                    role = GlassRole.PLAYER_DOCK,
+                                    shape = RoundedCornerShape(16.dp),
+                                    hazeState = viewerHazeState,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color.White,
+                                        )
+                                        Text(
+                                            text = if (item.fileIndex != null) "正在加载本地流图片…" else "加载图片中…",
+                                            color = Color.White.copy(alpha = 0.88f),
+                                            fontSize = 12.5.sp,
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (pageLoadError) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.BrokenImage,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(38.dp),
+                                    )
+                                    Text(
+                                        text = "图片加载失败或已超时",
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        fontSize = 13.sp,
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.16f))
+                                            .clickable {
+                                                retryCounts[item.id] = retryKey + 1
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                        Text("点击重试", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -221,16 +350,15 @@ fun ImageViewerScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             ) {
-                                itemsIndexed(state.images) { idx, item ->
+                                itemsIndexed(state.images, key = { _, it -> it.id }) { idx, item ->
                                     val active = idx == pagerState.currentPage
-                                    AsyncImage(
-                                        model = item.url,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
+                                    var thumbState by remember(item.id) { mutableStateOf<AsyncImagePainter.State?>(null) }
+                                    Box(
                                         modifier = Modifier
                                             .size(44.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .alpha(if (active) 1f else 0.48f)
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .alpha(if (active) 1f else 0.52f)
                                             .then(
                                                 if (active) Modifier.border(2.dp, Color.White, RoundedCornerShape(10.dp))
                                                 else Modifier,
@@ -238,7 +366,23 @@ fun ImageViewerScreen(
                                             .clickable {
                                                 scope.launch { pagerState.animateScrollToPage(idx) }
                                             },
-                                    )
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        AsyncImage(
+                                            model = item.url,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            onState = { thumbState = it },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        if (thumbState is AsyncImagePainter.State.Loading) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(12.dp),
+                                                strokeWidth = 1.5.dp,
+                                                color = Color.White.copy(alpha = 0.55f),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -299,9 +443,7 @@ private suspend fun saveImageToGallery(context: android.content.Context, url: St
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                if (Build.VERSION.SDK_INT >= 29) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/MagnetFlow")
-                }
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/MagnetFlow")
             }
             val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: return@runCatching false

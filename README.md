@@ -6,7 +6,7 @@
 
 内置多源并发搜索、BT 引擎与双播放核心，支持手机与平板自适应双栏工作区，开箱即用。
 
-[v1.0.0-rc.1 预发布版](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.1) · [下载 APK](https://github.com/Kkwans/MagnetFlow/releases/download/v1.0.0-rc.1/MagnetFlow-v1.0.0-rc.1-arm64-x86_64.apk) · [快速开始](#快速开始) · [从源码构建](#从源码构建) · [English](README_EN.md)
+[v1.0.0-rc.2 预发布版](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.2) · [下载 APK](https://github.com/Kkwans/MagnetFlow/releases/download/v1.0.0-rc.2/MagnetFlow-v1.0.0-rc.2-arm64-x86_64.apk) · [快速开始](#快速开始) · [从源码构建](#从源码构建) · [English](README_EN.md)
 
 </div>
 
@@ -36,9 +36,9 @@
 
 ### 1. 安装 APK
 
-前往 [v1.0.0-rc.1 预发布版](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.1) 下载 `MagnetFlow-v1.0.0-rc.1-arm64-x86_64.apk` 并安装。
+前往 [v1.0.0-rc.2 预发布版](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.2) 下载 `MagnetFlow-v1.0.0-rc.2-arm64-x86_64.apk` 并安装。
 
-- **系统要求**：Android **8.0（API 26）及以上**；安装包包含 **`arm64-v8a`** 与 **`x86_64`** 架构。
+- **系统要求**：Android **14（API 34）及以上**；安装包包含 **`arm64-v8a`** 与 **`x86_64`** 架构。
 - **默认即可搜索**：首次启动自动导入内置 46 个搜索源。在无代理的网络环境下，建议在 **搜索源 → 仅开国内直连** 获得更快的响应速度。
 
 <details>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MagnetFlow — 高保真交互原型 v7</title>
+  <title>MagnetFlow v10 — 高保真交互原型</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -425,6 +425,86 @@
       padding: 0 2px;
       font-weight: 600;
     }
+
+    /* ── v10 Refined Semantic Tokens, Zero-Flicker Spinners & Spatial Slide Transitions ── */
+    :root {
+      --sem-ok: #30B36B;
+      --sem-mid: #D69E2E;
+      --sem-slow: #D97736;
+      --sem-err: #DC5852;
+      --sem-warn: #9A9AA2;
+    }
+    [data-theme="light"] {
+      --sem-ok: #1E874B;
+      --sem-mid: #AD7211;
+      --sem-slow: #BA5319;
+      --sem-err: #C43B35;
+      --sem-warn: #6E6E75;
+    }
+
+    @keyframes mfSpin { to { transform: rotate(360deg); } }
+    .mf-spin { animation: mfSpin 0.9s linear infinite; }
+
+    @keyframes tabSlideFromRight {
+      from { opacity: 0; transform: translateX(22px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes tabSlideFromLeft {
+      from { opacity: 0; transform: translateX(-22px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .tab-slide-right { animation: tabSlideFromRight 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .tab-slide-left  { animation: tabSlideFromLeft  0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    [data-reduce-motion="true"] .tab-slide-right,
+    [data-reduce-motion="true"] .tab-slide-left { animation: none; }
+
+    .lat-inline {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums;
+      transition: opacity 0.2s ease;
+    }
+    .lat-dot { width: 5.5px; height: 5.5px; border-radius: 999px; flex-shrink: 0; }
+    .lat-fast { color: var(--sem-ok); }
+    .lat-fast .lat-dot { background: var(--sem-ok); }
+    .lat-mid { color: var(--sem-mid); }
+    .lat-mid .lat-dot { background: var(--sem-mid); }
+    .lat-slow { color: var(--sem-slow); }
+    .lat-slow .lat-dot { background: var(--sem-slow); }
+    .lat-err { color: var(--sem-err); }
+    .lat-err .lat-dot { background: var(--sem-err); }
+    .lat-warn { color: var(--sem-mid); }
+    .lat-warn .lat-dot { background: var(--sem-mid); }
+    .lat-idle { color: var(--ink-muted); }
+
+    .src-row-item[data-dragging="true"] { opacity: 0.45; transform: scale(0.985); }
+    .src-row-item[data-drag-over="true"] { box-shadow: inset 0 2px 0 var(--ink); }
+
+    .seg-track { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); }
+    .seg-thumb {
+      position: absolute; top: 4px; bottom: 4px; left: 4px;
+      width: calc((100% - 8px) / 3); border-radius: 999px;
+      background: var(--bg-surface);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.14);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    .player-pill {
+      background: var(--bg-recessed);
+      color: var(--ink);
+      border: 0.5px solid var(--hairline);
+    }
+    .player-dropup {
+      background: var(--bg-sheet);
+      border: 0.5px solid var(--hairline-strong);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.28);
+    }
+    [data-glass="solid"] .player-dropup {
+      backdrop-filter: none; -webkit-backdrop-filter: none;
+      background: var(--bg-surface);
+    }
   </style>
 </head>
 <body>
@@ -703,13 +783,33 @@
   ];
 
   const INITIAL_SOURCES = [
-    { id: 's1', name: 'BT1207', domain: 'bt1207.top', builtin: true, enabled: true, latency: 142, status: 'ok' },
-    { id: 's2', name: '动漫花园', domain: 'dmhy.org', builtin: true, enabled: true, latency: 215, status: 'ok' },
-    { id: 's3', name: '磁力狗', domain: 'ciligou.in', builtin: true, enabled: true, latency: 176, status: 'ok' },
-    { id: 's4', name: '1024BT', domain: '1024bt.net', builtin: true, enabled: true, latency: 268, status: 'ok' },
-    { id: 's5', name: 'BTSOW', domain: 'btsow.motorcycles', builtin: true, enabled: true, latency: 412, status: 'cf' },
-    { id: 's6', name: 'SkrBT', domain: 'skrbtso.top', builtin: true, enabled: true, latency: 189, status: 'ok' },
-    { id: 's7', name: '无极磁链', domain: 'wuji.me', builtin: true, enabled: false, latency: null, status: 'idle' }
+    { id: 's1', name: 'BT1207', domain: 'bt1207.top', region: 'CN_DIRECT', builtin: true, enabled: true, latency: 142, status: 'ok', lastError: '', history: [
+      { kw: '星际穿越 4K', count: 14, ms: 310, status: 'ok', time: '14:22' },
+      { kw: '葬送的芙莉莲', count: 9, ms: 265, status: 'ok', time: '昨天' }
+    ]},
+    { id: 's2', name: '磁力狗', domain: 'ciligou.in', region: 'CN_DIRECT', builtin: true, enabled: true, latency: 286, status: 'ok', lastError: '', history: [
+      { kw: '京都秋枫 8K', count: 6, ms: 420, status: 'ok', time: '14:18' },
+      { kw: '星际穿越 4K', count: 11, ms: 390, status: 'ok', time: '昨天' }
+    ]},
+    { id: 's3', name: '1024BT', domain: '1024bt.net', region: 'CN_DIRECT', builtin: true, enabled: true, latency: 684, status: 'ok', lastError: '', history: [
+      { kw: 'Hans Zimmer', count: 5, ms: 710, status: 'ok', time: '13:50' }
+    ]},
+    { id: 's4', name: 'SkrBT', domain: 'skrbtso.top', region: 'CN_DIRECT', builtin: true, enabled: true, latency: 1640, status: 'ok', lastError: '', history: [
+      { kw: '星际穿越 4K', count: 3, ms: 1640, status: 'ok', time: '12:05' }
+    ]},
+    { id: 's5', name: '动漫花园', domain: 'share.dmhy.org', region: 'PROXY_REQUIRED', builtin: true, enabled: true, latency: 418, status: 'ok', lastError: '', history: [
+      { kw: '葬送的芙莉莲', count: 18, ms: 418, status: 'ok', time: '14:22' }
+    ]},
+    { id: 's6', name: 'BTSOW', domain: 'btsow.motorcycles', region: 'PROXY_REQUIRED', builtin: true, enabled: true, latency: null, status: 'cf', lastError: '需要通过 Cloudflare 验证', history: [
+      { kw: '星际穿越 4K', count: 0, ms: 520, status: 'cf', time: '14:22' }
+    ]},
+    { id: 's7', name: 'Nyaa.si 动漫', domain: 'nyaa.si', region: 'PROXY_REQUIRED', builtin: true, enabled: true, latency: null, status: 'timeout', lastError: '连接超时 (8000ms)', history: [
+      { kw: '葬送的芙莉莲', count: 0, ms: 8000, status: 'timeout', time: '14:22' }
+    ]},
+    { id: 's8', name: 'SolidTorrents', domain: 'solidtorrents.to', region: 'PROXY_REQUIRED', builtin: true, enabled: true, latency: null, status: 'timeout', lastError: 'DNS 解析超时', history: [
+      { kw: '星际穿越 4K', count: 0, ms: 8000, status: 'timeout', time: '14:15' }
+    ]},
+    { id: 's9', name: '无极磁链', domain: 'wuji.me', region: 'CN_DIRECT', builtin: true, enabled: false, latency: null, status: 'idle', lastError: '', history: [] }
   ];
 
   // ── 3. State ──────────────────────────────────────────────────────────────────
@@ -724,7 +824,20 @@
     // Rich Glass & Personalization Settings
     glassStyle: 'liquid',     // 'liquid' | 'soft' | 'solid'
     ambientGlow: true,        // 详情页/图集动态氛围模糊背景
+    playerAmbientGlow: true,  // 竖屏播放器封面动态氛围取色
     reduceMotion: false,      // 减弱动态效果
+
+    // v9 Search, Sources, Player & Image Viewer Live States
+    sourceFilter: 'all',      // 'all' | 'direct' | 'proxy' | 'enabled'
+    sourceReorderMode: false,
+    pingProgress: { active: false, done: 0, total: 0 },
+    searchProgress: { active: false, done: 0, total: 0, found: 0 },
+    sourceSearchState: {},
+    sourceDetailId: 's1',
+    tabSlideDir: 0,           // -1 | 0 | 1 for spatial directional tab slides
+    playerDemoState: 'playing', // 'playing' | 'buffering' | 'error'
+    ivLoading: false,
+    ivError: false,
 
     clipboardAutoDetect: true,
     clipboardDismissed: false,
@@ -869,6 +982,13 @@
     state.viewerAmbientSlot = 0;
     navigateTo('image-viewer', { resId: res.id, fileId, forcePush: true, anim: 'viewer' });
   }
+
+  function openSourceDetail(srcId) {
+    state.sourceDetailId = srcId;
+    navigateTo('source-detail', { srcId, forcePush: true, anim: 'push' });
+  }
+
+  const SPINNER_SVG_SM = '<svg class="w-3 h-3 mf-spin shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>';
 
   // ── 5. Utilities ──────────────────────────────────────────────────────────────
   function formatTime(sec) {
@@ -1194,16 +1314,66 @@
     `;
   }
 
-  // 7.3 SEARCH RESULTS
+  // 7.3 SEARCH RESULTS (v10: Smart Dynamic Tab Ordering, Zero-Flicker Live Progress, Spatial Swipe)
+  function getSourceStateForTab(tabName) {
+    if (state.sourceSearchState[tabName]) return state.sourceSearchState[tabName];
+    const src = state.sources.find(s => s.name === tabName);
+    if (!src) return { status: 'ok', count: 0, ms: 0 };
+    if (src.status === 'timeout') return { status: 'timeout', count: 0, ms: 8000, error: src.lastError || '连接超时 (8000ms)' };
+    if (src.status === 'cf') return { status: 'cf', count: 0, ms: 520, error: '需要通过 Cloudflare 验证' };
+    const matched = RESOURCES.filter(r => r.source === tabName);
+    return { status: matched.length ? 'ok' : 'empty', count: matched.length, ms: src.latency || 240 };
+  }
+
+  function getActiveSearchTabs() {
+    // Smart ordering: Results (>0) first -> Searching -> Empty (0) -> Failed/Timeout/CF at the very end
+    // Within each tier, preserve user's configured drag order in state.sources
+    const enabled = state.sources
+      .map((s, idx) => ({ s, idx, st: getSourceStateForTab(s.name) }))
+      .filter(x => x.s.enabled);
+
+    const tierOf = (st) => {
+      if (st.status === 'ok' && st.count > 0) return 0;
+      if (st.status === 'searching') return 1;
+      if (st.status === 'empty' || (st.status === 'ok' && st.count === 0)) return 2;
+      return 3; // timeout / error / cf
+    };
+
+    enabled.sort((a, b) => {
+      const ta = tierOf(a.st), tb = tierOf(b.st);
+      if (ta !== tb) return ta - tb;
+      return a.idx - b.idx;
+    });
+
+    return ['全部', ...enabled.map(x => x.s.name)];
+  }
+
+  function renderSearchTabBadge(tab) {
+    const st = getSourceStateForTab(tab);
+    if (st.status === 'searching') return SPINNER_SVG_SM;
+    if (st.status === 'timeout' || st.status === 'error') return `<span class="w-1.5 h-1.5 rounded-full" style="background: var(--sem-err);"></span>`;
+    if (st.status === 'cf') return `<span class="w-1.5 h-1.5 rounded-full" style="background: var(--sem-mid);"></span>`;
+    if (st.count > 0) return `<span class="text-[10.5px] opacity-70 tnum">${st.count}</span>`;
+    return `<span class="text-[10px] opacity-40 tnum">0</span>`;
+  }
+
   function getFilteredResults() {
     const q = state.query.trim().toLowerCase();
+    const enabledSet = new Set(state.sources.filter(s => s.enabled).map(s => s.name));
+    if (state.activeSourceTab !== '全部') {
+      const st = getSourceStateForTab(state.activeSourceTab);
+      if (st.status === 'timeout' || st.status === 'error' || st.status === 'cf' || st.status === 'searching') {
+        return [];
+      }
+    }
     let list = RESOURCES.filter(r => {
+      if (!enabledSet.has(r.source)) return false;
       const matchTab = state.activeSourceTab === '全部' || r.source === state.activeSourceTab;
       if (!matchTab) return false;
       if (!q) return true;
       return r.title.toLowerCase().includes(q) || r.displayTitle.toLowerCase().includes(q) || r.specs.join(' ').toLowerCase().includes(q);
     });
-    if (!list.length && q) list = RESOURCES.slice();
+    if (!list.length && q && state.activeSourceTab === '全部') list = RESOURCES.filter(r => enabledSet.has(r.source));
     if (state.resultSort === 'seeders') list.sort((a, b) => b.seeders - a.seeders);
     if (state.resultSort === 'size') list.sort((a, b) => b.sizeGB - a.sizeGB);
     if (state.resultSort === 'date') list.sort((a, b) => b.date.localeCompare(a.date));
@@ -1211,11 +1381,20 @@
   }
 
   function renderSearchResults() {
+    const sourceTabs = getActiveSearchTabs();
+    if (!sourceTabs.includes(state.activeSourceTab)) state.activeSourceTab = '全部';
     const results = getFilteredResults();
-    const sourceTabs = ['全部', 'BT1207', '动漫花园', '磁力狗', '1024BT', 'BTSOW'];
     const sortLabels = { seeders: '热度', size: '体积', date: '时间' };
+    const prog = state.searchProgress;
+    const progPct = prog.total > 0 ? Math.min(100, Math.round((prog.done / prog.total) * 100)) : 100;
+    const curSrcObj = state.activeSourceTab !== '全部' ? state.sources.find(s => s.name === state.activeSourceTab) : null;
+    const curSrcState = curSrcObj ? getSourceStateForTab(curSrcObj.name) : null;
+    const failedSources = state.sources.filter(s => s.enabled && ['timeout', 'error', 'cf'].includes(getSourceStateForTab(s.name).status));
+    const slideCls = state.tabSlideDir > 0 ? 'tab-slide-right' : state.tabSlideDir < 0 ? 'tab-slide-left' : '';
+    state.tabSlideDir = 0;
+
     return `
-      <div class="pb-6">
+      <div class="pb-6 min-h-full flex flex-col">
         <header class="sticky top-0 z-20 frosted-bar hairline-b">
           <div class="px-4 safe-top pb-2.5 flex items-center gap-2">
             <button type="button" id="sr-back" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink shrink-0 pressable">
@@ -1233,51 +1412,137 @@
               <i data-lucide="${state.resultView === 'list' ? 'layout-grid' : 'list'}" class="w-4 h-4"></i>
             </button>
           </div>
-          <div class="px-4 pb-2.5 flex items-center gap-1 overflow-x-auto no-scrollbar">
+
+          <!-- Zero-Flicker Live Search Progress Slot -->
+          <div id="sr-prog-wrap" class="px-4 pb-2 ${prog.active ? '' : 'hidden'}">
+            <div class="flex items-center justify-between text-[11px] ink-3 tnum mb-1">
+              <span class="flex items-center gap-1.5">
+                ${SPINNER_SVG_SM}
+                <span id="sr-prog-text">搜索中 ${prog.done}/${prog.total}</span>
+              </span>
+              <span id="sr-prog-found">${prog.found} 条</span>
+            </div>
+            <div class="h-[2px] rounded-full recessed overflow-hidden">
+              <div id="sr-prog-bar" class="h-full rounded-full transition-[width] duration-300 ease-out" style="width:${progPct}%; background: var(--ink);"></div>
+            </div>
+          </div>
+
+          <div id="sr-tabs-bar" class="px-4 pb-2.5 flex items-center gap-1 overflow-x-auto no-scrollbar">
             ${sourceTabs.map(tab => {
               const active = state.activeSourceTab === tab;
+              if (tab === '全部') {
+                return `
+                  <button type="button" data-src-tab="全部" class="px-3 py-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors flex items-center gap-1"
+                    style="background:${active ? 'var(--action-bg)' : 'transparent'}; color:${active ? 'var(--action-fg)' : 'var(--ink-secondary)'};">
+                    <span>全部</span>
+                    <span id="sr-all-count" class="text-[10.5px] opacity-70 tnum">${RESOURCES.filter(r => state.sources.some(s => s.enabled && s.name === r.source)).length}</span>
+                  </button>
+                `;
+              }
+              const srcObj = state.sources.find(s => s.name === tab);
+              const st = getSourceStateForTab(tab);
+              const dimmed = !active && (st.status === 'empty' || st.status === 'timeout' || st.status === 'error');
               return `
-                <button type="button" data-src-tab="${tab}" class="px-3 py-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors"
+                <button type="button" data-src-tab="${escapeHtml(tab)}" class="px-3 py-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${dimmed ? 'opacity-55' : ''}"
                   style="background:${active ? 'var(--action-bg)' : 'transparent'}; color:${active ? 'var(--action-fg)' : 'var(--ink-secondary)'};">
-                  ${tab}
+                  <span>${escapeHtml(tab)}</span>
+                  <span id="sr-tab-badge-${srcObj ? srcObj.id : ''}" class="inline-flex items-center">${renderSearchTabBadge(tab)}</span>
                 </button>
               `;
             }).join('')}
           </div>
         </header>
 
-        <div class="${state.resultView === 'grid' ? 'px-4 pt-3.5 grid grid-cols-2 gap-3.5' : 'px-4 pt-1'}">
-          ${results.map((r, idx) => {
-            const cleanCount = r.files.filter(f => !f.junk).length;
-            if (state.resultView === 'grid') {
-              return `
-                <button type="button" data-open-detail="${r.id}" class="text-left pressable">
-                  <div class="relative aspect-[16/10] rounded-2xl overflow-hidden mb-2" style="background: var(--bg-surface);">
-                    <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
-                    <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/60 backdrop-blur-md text-white tnum">${r.size}</span>
-                  </div>
-                  <div class="text-[13px] font-medium ink line-clamp-2 leading-snug">${highlightKw(r.displayTitle, state.query)}</div>
-                  <div class="text-[11px] ink-3 mt-1 tnum">${r.source} · ${cleanCount} 文件</div>
-                </button>
-              `;
-            }
-            return `
-              ${idx > 0 ? `<div class="h-[0.5px] ml-[98px]" style="background: var(--hairline);"></div>` : ''}
-              <div class="py-3.5 flex gap-3 items-center">
-                <button type="button" data-open-detail="${r.id}" class="relative w-[86px] h-[58px] rounded-xl overflow-hidden shrink-0 pressable" style="background: var(--bg-surface);">
-                  <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
-                </button>
-                <button type="button" data-open-detail="${r.id}" class="flex-1 min-w-0 text-left">
-                  <div class="text-[14px] font-medium ink leading-snug line-clamp-1">${highlightKw(r.displayTitle, state.query)}</div>
-                  <div class="text-[12px] ink-2 mt-1 tnum">${r.size} · ${cleanCount} 个文件 · ${r.specs.join(' ')}</div>
-                  <div class="text-[11px] ink-3 mt-0.5 tnum">${r.source} · ${r.date}</div>
-                </button>
-                <button type="button" data-peek-files="${r.id}" title="查看文件" class="w-8 h-8 rounded-full recessed flex items-center justify-center ink-3 hover:ink shrink-0 pressable">
-                  <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
-                </button>
+        <!-- Swipeable Results Body with Spatial Slide -->
+        <div id="sr-swipe-area" class="flex-1 ${slideCls}" style="touch-action: pan-y;">
+          ${state.activeSourceTab === '全部' && failedSources.length > 0 && !prog.active ? `
+            <div class="px-4 pt-3">
+              <div class="recessed rounded-2xl px-3.5 py-2 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0 text-[12px] ink-2">
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--sem-err);"></span>
+                  <span class="truncate">${failedSources.length} 个源无响应（${failedSources.map(s => s.name).slice(0, 2).join('、')}${failedSources.length > 2 ? '等' : ''}）</span>
+                </div>
+                <button type="button" id="sr-disable-all-failed" class="px-2.5 py-1 rounded-full text-[11.5px] font-medium ink shrink-0 pressable" style="background: var(--bg-surface);">关闭</button>
               </div>
-            `;
-          }).join('')}
+            </div>
+          ` : ''}
+
+          ${curSrcObj && curSrcState ? `
+            <div class="px-4 pt-3 flex items-center justify-between text-[11.5px] ink-3 tnum">
+              <span class="flex items-center gap-1.5">
+                <span>${curSrcObj.region === 'CN_DIRECT' ? '直连' : '需代理'}</span>
+                ${curSrcState.ms ? `<span>· ${curSrcState.ms}ms</span>` : ''}
+              </span>
+              <button type="button" data-open-src-history="${curSrcObj.id}" class="flex items-center gap-1 ink-2 hover:ink pressable">
+                <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                <span>历史记录</span>
+              </button>
+            </div>
+          ` : ''}
+
+          ${curSrcObj && curSrcState && curSrcState.status === 'searching' ? `
+            <div class="px-6 py-16 text-center">
+              <div class="inline-flex items-center justify-center ink-2 mb-2.5">${SPINNER_SVG_SM}</div>
+              <div class="text-[13.5px] font-medium ink">正在搜索 ${escapeHtml(curSrcObj.name)}…</div>
+            </div>
+          ` : curSrcObj && curSrcState && (curSrcState.status === 'timeout' || curSrcState.status === 'error' || curSrcState.status === 'cf') ? `
+            <div class="px-5 py-12">
+              <div class="surface-group rounded-[20px] p-5 text-center">
+                <div class="w-10 h-10 rounded-full recessed mx-auto mb-3 flex items-center justify-center" style="color: ${curSrcState.status === 'cf' ? 'var(--sem-mid)' : 'var(--sem-err)'};">
+                  <i data-lucide="${curSrcState.status === 'cf' ? 'shield-alert' : 'wifi-off'}" class="w-[18px] h-[18px]"></i>
+                </div>
+                <div class="text-[14.5px] font-semibold ink">${curSrcState.status === 'cf' ? '需要完成验证' : curSrcState.status === 'timeout' ? '连接超时' : '请求异常'}</div>
+                <p class="text-[12px] ink-3 mt-1">${escapeHtml(curSrcState.error || '当前无法连接该源')}</p>
+                <div class="mt-4 flex items-center justify-center gap-2">
+                  ${curSrcState.status === 'cf' ? `
+                    <button type="button" data-sr-cf-verify="${curSrcObj.id}" class="h-8 px-4 rounded-full btn-primary text-[12px] font-semibold pressable">去验证 ↗</button>
+                  ` : `
+                    <button type="button" data-sr-retry-src="${curSrcObj.id}" class="h-8 px-4 rounded-full btn-primary text-[12px] font-semibold pressable">重试</button>
+                  `}
+                  <button type="button" data-sr-disable-src="${curSrcObj.id}" class="h-8 px-4 rounded-full recessed text-[12px] font-medium pressable" style="color: var(--sem-err);">关闭此源</button>
+                </div>
+              </div>
+            </div>
+          ` : results.length === 0 ? `
+            <div class="px-6 py-16 text-center">
+              <div class="text-[13.5px] font-medium ink-2">暂无匹配结果</div>
+              <div class="text-[12px] ink-3 mt-1">已连通 · 0 条</div>
+            </div>
+          ` : `
+            <div class="${state.resultView === 'grid' ? 'px-4 pt-3.5 grid grid-cols-2 gap-3.5' : 'px-4 pt-1'}">
+              ${results.map((r, idx) => {
+                const cleanCount = r.files.filter(f => !f.junk).length;
+                if (state.resultView === 'grid') {
+                  return `
+                    <button type="button" data-open-detail="${r.id}" class="text-left pressable">
+                      <div class="relative aspect-[16/10] rounded-2xl overflow-hidden mb-2" style="background: var(--bg-surface);">
+                        <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                        <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/60 backdrop-blur-md text-white tnum">${r.size}</span>
+                      </div>
+                      <div class="text-[13px] font-medium ink line-clamp-2 leading-snug">${highlightKw(r.displayTitle, state.query)}</div>
+                      <div class="text-[11px] ink-3 mt-1 tnum">${r.source} · ${cleanCount} 文件</div>
+                    </button>
+                  `;
+                }
+                return `
+                  ${idx > 0 ? `<div class="h-[0.5px] ml-[98px]" style="background: var(--hairline);"></div>` : ''}
+                  <div class="py-3.5 flex gap-3 items-center">
+                    <button type="button" data-open-detail="${r.id}" class="relative w-[86px] h-[58px] rounded-xl overflow-hidden shrink-0 pressable" style="background: var(--bg-surface);">
+                      <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                    </button>
+                    <button type="button" data-open-detail="${r.id}" class="flex-1 min-w-0 text-left">
+                      <div class="text-[14px] font-medium ink leading-snug line-clamp-1">${highlightKw(r.displayTitle, state.query)}</div>
+                      <div class="text-[12px] ink-2 mt-1 tnum">${r.size} · ${cleanCount} 个文件 · ${r.specs.join(' ')}</div>
+                      <div class="text-[11px] ink-3 mt-0.5 tnum">${r.source} · ${r.date}</div>
+                    </button>
+                    <button type="button" data-peek-files="${r.id}" title="查看文件" class="w-8 h-8 rounded-full recessed flex items-center justify-center ink-3 hover:ink shrink-0 pressable">
+                      <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
         </div>
       </div>
     `;
@@ -1532,10 +1797,26 @@
           </button>
         </header>
 
-        <!-- Main Image Stage (Updated in-place for smooth zero-flicker slide) -->
+        <!-- Main Image Stage (v9: Zero-Flicker Crossfade + Loading Ring + Error Retry) -->
         <div id="iv-stage" class="relative z-10 flex-1 flex items-center justify-center px-3 overflow-hidden cursor-pointer">
           <img id="iv-main-img" src="${cur.img}" alt="${escapeHtml(cur.name)}"
-            class="iv-photo max-w-full max-h-[68vh] rounded-2xl object-contain shadow-2xl" />
+            class="iv-photo max-w-full max-h-[68vh] rounded-2xl object-contain shadow-2xl ${state.ivError ? 'hidden' : ''}" />
+
+          <div id="iv-loading-overlay" class="${state.ivLoading ? 'flex' : 'hidden'} absolute inset-0 items-center justify-center pointer-events-none">
+            <div class="px-4 py-2.5 rounded-full player-glass flex items-center gap-2 text-[12px] text-white tnum">
+              <i data-lucide="loader-2" class="w-4 h-4 mf-spin"></i>
+              <span>加载原图中…</span>
+            </div>
+          </div>
+
+          <div id="iv-error-overlay" class="${state.ivError ? 'flex' : 'hidden'} flex-col items-center justify-center text-center px-6">
+            <div class="w-12 h-12 rounded-full player-glass flex items-center justify-center text-white/80 mb-3">
+              <i data-lucide="image-off" class="w-5 h-5"></i>
+            </div>
+            <div class="text-[14px] font-medium text-white">图片加载失败</div>
+            <div class="text-[12px] text-white/55 mt-1">当前预览节点连接超时</div>
+            <button type="button" id="iv-retry" class="mt-3.5 px-4 py-1.5 rounded-full bg-white text-black text-[12px] font-semibold pressable">重新加载</button>
+          </div>
 
           ${imgs.length > 1 ? `
             <button type="button" id="iv-prev" class="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full player-glass flex items-center justify-center text-white transition-opacity duration-200 disabled:opacity-20" ${state.viewerIndex <= 0 ? 'disabled' : ''}>
@@ -1552,7 +1833,7 @@
           ${imgs.length > 1 ? `
             <div id="iv-thumbs" class="flex items-center justify-center gap-2 mb-3">
               ${imgs.map((im, i) => `
-                <button type="button" data-iv-pick="${i}" class="w-11 h-11 rounded-xl overflow-hidden transition-[transform,opacity] duration-200 ease-out ${i === state.viewerIndex ? 'ring-2 ring-white scale-105 opacity-100' : 'opacity-45 hover:opacity-80'}">
+                <button type="button" data-iv-pick="${i}" class="w-11 h-11 rounded-xl overflow-hidden bg-white/15 transition-[transform,opacity] duration-200 ease-out ${i === state.viewerIndex ? 'ring-2 ring-white scale-105 opacity-100' : 'opacity-50 hover:opacity-85'}">
                   <img src="${im.img}" alt="" class="w-full h-full object-cover" />
                 </button>
               `).join('')}
@@ -1584,18 +1865,25 @@
       mainImg.style.transition = 'transform 0.16s ease, opacity 0.15s ease';
       mainImg.style.opacity = '0';
       mainImg.style.transform = `translateX(${-dir * 26}px) scale(0.97)`;
+      const loader = $('iv-loading-overlay');
+      const errBox = $('iv-error-overlay');
+      state.ivError = false;
+      if (errBox) { errBox.classList.add('hidden'); errBox.classList.remove('flex'); }
+      mainImg.classList.remove('hidden');
+      if (loader) { loader.classList.remove('hidden'); loader.classList.add('flex'); }
       setTimeout(() => {
         mainImg.src = cur.img;
         mainImg.style.transition = 'none';
         mainImg.style.transform = `translateX(${dir * 26}px) scale(0.97)`;
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
+            if (loader) { loader.classList.add('hidden'); loader.classList.remove('flex'); }
             mainImg.style.transition = 'transform 0.32s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.24s ease';
             mainImg.style.opacity = '1';
             mainImg.style.transform = 'translateX(0) scale(1)';
           });
         });
-      }, 140);
+      }, 170);
     }
 
     // Dual-layer ambient blur crossfade
@@ -1623,7 +1911,7 @@
     });
   }
 
-  // 7.6 STANDALONE VIDEO PLAYER (Flagship Apple TV+ / Infuse Frosted Glass Controls!)
+  // 7.6 STANDALONE VIDEO PLAYER (v9: Adaptive Light/Dark + Dynamic Ambient Glow + Clean Buffering/Error UI!)
   function renderPlayer() {
     const res = RESOURCES.find(r => r.id === state.playerResId) || RESOURCES[0];
     const videos = res.files.filter(f => f.kind === 'video' && !f.junk);
@@ -1631,75 +1919,104 @@
     const dur = (curFile && curFile.durationSec) || res.durationSec || 3600;
     const pct = dur > 0 ? Math.min(100, (state.progressSec / dur) * 100) : 0;
     const bufPct = Math.min(100, pct + 18);
+    const isDark = resolveDarkMode();
+    const showAmbient = state.playerAmbientGlow && state.glassStyle !== 'solid';
+    const demoSt = state.playerDemoState; // 'playing' | 'buffering' | 'error'
 
     return `
-      <div class="min-h-full flex flex-col bg-[#08080A] text-[#F5F5F7] pb-8">
-        <!-- Cinema Viewport -->
-        <div class="relative bg-black safe-top">
-          <!-- Optically Aligned Top Bar -->
-          <div class="px-4 pb-2.5 flex items-center justify-between gap-2.5">
-            <button type="button" id="pl-back" class="w-9 h-9 rounded-full player-glass flex items-center justify-center text-white shrink-0 pressable">
-              <i data-lucide="arrow-left" class="w-[18px] h-[18px]"></i>
-            </button>
-            <div class="min-w-0 flex-1">
-              <div class="text-[13px] font-medium text-white truncate">${escapeHtml(curFile ? curFile.name : res.displayTitle)}</div>
-              <div class="text-[11px] text-white/50 tnum mt-0.5">12.4 MB/s</div>
-            </div>
-            <button type="button" id="pl-pip" class="w-9 h-9 rounded-full player-glass flex items-center justify-center text-white shrink-0 pressable" title="画中画">
-              <i data-lucide="picture-in-picture-2" class="w-4 h-4"></i>
-            </button>
+      <div class="relative min-h-full flex flex-col pb-8 overflow-x-clip" style="background: var(--bg-canvas); color: var(--ink);">
+        <!-- Dynamic Cover Ambient Color Glow (Adapts to Light & Dark Themes!) -->
+        ${showAmbient ? `
+          <div class="absolute inset-x-0 top-0 h-[440px] pointer-events-none overflow-hidden z-0">
+            <img src="${res.cover}" alt="" class="w-full h-full object-cover"
+              style="filter: blur(72px) saturate(185%) brightness(${isDark ? '0.52' : '1.08'}); opacity: ${isDark ? '0.46' : '0.32'}; transform: scale(1.28);" />
+            <div class="absolute inset-0" style="background: linear-gradient(180deg, transparent 20%, var(--bg-canvas) 96%);"></div>
           </div>
+        ` : ''}
 
-          <!-- 16:9 Stage with Frosted Glass Controls (Fixed Play/Pause Circle!) -->
-          <div class="relative aspect-[16/9] w-full overflow-hidden bg-black">
-            <img src="${res.cover}" alt="" class="w-full h-full object-cover opacity-95" />
-            <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/25 pointer-events-none"></div>
+        <!-- Top Bar (Adaptive Theme Ink!) -->
+        <div class="relative z-10 px-4 safe-top pb-2.5 flex items-center justify-between gap-2.5">
+          <button type="button" id="pl-back" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink shrink-0 pressable">
+            <i data-lucide="arrow-left" class="w-[18px] h-[18px]"></i>
+          </button>
+          <div class="min-w-0 flex-1">
+            <div class="text-[13px] font-semibold ink truncate">${escapeHtml(curFile ? curFile.name : res.displayTitle)}</div>
+            <div class="text-[11px] ink-3 tnum mt-0.5">${demoSt === 'buffering' ? '缓冲中 · 8.4 MB/s' : demoSt === 'error' ? '连接中断' : '12.4 MB/s · 边下边播'}</div>
+          </div>
+          <button type="button" id="pl-pip" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink shrink-0 pressable" title="画中画">
+            <i data-lucide="picture-in-picture-2" class="w-4 h-4"></i>
+          </button>
+        </div>
 
-            <!-- Center Frosted Glass Transport Cluster (Symmetric & Optically Centered) -->
+        <!-- 16:9 Cinema Stage (Pure Black Video Surface + Non-Overlapping State HUD) -->
+        <div class="relative z-10 mx-3 rounded-[20px] overflow-hidden bg-black shadow-xl aspect-[16/9]">
+          <img src="${res.cover}" alt="" class="w-full h-full object-cover ${demoSt === 'playing' ? 'opacity-95' : 'opacity-40'}" />
+          <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/25 pointer-events-none"></div>
+
+          ${demoSt === 'buffering' ? `
+            <!-- Clean Buffering State (Transport Buttons Hidden — Zero Overlap!) -->
+            <div class="absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-4">
+              <div class="px-4 py-2.5 rounded-full player-glass flex items-center gap-2.5 text-white">
+                <i data-lucide="loader-2" class="w-4 h-4 mf-spin"></i>
+                <span class="text-[12.5px] font-medium tnum">正在缓冲本地流 · 8.4 MB/s</span>
+              </div>
+            </div>
+          ` : demoSt === 'error' ? `
+            <!-- Clean Error State (Transport Buttons Hidden — Zero Overlap!) -->
+            <div class="absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
+              <div class="text-[13px] font-semibold text-white">元数据连接超时</div>
+              <div class="text-[11px] text-white/65 mt-1">已尝试 DHT 与公共节点，可重试或外部播放</div>
+              <div class="mt-3 flex items-center gap-2">
+                <button type="button" id="pl-err-retry" class="px-3.5 py-1.5 rounded-full bg-white text-black text-[11.5px] font-semibold pressable">重试连接</button>
+                <button type="button" id="pl-err-ext" class="px-3.5 py-1.5 rounded-full player-glass text-white text-[11.5px] font-medium pressable">外部打开</button>
+              </div>
+            </div>
+          ` : `
+            <!-- Center Frosted Glass Transport Cluster -->
             <div class="absolute inset-0 flex items-center justify-center gap-6">
               <button type="button" id="pl-rw" class="w-11 h-11 rounded-full player-glass flex items-center justify-center text-white pressable" title="后退 10 秒">
                 <i data-lucide="rotate-ccw" class="w-[18px] h-[18px]"></i>
               </button>
-              <button type="button" id="pl-toggle" class="w-[58px] h-[58px] rounded-full player-glass flex items-center justify-center text-white pressable">
+              <button type="button" id="pl-toggle" class="w-[56px] h-[56px] rounded-full player-glass flex items-center justify-center text-white pressable">
                 <i data-lucide="${state.isPlaying ? 'pause' : 'play'}" class="w-6 h-6 fill-current ${state.isPlaying ? '' : 'translate-x-[1.5px]'}"></i>
               </button>
               <button type="button" id="pl-fw" class="w-11 h-11 rounded-full player-glass flex items-center justify-center text-white pressable" title="快进 10 秒">
                 <i data-lucide="rotate-cw" class="w-[18px] h-[18px]"></i>
               </button>
             </div>
+          `}
 
-            <!-- Bottom Custom Dual-Layer Scrubber & Fullscreen Pill -->
-            <div class="absolute bottom-0 left-0 right-0 px-3.5 pb-2.5 pt-6">
-              <div class="flex items-center gap-2.5">
-                <span id="pl-cur" class="text-[11px] font-medium text-white/90 tnum w-11">${formatTime(state.progressSec)}</span>
-                <div class="cinema-scrub-wrap flex-1">
-                  <div class="cinema-scrub-track">
-                    <div id="pl-buf" class="cinema-scrub-buf" style="width:${bufPct}%"></div>
-                    <div id="pl-fill" class="cinema-scrub-fill" style="width:${pct}%"></div>
-                    <div id="pl-thumb" class="cinema-scrub-thumb" style="left:${pct}%"></div>
-                  </div>
-                  <input id="pl-scrub" type="range" min="0" max="${dur}" value="${state.progressSec}" class="cinema-scrub-input" />
+          <!-- Bottom Custom Dual-Layer Scrubber & Fullscreen Pill -->
+          <div class="absolute bottom-0 left-0 right-0 px-3.5 pb-2.5 pt-6">
+            <div class="flex items-center gap-2.5">
+              <span id="pl-cur" class="text-[11px] font-medium text-white/90 tnum w-11">${formatTime(state.progressSec)}</span>
+              <div class="cinema-scrub-wrap flex-1">
+                <div class="cinema-scrub-track">
+                  <div id="pl-buf" class="cinema-scrub-buf" style="width:${bufPct}%"></div>
+                  <div id="pl-fill" class="cinema-scrub-fill" style="width:${pct}%"></div>
+                  <div id="pl-thumb" class="cinema-scrub-thumb" style="left:${pct}%"></div>
                 </div>
-                <span class="text-[11px] text-white/55 tnum w-11 text-right">${formatTime(dur)}</span>
-                <button type="button" id="pl-fullscreen" class="w-8 h-8 rounded-full player-glass flex items-center justify-center text-white shrink-0 pressable" title="横屏全屏">
-                  <i data-lucide="maximize" class="w-3.5 h-3.5"></i>
-                </button>
+                <input id="pl-scrub" type="range" min="0" max="${dur}" value="${state.progressSec}" class="cinema-scrub-input" />
               </div>
+              <span class="text-[11px] text-white/55 tnum w-11 text-right">${formatTime(dur)}</span>
+              <button type="button" id="pl-fullscreen" class="w-8 h-8 rounded-full player-glass flex items-center justify-center text-white shrink-0 pressable" title="横屏全屏">
+                <i data-lucide="maximize" class="w-3.5 h-3.5"></i>
+              </button>
             </div>
           </div>
         </div>
 
-        <!-- Compact Glass Pill Controls (Speed uses Upward Frosted Drop-Up List!) -->
-        <div class="px-4 py-3 flex items-center gap-2 relative z-30" style="border-bottom: 0.5px solid rgba(255,255,255,0.08);">
+        <!-- Compact Adaptive Pill Controls (Speed uses Upward Frosted Drop-Up List!) -->
+        <div class="relative z-30 px-4 py-3 flex items-center gap-2 overflow-x-visible" style="border-bottom: 0.5px solid var(--hairline);">
           <div class="relative">
-            <button type="button" id="pl-speed" class="h-8 px-3.5 rounded-full bg-white/10 text-[12px] font-medium text-white tnum whitespace-nowrap flex items-center gap-1 pressable">
+            <button type="button" id="pl-speed" class="h-8 px-3.5 rounded-full player-pill text-[12px] font-medium tnum whitespace-nowrap flex items-center gap-1 pressable">
               <span>${state.playbackRate}x</span>
               <i data-lucide="chevron-up" class="w-3 h-3 opacity-65"></i>
             </button>
             ${state.speedMenuOpen ? `
-              <div id="pl-speed-menu" class="dropup-glass absolute bottom-[calc(100%+8px)] left-0 w-24 rounded-2xl p-1.5 z-50 space-y-0.5">
+              <div id="pl-speed-menu" class="player-dropup absolute bottom-[calc(100%+8px)] left-0 w-24 rounded-2xl p-1.5 z-50 space-y-0.5">
                 ${[3.0, 2.0, 1.5, 1.25, 1.0, 0.75].map(r => `
-                  <button type="button" data-pl-rate="${r}" class="w-full px-2.5 py-1.5 rounded-xl text-[12px] tnum flex items-center justify-between transition-colors ${state.playbackRate === r ? 'bg-white/18 text-white font-semibold' : 'text-white/75 hover:bg-white/10'}">
+                  <button type="button" data-pl-rate="${r}" class="w-full px-2.5 py-1.5 rounded-xl text-[12px] tnum flex items-center justify-between transition-colors ${state.playbackRate === r ? 'recessed ink font-semibold' : 'ink-2 hover:ink'}">
                     <span>${r}x</span>
                     ${state.playbackRate === r ? '<i data-lucide="check" class="w-3 h-3"></i>' : ''}
                   </button>
@@ -1707,15 +2024,18 @@
               </div>
             ` : ''}
           </div>
-          <button type="button" id="pl-tracks" class="h-8 px-3.5 rounded-full bg-white/10 text-[12px] font-medium text-white whitespace-nowrap pressable">字幕与音轨</button>
-          <button type="button" id="pl-skip-intro" class="h-8 px-3.5 rounded-full bg-white/10 text-[12px] font-medium text-white whitespace-nowrap pressable">跳过片头${state.skipIntroSec ? ` ${state.skipIntroSec}s` : ''}</button>
+          <button type="button" id="pl-tracks" class="h-8 px-3.5 rounded-full player-pill text-[12px] font-medium whitespace-nowrap pressable">字幕与音轨</button>
+          <button type="button" id="pl-skip-intro" class="h-8 px-3.5 rounded-full player-pill text-[12px] font-medium whitespace-nowrap pressable">跳过片头${state.skipIntroSec ? ` ${state.skipIntroSec}s` : ''}</button>
+          <button type="button" id="pl-cycle-demo" class="ml-auto h-8 px-2.5 rounded-full recessed text-[11px] font-medium ink-3 hover:ink whitespace-nowrap pressable" title="切换播放状态预览">
+            ${demoSt === 'playing' ? '状态:正常' : demoSt === 'buffering' ? '状态:缓冲' : '状态:超时'}
+          </button>
         </div>
 
         ${res.hasSprite ? `
-          <section class="px-4 py-3.5" style="border-bottom: 0.5px solid rgba(255,255,255,0.08);">
+          <section class="relative z-10 px-4 py-3.5" style="border-bottom: 0.5px solid var(--hairline);">
             <div class="flex items-center justify-between mb-2">
-              <span class="text-[12px] font-medium text-white/75">进度预览</span>
-              <button type="button" id="pl-toggle-sprite" class="text-[12px] text-white/55 hover:text-white">${state.spriteExpanded ? '收起' : '全部 16 帧'}</button>
+              <span class="text-[12px] font-medium ink-2">进度预览</span>
+              <button type="button" id="pl-toggle-sprite" class="text-[12px] ink-3 hover:ink">${state.spriteExpanded ? '收起' : '全部 16 帧'}</button>
             </div>
             <div class="${state.spriteExpanded ? 'grid grid-cols-4 gap-1.5' : 'flex gap-1.5 overflow-x-auto no-scrollbar'}">
               ${Array.from({ length: 16 }, (_, idx) => {
@@ -1725,7 +2045,7 @@
                 return `
                   <button type="button" data-seek-sec="${tSec}"
                     class="relative rounded-lg overflow-hidden shrink-0 ${state.spriteExpanded ? 'aspect-[16/9]' : 'w-[86px] aspect-[16/9]'}"
-                    style="border: 1.5px solid ${isCur ? '#FFFFFF' : 'rgba(255,255,255,0.12)'};">
+                    style="border: 1.5px solid ${isCur ? 'var(--ink)' : 'var(--hairline-strong)'};">
                     <div class="w-full h-full sprite-slice" style="background-position: ${(col / 3) * 100}% ${(row / 3) * 100}%;"></div>
                     <span class="absolute bottom-0.5 right-0.5 px-1 rounded text-[9px] bg-black/70 text-white tnum">${formatTime(tSec)}</span>
                   </button>
@@ -1735,23 +2055,23 @@
           </section>
         ` : ''}
 
-        <section class="px-4 pt-3.5 flex-1">
-          <div class="text-[12px] font-medium text-white/60 mb-2">播放列表 (${videos.length})</div>
+        <section class="relative z-10 px-4 pt-3.5 flex-1">
+          <div class="text-[12px] font-medium ink-3 mb-2">播放列表 (${videos.length})</div>
           <div class="space-y-1">
             ${videos.map(v => {
               const active = curFile && v.id === curFile.id;
               return `
                 <button type="button" data-play-file="${v.id}" class="w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition-colors"
-                  style="background:${active ? 'rgba(255,255,255,0.10)' : 'transparent'};">
+                  style="background:${active ? 'var(--bg-recessed)' : 'transparent'};">
                   <div class="min-w-0 flex-1">
-                    <div class="text-[13px] ${active ? 'font-semibold text-white' : 'text-white/80'} truncate">${escapeHtml(v.name)}</div>
-                    <div class="text-[11px] text-white/45 mt-0.5 tnum">${v.size} · ${v.duration || ''}</div>
+                    <div class="text-[13px] ${active ? 'font-semibold ink' : 'ink-2'} truncate">${escapeHtml(v.name)}</div>
+                    <div class="text-[11px] ink-3 mt-0.5 tnum">${v.size} · ${v.duration || ''}</div>
                   </div>
                   ${active ? `
                     <div class="flex items-end gap-[2px] h-3.5 shrink-0">
-                      <span class="w-[2.5px] rounded-full bg-white eq-1"></span>
-                      <span class="w-[2.5px] rounded-full bg-white eq-2"></span>
-                      <span class="w-[2.5px] rounded-full bg-white eq-3"></span>
+                      <span class="w-[2.5px] rounded-full eq-1" style="background: var(--ink);"></span>
+                      <span class="w-[2.5px] rounded-full eq-2" style="background: var(--ink);"></span>
+                      <span class="w-[2.5px] rounded-full eq-3" style="background: var(--ink);"></span>
                     </div>
                   ` : ''}
                 </button>
@@ -1926,23 +2246,29 @@
     if (window.lucide) lucide.createIcons();
   }
 
-  // 7.8 LIBRARY
+  // 7.8 LIBRARY (v10: Sliding Segmented Pill + Spatial Directional Swipe)
   function renderLibrary() {
     const favList = RESOURCES.filter(r => state.favorites.has(r.id));
+    const libTabs = [
+      { id: 'favorites', label: `收藏 ${favList.length}` },
+      { id: 'downloads', label: `下载 ${state.downloads.length}` },
+      { id: 'history', label: '历史' }
+    ];
+    const activeIdx = Math.max(0, libTabs.findIndex(t => t.id === state.libraryTab));
+    const slideCls = state.tabSlideDir > 0 ? 'tab-slide-right' : state.tabSlideDir < 0 ? 'tab-slide-left' : '';
+    state.tabSlideDir = 0;
+
     return `
       <div class="pb-6">
         <header class="px-5 safe-top pb-3">
           <h1 class="text-[22px] font-bold ink">片库</h1>
-          <div class="mt-3 p-1 rounded-full recessed grid grid-cols-3 gap-1">
-            ${[
-              { id: 'favorites', label: `收藏 ${favList.length}` },
-              { id: 'downloads', label: `下载 ${state.downloads.length}` },
-              { id: 'history', label: '历史' }
-            ].map(t => {
+          <div class="mt-3 p-1 rounded-full recessed seg-track">
+            <div class="seg-thumb" style="transform: translateX(${activeIdx * 100}%);"></div>
+            ${libTabs.map(t => {
               const active = state.libraryTab === t.id;
               return `
-                <button type="button" data-lib-tab="${t.id}" class="py-1.5 rounded-full text-[12.5px] font-medium transition-colors"
-                  style="background:${active ? 'var(--bg-surface)' : 'transparent'}; color:${active ? 'var(--ink)' : 'var(--ink-secondary)'};">
+                <button type="button" data-lib-tab="${t.id}" class="relative z-10 py-1.5 rounded-full text-[12.5px] font-medium transition-colors"
+                  style="color:${active ? 'var(--ink)' : 'var(--ink-secondary)'};">
                   ${t.label}
                 </button>
               `;
@@ -1950,7 +2276,7 @@
           </div>
         </header>
 
-        <div class="px-5 pt-2">
+        <div id="lib-swipe-area" class="px-5 pt-2 min-h-[380px] ${slideCls}" style="touch-action: pan-y;">
           ${state.libraryTab === 'favorites' ? (
             favList.length ? favList.map((r, i) => `
               ${i > 0 ? `<div class="h-[0.5px] ml-[76px]" style="background: var(--hairline);"></div>` : ''}
@@ -2056,42 +2382,131 @@
     `;
   }
 
-  // 7.9 SOURCES
+  // 7.9 SOURCES (v10: Restrained Editorial Hierarchy, Zero-Flicker Live Ping, Drag Reorder & Dedicated Detail Screen)
+  function renderLatencyInline(s) {
+    if (s.status === 'testing') {
+      return `<span class="lat-inline lat-idle">${SPINNER_SVG_SM}<span>测速中</span></span>`;
+    }
+    if (s.status === 'timeout' || s.status === 'error') {
+      return `<span class="lat-inline lat-err"><span class="lat-dot"></span><span>${s.status === 'timeout' ? '超时' : '异常'}</span></span>`;
+    }
+    if (s.status === 'cf') {
+      return `<span class="lat-inline lat-warn"><span class="lat-dot"></span><span>待验证</span></span>`;
+    }
+    if (typeof s.latency === 'number') {
+      const cls = s.latency < 500 ? 'lat-fast' : s.latency <= 1500 ? 'lat-mid' : 'lat-slow';
+      return `<span class="lat-inline ${cls}"><span class="lat-dot"></span><span>${s.latency}ms</span></span>`;
+    }
+    return `<span class="lat-inline lat-idle">未测速</span>`;
+  }
+
   function renderSources() {
     const enabledCount = state.sources.filter(s => s.enabled).length;
+    const directCount = state.sources.filter(s => s.region === 'CN_DIRECT').length;
+    const proxyCount = state.sources.filter(s => s.region === 'PROXY_REQUIRED').length;
+    const filtered = state.sources.filter(s => {
+      if (state.sourceFilter === 'direct') return s.region === 'CN_DIRECT';
+      if (state.sourceFilter === 'proxy') return s.region === 'PROXY_REQUIRED';
+      if (state.sourceFilter === 'enabled') return s.enabled;
+      return true;
+    });
+    const ping = state.pingProgress;
+    const pingPct = ping.total > 0 ? Math.min(100, Math.round((ping.done / ping.total) * 100)) : 0;
+
     return `
       <div class="pb-8">
-        <header class="px-5 safe-top pb-3.5 flex items-center justify-between">
-          <div>
+        <header class="px-5 safe-top pb-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
             <h1 class="text-[22px] font-bold ink">搜索源</h1>
-            <p class="text-[12px] ink-3 mt-0.5 tnum">已启用 ${enabledCount} 个 · 开箱即用</p>
+            <p class="text-[11.5px] ink-3 mt-0.5 tnum">已启用 ${enabledCount}/${state.sources.length} · 直连 ${directCount} · 代理 ${proxyCount}</p>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" id="src-ping-all" class="h-9 px-3.5 rounded-full recessed text-[12.5px] font-medium ink-2 hover:ink pressable">
-              ${state.testingSources ? '测速中…' : '测速'}
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="src-ping-all" class="h-8 px-3 rounded-full recessed text-[12px] font-medium ink-2 hover:ink flex items-center gap-1.5 pressable">
+              <span id="src-ping-btn-inner" class="inline-flex items-center gap-1.5">
+                ${ping.active ? `${SPINNER_SVG_SM}<span class="tnum">${ping.done}/${ping.total}</span>` : `<i data-lucide="gauge" class="w-3.5 h-3.5"></i><span>测速</span>`}
+              </span>
             </button>
-            <button type="button" id="src-add-btn" class="h-9 px-4 rounded-full btn-primary text-[12.5px] font-semibold">导入</button>
+            <button type="button" id="src-add-btn" class="h-8 px-3.5 rounded-full btn-primary text-[12px] font-semibold pressable">导入</button>
+            <button type="button" id="src-more-btn" class="w-8 h-8 rounded-full recessed flex items-center justify-center ink-2 hover:ink pressable" title="更多操作">
+              <i data-lucide="more-horizontal" class="w-4 h-4"></i>
+            </button>
           </div>
         </header>
 
-        <div class="px-4">
-          <div class="surface-group rounded-[20px] overflow-hidden">
-            ${state.sources.map((s, i) => `
-              ${i > 0 ? `<div class="h-[0.5px] ml-4" style="background: var(--hairline);"></div>` : ''}
-              <div class="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2">
-                    <span class="text-[14px] font-medium ink truncate">${escapeHtml(s.name)}</span>
-                    ${s.status === 'cf' ? `<button type="button" data-cf-unlock="${s.id}" class="px-2 py-0.5 rounded-full recessed text-[11px] font-medium ink-2">去验证</button>` : ''}
-                  </div>
-                  <div class="text-[12px] ink-3 mt-0.5 tnum flex items-center gap-2">
-                    <span class="truncate">${escapeHtml(s.domain)}</span>
-                    ${s.latency ? `<span>· ${s.latency}ms</span>` : ''}
-                  </div>
-                </div>
-                <button type="button" data-toggle-src="${s.id}" class="mf-switch" data-checked="${s.enabled}">
-                  <span class="mf-switch-thumb"></span>
+        <!-- Clean Single-Row Filter + Reorder Toggle -->
+        <div class="px-4 pb-3 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            ${[
+              { id: 'all', label: '全部' },
+              { id: 'direct', label: '国内直连' },
+              { id: 'proxy', label: '需代理' },
+              { id: 'enabled', label: '已启用' }
+            ].map(f => {
+              const active = state.sourceFilter === f.id;
+              return `
+                <button type="button" data-src-filter="${f.id}" class="px-3 py-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors"
+                  style="background:${active ? 'var(--action-bg)' : 'transparent'}; color:${active ? 'var(--action-fg)' : 'var(--ink-secondary)'};">
+                  ${f.label}
                 </button>
+              `;
+            }).join('')}
+          </div>
+          <button type="button" id="src-toggle-reorder" class="px-2.5 py-1 rounded-full text-[11.5px] font-medium whitespace-nowrap flex items-center gap-1 shrink-0 pressable"
+            style="background:${state.sourceReorderMode ? 'var(--action-bg)' : 'transparent'}; color:${state.sourceReorderMode ? 'var(--action-fg)' : 'var(--ink-muted)'};">
+            <i data-lucide="arrow-up-down" class="w-3 h-3"></i>
+            <span>${state.sourceReorderMode ? '完成' : '排序'}</span>
+          </button>
+        </div>
+
+        <!-- Smooth Zero-Flicker Ping Progress Bar -->
+        <div id="src-ping-bar-wrap" class="px-4 pb-3 ${ping.active ? '' : 'hidden'}">
+          <div class="flex items-center justify-between text-[11px] ink-3 tnum mb-1.5 px-1">
+            <span class="flex items-center gap-1.5">${SPINNER_SVG_SM}<span>测速中</span></span>
+            <span id="src-ping-count">${ping.done} / ${ping.total}</span>
+          </div>
+          <div class="h-[2px] rounded-full recessed overflow-hidden">
+            <div id="src-ping-fill" class="h-full rounded-full transition-[width] duration-300 ease-out" style="width:${pingPct}%; background: var(--ink);"></div>
+          </div>
+        </div>
+
+        <div class="px-4">
+          <div id="src-list-box" class="surface-group rounded-[20px] overflow-hidden">
+            ${filtered.map((s, i) => `
+              ${i > 0 ? `<div class="h-[0.5px] ml-4" style="background: var(--hairline);"></div>` : ''}
+              <div class="src-row-item px-3.5 py-3 flex items-center justify-between gap-2.5 transition-all"
+                draggable="true" data-src-row-id="${s.id}">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                  ${state.sourceReorderMode ? `
+                    <span class="ink-3 cursor-grab active:cursor-grabbing shrink-0">
+                      <i data-lucide="grip-vertical" class="w-4 h-4"></i>
+                    </span>
+                  ` : ''}
+                  <button type="button" data-open-src-detail="${s.id}" class="min-w-0 flex-1 text-left pressable">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="text-[14px] font-medium ink truncate">${escapeHtml(s.name)}</span>
+                      <span class="text-[11px] ink-3 shrink-0">${s.region === 'CN_DIRECT' ? '直连' : '需代理'}</span>
+                    </div>
+                    <div class="mt-1 flex items-center gap-2 min-w-0">
+                      <span id="src-lat-${s.id}" class="shrink-0">${renderLatencyInline(s)}</span>
+                      <span class="text-[11.5px] ink-3 truncate">${escapeHtml(s.domain)}</span>
+                    </div>
+                  </button>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${state.sourceReorderMode ? `
+                    <button type="button" data-move-src="${s.id}|up" class="w-7 h-7 rounded-full recessed flex items-center justify-center ink-2 hover:ink pressable" title="上移">
+                      <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button type="button" data-move-src="${s.id}|down" class="w-7 h-7 rounded-full recessed flex items-center justify-center ink-2 hover:ink pressable" title="下移">
+                      <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                    </button>
+                  ` : `
+                    ${s.status === 'cf' ? `<button type="button" data-cf-unlock="${s.id}" class="h-7 px-2.5 rounded-full recessed text-[11px] font-medium ink pressable">验证 ↗</button>` : ''}
+                    <button type="button" data-toggle-src="${s.id}" class="mf-switch" data-checked="${s.enabled}">
+                      <span class="mf-switch-thumb"></span>
+                    </button>
+                  `}
+                </div>
               </div>
             `).join('')}
           </div>
@@ -2100,6 +2515,167 @@
         </div>
       </div>
     `;
+  }
+
+  // 7.9.1 DEDICATED SOURCE DETAIL SCREEN (Basic Info, Live Connectivity, Metrics & Full Search History)
+  function renderSourceDetail() {
+    const src = state.sources.find(s => s.id === state.sourceDetailId) || state.sources[0];
+    const hist = src.history || [];
+    const okRuns = hist.filter(h => h.status === 'ok');
+    const avgMs = okRuns.length
+      ? Math.round(okRuns.reduce((a, b) => a + b.ms, 0) / okRuns.length)
+      : (typeof src.latency === 'number' ? src.latency : null);
+    const totalResults = hist.reduce((a, b) => a + (b.count || 0), 0);
+    const successRate = hist.length ? Math.round((okRuns.length / hist.length) * 100) : (src.status === 'ok' ? 100 : 0);
+
+    return `
+      <div class="pb-10 min-h-full flex flex-col">
+        <header class="sticky top-0 z-20 frosted-bar hairline-b px-4 safe-top pb-3 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button type="button" id="sd-back" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink shrink-0 pressable">
+              <i data-lucide="arrow-left" class="w-[18px] h-[18px]"></i>
+            </button>
+            <div class="min-w-0">
+              <div class="text-[15.5px] font-semibold ink truncate">${escapeHtml(src.name)}</div>
+              <div class="text-[11.5px] ink-3 truncate">${escapeHtml(src.domain)}</div>
+            </div>
+          </div>
+          <button type="button" id="sd-toggle" class="mf-switch shrink-0" data-checked="${src.enabled}">
+            <span class="mf-switch-thumb"></span>
+          </button>
+        </header>
+
+        <div class="px-4 pt-4 space-y-5">
+          <!-- Connectivity & Quick Actions (Single Clean Surface) -->
+          <section class="surface-group rounded-[20px] p-4">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-[12px] ink-3">当前连通性</div>
+                <div id="sd-lat-slot" class="mt-1">${renderLatencyInline(src)}</div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                ${src.status === 'cf' ? `<button type="button" id="sd-cf-btn" class="h-8 px-3.5 rounded-full recessed text-[12px] font-medium ink pressable">去验证 ↗</button>` : ''}
+                <button type="button" id="sd-ping-btn" class="h-8 px-3.5 rounded-full btn-primary text-[12px] font-semibold pressable">立即测速</button>
+              </div>
+            </div>
+
+            <div class="h-[0.5px] my-3.5" style="background: var(--hairline);"></div>
+
+            <!-- 3-Column Typographic Metric Strip -->
+            <div class="grid grid-cols-3 text-center">
+              <div>
+                <div id="sd-avg-ms" class="text-[15px] font-semibold ink tnum">${avgMs !== null ? `${avgMs}ms` : '--'}</div>
+                <div class="text-[11px] ink-3 mt-0.5">平均耗时</div>
+              </div>
+              <div style="border-left: 0.5px solid var(--hairline); border-right: 0.5px solid var(--hairline);">
+                <div class="text-[15px] font-semibold ink tnum">${totalResults}</div>
+                <div class="text-[11px] ink-3 mt-0.5">历史命中</div>
+              </div>
+              <div>
+                <div class="text-[15px] font-semibold ink tnum">${successRate}%</div>
+                <div class="text-[11px] ink-3 mt-0.5">成功率</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Basic Info -->
+          <section>
+            <div class="px-2 mb-1.5 text-[12px] font-medium ink-3">基本信息</div>
+            <div class="surface-group rounded-[20px] overflow-hidden">
+              <div class="px-4 py-3 flex items-center justify-between text-[13.5px]">
+                <span class="ink-2">网络类型</span>
+                <span class="ink font-medium">${src.region === 'CN_DIRECT' ? '国内直连' : '需代理'}</span>
+              </div>
+              <div class="h-[0.5px] ml-4" style="background: var(--hairline);"></div>
+              <div class="px-4 py-3 flex items-center justify-between text-[13.5px]">
+                <span class="ink-2">当前优先级</span>
+                <span class="ink font-medium tnum">第 ${state.sources.findIndex(x => x.id === src.id) + 1} 位</span>
+              </div>
+              <div class="h-[0.5px] ml-4" style="background: var(--hairline);"></div>
+              <div class="px-4 py-3 flex items-center justify-between text-[13.5px]">
+                <span class="ink-2">来源类型</span>
+                <span class="ink font-medium">${src.builtin ? '内置规则' : '自定义导入'}</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Full Per-Source Search History -->
+          <section>
+            <div class="px-2 mb-1.5 flex items-center justify-between">
+              <span class="text-[12px] font-medium ink-3">历史搜索记录</span>
+              ${hist.length ? `<button type="button" id="sd-clear-hist" class="text-[12px] ink-3 hover:ink">清空</button>` : ''}
+            </div>
+            ${hist.length ? `
+              <div class="surface-group rounded-[20px] overflow-hidden">
+                ${hist.map((h, idx) => `
+                  ${idx > 0 ? `<div class="h-[0.5px] ml-4" style="background: var(--hairline);"></div>` : ''}
+                  <button type="button" data-sd-rerun="${escapeHtml(h.kw)}" class="w-full px-4 py-3 flex items-center justify-between gap-3 text-left pressable">
+                    <div class="min-w-0 flex-1">
+                      <div class="text-[13.5px] font-medium ink truncate">${escapeHtml(h.kw)}</div>
+                      <div class="text-[11.5px] ink-3 tnum mt-0.5">${h.time} · ${h.ms}ms</div>
+                    </div>
+                    <div class="shrink-0 text-right tnum">
+                      ${h.status === 'ok'
+                        ? `<span class="text-[12.5px] font-medium ${h.count > 0 ? 'ink' : 'ink-3'}">${h.count > 0 ? `${h.count} 条` : '无结果'}</span>`
+                        : `<span class="text-[12px] font-medium" style="color: ${h.status === 'cf' ? 'var(--sem-mid)' : 'var(--sem-err)'};">${h.status === 'cf' ? '待验证' : '超时'}</span>`}
+                    </div>
+                  </button>
+                `).join('')}
+              </div>
+            ` : `
+              <div class="surface-group rounded-[20px] py-10 text-center text-[12.5px] ink-3">暂无搜索记录</div>
+            `}
+          </section>
+        </div>
+      </div>
+    `;
+  }
+
+  // Refined Restrained Per-Source History Sheet (used from Search Results tab bar)
+  function openSourceHistorySheet(srcId) {
+    const src = state.sources.find(s => s.id === srcId);
+    if (!src) return;
+    const hist = src.history || [];
+    openSheet(`${src.name} · 历史记录`, `
+      <div class="pb-2">
+        <div class="flex items-center justify-between text-[12px] ink-3 mb-3 px-1">
+          <span>${escapeHtml(src.domain)} · ${src.region === 'CN_DIRECT' ? '直连' : '需代理'}</span>
+          ${renderLatencyInline(src)}
+        </div>
+        ${hist.length ? `
+          <div class="surface-group rounded-[18px] overflow-hidden">
+            ${hist.map((h, idx) => `
+              ${idx > 0 ? `<div class="h-[0.5px] ml-4" style="background: var(--hairline);"></div>` : ''}
+              <div class="px-4 py-3 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-[13.5px] font-medium ink truncate">${escapeHtml(h.kw)}</div>
+                  <div class="text-[11.5px] ink-3 tnum mt-0.5">${h.time} · ${h.ms}ms</div>
+                </div>
+                <span class="text-[12.5px] font-medium tnum shrink-0" style="color: ${h.status === 'ok' ? (h.count > 0 ? 'var(--ink)' : 'var(--ink-muted)') : h.status === 'cf' ? 'var(--sem-mid)' : 'var(--sem-err)'};">
+                  ${h.status === 'ok' ? (h.count > 0 ? `${h.count} 条` : '无结果') : h.status === 'cf' ? '待验证' : '超时'}
+                </span>
+              </div>
+            `).join('')}
+          </div>
+        ` : `<div class="text-center py-8 text-[12.5px] ink-3">暂无搜索记录</div>`}
+        <div class="mt-3.5 flex gap-2">
+          <button type="button" id="sh-open-detail" class="flex-1 h-9 rounded-full recessed text-[12.5px] font-medium ink pressable">查看源详情</button>
+          <button type="button" id="sh-toggle" class="flex-1 h-9 rounded-full ${src.enabled ? 'recessed' : 'btn-primary'} text-[12.5px] font-semibold pressable" style="${src.enabled ? 'color: var(--sem-err);' : ''}">
+            ${src.enabled ? '关闭此源' : '启用此源'}
+          </button>
+        </div>
+      </div>
+    `);
+    $('sh-open-detail').onclick = () => {
+      closeSheet();
+      openSourceDetail(src.id);
+    };
+    $('sh-toggle').onclick = () => {
+      src.enabled = !src.enabled;
+      closeSheet();
+      showToast(src.enabled ? `已启用 ${src.name}` : `已关闭 ${src.name}`);
+      render();
+    };
   }
 
   // 7.10 SETTINGS (Rich Visual & Glass Customization Options + Flagship Hairline Craft)
@@ -2144,6 +2720,7 @@
               ${row({ id: 'set-skin', icon: 'palette', title: '主题皮肤', value: skinObj.name })}
               ${row({ id: 'set-glass', icon: 'sparkles', title: '玻璃模糊材质', value: glassLabel })}
               ${row({ id: 'set-ambient', icon: 'sun', title: '动态氛围背景', type: 'switch', checked: state.ambientGlow })}
+              ${row({ id: 'set-player-ambient', icon: 'clapperboard', title: '播放器氛围取色', type: 'switch', checked: state.playerAmbientGlow })}
               ${row({ id: 'set-motion', icon: 'wind', title: '减弱动态效果', type: 'switch', checked: state.reduceMotion })}
             </div>
           </section>
@@ -2330,11 +2907,18 @@
     else if (route.screen === 'player') html = renderPlayer();
     else if (route.screen === 'library') html = renderLibrary();
     else if (route.screen === 'sources') html = renderSources();
+    else if (route.screen === 'source-detail') html = renderSourceDetail();
     else if (route.screen === 'settings') html = renderSettings();
 
-    const animClass = state.navAnim === 'push' ? 'anim-push' : state.navAnim === 'pop' ? 'anim-pop' : state.navAnim === 'viewer' ? 'anim-viewer' : 'anim-fade';
+    const prevScroll = state.navAnim === 'none' ? vp.scrollTop : 0;
+    const animClass = state.navAnim === 'push' ? 'anim-push'
+      : state.navAnim === 'pop' ? 'anim-pop'
+      : state.navAnim === 'viewer' ? 'anim-viewer'
+      : state.navAnim === 'fade' ? 'anim-fade'
+      : '';
     vp.innerHTML = `<div class="${animClass} ${route.screen === 'image-viewer' ? 'h-full' : 'min-h-full'}">${html}</div>`;
-    state.navAnim = 'fade';
+    if (state.navAnim === 'none') vp.scrollTop = prevScroll;
+    state.navAnim = 'none';
 
     applyTheme();
     bindScreenEvents(route.screen);
@@ -2350,7 +2934,89 @@
       if (state.searchHistory.length > 10) state.searchHistory.pop();
     }
     state.activeSourceTab = '全部';
+    const enabled = state.sources.filter(s => s.enabled);
+    state.searchProgress = { active: true, done: 0, total: enabled.length, found: 0 };
+    state.sourceSearchState = {};
+    enabled.forEach(s => { state.sourceSearchState[s.name] = { status: 'searching', count: 0, ms: 0 }; });
     navigateTo('search-results', { replace: currentRoute().screen === 'search-entry', anim: 'push' });
+
+    const kwLabel = state.query || '全部资源';
+    enabled.forEach((s, idx) => {
+      const delay = 220 + idx * 160 + Math.floor(Math.random() * 100);
+      setTimeout(() => {
+        const nowStr = '刚刚';
+        if (s.status === 'timeout') {
+          state.sourceSearchState[s.name] = { status: 'timeout', count: 0, ms: 8000, error: s.lastError || '连接超时 (8000ms)' };
+          s.history = [{ kw: kwLabel, count: 0, ms: 8000, status: 'timeout', time: nowStr }, ...(s.history || [])].slice(0, 8);
+        } else if (s.status === 'cf') {
+          state.sourceSearchState[s.name] = { status: 'cf', count: 0, ms: 520, error: '需要通过 Cloudflare 验证' };
+          s.history = [{ kw: kwLabel, count: 0, ms: 520, status: 'cf', time: nowStr }, ...(s.history || [])].slice(0, 8);
+        } else {
+          const cnt = RESOURCES.filter(r => r.source === s.name).length;
+          const ms = s.latency || (160 + Math.floor(Math.random() * 300));
+          state.sourceSearchState[s.name] = { status: cnt > 0 ? 'ok' : 'empty', count: cnt, ms };
+          state.searchProgress.found += cnt;
+          s.history = [{ kw: kwLabel, count: cnt, ms, status: 'ok', time: nowStr }, ...(s.history || [])].slice(0, 8);
+        }
+        state.searchProgress.done += 1;
+
+        if (currentRoute().screen === 'search-results') {
+          // Zero-flicker in-place DOM updates while searching
+          const pct = Math.min(100, Math.round((state.searchProgress.done / state.searchProgress.total) * 100));
+          const txt = $('sr-prog-text'), fnd = $('sr-prog-found'), bar = $('sr-prog-bar');
+          if (txt) txt.textContent = `搜索中 ${state.searchProgress.done}/${state.searchProgress.total}`;
+          if (fnd) fnd.textContent = `${state.searchProgress.found} 条`;
+          if (bar) bar.style.width = `${pct}%`;
+          const badge = $(`sr-tab-badge-${s.id}`);
+          if (badge) badge.innerHTML = renderSearchTabBadge(s.name);
+        }
+
+        if (state.searchProgress.done >= state.searchProgress.total) {
+          state.searchProgress.active = false;
+          // Single quiet final sync to apply smart tab ordering (empty & failed to tail)
+          setTimeout(() => {
+            if (currentRoute().screen === 'search-results') render();
+          }, 180);
+        }
+      }, delay);
+    });
+  }
+
+  function bindHorizontalSwipe(el, onLeft, onRight) {
+    if (!el) return;
+    let startX = 0, startY = 0, tracking = false, draggingX = false;
+    el.onpointerdown = (e) => {
+      if (e.target.closest('button, input, a')) return;
+      startX = e.clientX; startY = e.clientY; tracking = true; draggingX = false;
+      el.style.transition = 'none';
+    };
+    el.onpointermove = (e) => {
+      if (!tracking) return;
+      const dx = e.clientX - startX;
+      const dy = Math.abs(e.clientY - startY);
+      if (!draggingX && Math.abs(dx) > 10 && dy < Math.abs(dx)) draggingX = true;
+      if (draggingX) {
+        const damp = Math.max(-44, Math.min(44, dx * 0.28));
+        el.style.transform = `translateX(${damp}px)`;
+      }
+    };
+    const finish = (e) => {
+      if (!tracking) return;
+      tracking = false;
+      const dx = e.clientX - startX;
+      const dy = Math.abs(e.clientY - startY);
+      if (draggingX && Math.abs(dx) > 48 && dy < 54) {
+        el.style.transform = '';
+        if (dx < 0) onLeft();
+        else onRight();
+      } else {
+        el.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+        el.style.transform = 'translateX(0)';
+      }
+      draggingX = false;
+    };
+    el.onpointerup = finish;
+    el.onpointercancel = finish;
   }
 
   function bindScreenEvents(screen) {
@@ -2398,9 +3064,71 @@
           onSelect: (v) => { state.resultSort = v; render(); }
         });
       };
-      vp.querySelectorAll('[data-src-tab]').forEach(el => { el.onclick = () => { state.activeSourceTab = el.getAttribute('data-src-tab'); render(); }; });
+      vp.querySelectorAll('[data-src-tab]').forEach(el => {
+        el.onclick = () => {
+          const nextTab = el.getAttribute('data-src-tab');
+          if (nextTab === state.activeSourceTab) return;
+          const allTabs = getActiveSearchTabs();
+          state.tabSlideDir = allTabs.indexOf(nextTab) > allTabs.indexOf(state.activeSourceTab) ? 1 : -1;
+          state.activeSourceTab = nextTab;
+          render();
+        };
+      });
       vp.querySelectorAll('[data-open-detail]').forEach(el => { el.onclick = () => openDetail(el.getAttribute('data-open-detail')); });
       vp.querySelectorAll('[data-peek-files]').forEach(el => { el.onclick = () => openQuickPeekFiles(el.getAttribute('data-peek-files')); });
+      vp.querySelectorAll('[data-open-src-history]').forEach(el => { el.onclick = () => openSourceHistorySheet(el.getAttribute('data-open-src-history')); });
+
+      const disAllBtn = $('sr-disable-all-failed');
+      if (disAllBtn) disAllBtn.onclick = () => {
+        let cnt = 0;
+        state.sources.forEach(s => {
+          if (s.enabled && ['timeout', 'error', 'cf'].includes(getSourceStateForTab(s.name).status)) {
+            s.enabled = false; cnt++;
+          }
+        });
+        showToast(`已关闭 ${cnt} 个异常搜索源`);
+        render();
+      };
+      vp.querySelectorAll('[data-sr-disable-src]').forEach(el => {
+        el.onclick = () => {
+          const s = state.sources.find(x => x.id === el.getAttribute('data-sr-disable-src'));
+          if (s) { s.enabled = false; state.activeSourceTab = '全部'; showToast(`已关闭 ${s.name}`); render(); }
+        };
+      });
+      vp.querySelectorAll('[data-sr-retry-src]').forEach(el => {
+        el.onclick = () => {
+          const s = state.sources.find(x => x.id === el.getAttribute('data-sr-retry-src'));
+          if (!s) return;
+          state.sourceSearchState[s.name] = { status: 'searching', count: 0, ms: 0 };
+          render();
+          setTimeout(() => {
+            s.status = 'ok'; s.latency = 245;
+            state.sourceSearchState[s.name] = { status: 'empty', count: 0, ms: 245 };
+            showToast(`${s.name} 已连通 (245ms)`);
+            render();
+          }, 520);
+        };
+      });
+      vp.querySelectorAll('[data-sr-cf-verify]').forEach(el => {
+        el.onclick = () => {
+          const s = state.sources.find(x => x.id === el.getAttribute('data-sr-cf-verify'));
+          if (!s) return;
+          s.status = 'ok'; s.latency = 312;
+          const cnt = RESOURCES.filter(r => r.source === s.name).length;
+          state.sourceSearchState[s.name] = { status: cnt > 0 ? 'ok' : 'empty', count: cnt, ms: 312 };
+          showToast(`${s.name} 已通过验证`);
+          render();
+        };
+      });
+
+      const tabs = getActiveSearchTabs();
+      bindHorizontalSwipe($('sr-swipe-area'), () => {
+        const idx = tabs.indexOf(state.activeSourceTab);
+        if (idx >= 0 && idx < tabs.length - 1) { state.tabSlideDir = 1; state.activeSourceTab = tabs[idx + 1]; render(); }
+      }, () => {
+        const idx = tabs.indexOf(state.activeSourceTab);
+        if (idx > 0) { state.tabSlideDir = -1; state.activeSourceTab = tabs[idx - 1]; render(); }
+      });
     }
 
     if (screen === 'detail') {
@@ -2469,6 +3197,12 @@
       const prev = $('iv-prev'); if (prev) prev.onclick = (e) => { e.stopPropagation(); switchViewerPhoto(state.viewerIndex - 1); };
       const next = $('iv-next'); if (next) next.onclick = (e) => { e.stopPropagation(); switchViewerPhoto(state.viewerIndex + 1); };
       vp.querySelectorAll('[data-iv-pick]').forEach(btn => { btn.onclick = (e) => { e.stopPropagation(); switchViewerPhoto(Number(btn.getAttribute('data-iv-pick'))); }; });
+      const ivRetry = $('iv-retry');
+      if (ivRetry) ivRetry.onclick = (e) => {
+        e.stopPropagation();
+        state.ivError = false; state.ivLoading = true; render();
+        setTimeout(() => { state.ivLoading = false; render(); }, 320);
+      };
       $('iv-save').onclick = () => showToast('原图已保存到相册');
     }
 
@@ -2478,9 +3212,19 @@
       const dur = (curFile && curFile.durationSec) || res.durationSec || 3600;
       $('pl-back').onclick = goBack;
       $('pl-pip').onclick = () => showToast('已开启画中画');
-      $('pl-toggle').onclick = () => { state.isPlaying = !state.isPlaying; render(); };
-      $('pl-rw').onclick = () => { state.progressSec = Math.max(0, state.progressSec - 10); syncScrubDOM('pl', state.progressSec, dur); };
-      $('pl-fw').onclick = () => { state.progressSec = Math.min(dur, state.progressSec + 10); syncScrubDOM('pl', state.progressSec, dur); };
+      const plToggle = $('pl-toggle'); if (plToggle) plToggle.onclick = () => { state.isPlaying = !state.isPlaying; render(); };
+      const plRw = $('pl-rw'); if (plRw) plRw.onclick = () => { state.progressSec = Math.max(0, state.progressSec - 10); syncScrubDOM('pl', state.progressSec, dur); };
+      const plFw = $('pl-fw'); if (plFw) plFw.onclick = () => { state.progressSec = Math.min(dur, state.progressSec + 10); syncScrubDOM('pl', state.progressSec, dur); };
+      const plErrRetry = $('pl-err-retry'); if (plErrRetry) plErrRetry.onclick = () => {
+        state.playerDemoState = 'buffering'; render();
+        setTimeout(() => { state.playerDemoState = 'playing'; state.isPlaying = true; render(); }, 650);
+      };
+      const plErrExt = $('pl-err-ext'); if (plErrExt) plErrExt.onclick = () => showToast('已调用外部播放器');
+      const plCycle = $('pl-cycle-demo'); if (plCycle) plCycle.onclick = () => {
+        const order = ['playing', 'buffering', 'error'];
+        state.playerDemoState = order[(order.indexOf(state.playerDemoState) + 1) % order.length];
+        render();
+      };
       $('pl-scrub').oninput = (e) => { state.progressSec = Number(e.target.value); syncScrubDOM('pl', state.progressSec, dur); };
       $('pl-fullscreen').onclick = () => { state.fullscreen = true; renderFullscreen(); };
       $('pl-speed').onclick = (e) => { e.stopPropagation(); state.speedMenuOpen = !state.speedMenuOpen; render(); };
@@ -2522,7 +3266,23 @@
     }
 
     if (screen === 'library') {
-      vp.querySelectorAll('[data-lib-tab]').forEach(el => { el.onclick = () => { state.libraryTab = el.getAttribute('data-lib-tab'); render(); }; });
+      const libOrder = ['favorites', 'downloads', 'history'];
+      vp.querySelectorAll('[data-lib-tab]').forEach(el => {
+        el.onclick = () => {
+          const nextTab = el.getAttribute('data-lib-tab');
+          if (nextTab === state.libraryTab) return;
+          state.tabSlideDir = libOrder.indexOf(nextTab) > libOrder.indexOf(state.libraryTab) ? 1 : -1;
+          state.libraryTab = nextTab;
+          render();
+        };
+      });
+      bindHorizontalSwipe($('lib-swipe-area'), () => {
+        const idx = libOrder.indexOf(state.libraryTab);
+        if (idx < libOrder.length - 1) { state.tabSlideDir = 1; state.libraryTab = libOrder[idx + 1]; render(); }
+      }, () => {
+        const idx = libOrder.indexOf(state.libraryTab);
+        if (idx > 0) { state.tabSlideDir = -1; state.libraryTab = libOrder[idx - 1]; render(); }
+      });
       vp.querySelectorAll('[data-open-detail]').forEach(el => { el.onclick = () => openDetail(el.getAttribute('data-open-detail')); });
       vp.querySelectorAll('[data-play-direct]').forEach(el => { el.onclick = () => openPlayer(el.getAttribute('data-play-direct')); });
       vp.querySelectorAll('[data-play-dl]').forEach(el => { el.onclick = () => { const [rid, fid] = el.getAttribute('data-play-dl').split('|'); openPlayer(rid, fid); }; });
@@ -2587,12 +3347,185 @@
     if (screen === 'sources') {
       $('src-add-btn').onclick = openImportSourcesWizard;
       $('src-guide-btn').onclick = openSourcesGuideSheet;
-      $('src-ping-all').onclick = () => {
-        state.testingSources = true; render();
-        setTimeout(() => { state.sources.forEach(s => { if (s.enabled) s.latency = 95 + Math.floor(Math.random() * 180); }); state.testingSources = false; showToast('测速完成'); render(); }, 600);
+      $('src-toggle-reorder').onclick = () => { state.sourceReorderMode = !state.sourceReorderMode; render(); };
+      $('src-more-btn').onclick = () => {
+        openOptionPicker({
+          title: '搜索源管理',
+          selectedValue: '',
+          options: [
+            { value: 'sort_latency', label: '按测速延迟自动排序', desc: '响应最快的源排在最前，超时源置底', icon: 'arrow-up-narrow-wide' },
+            { value: 'disable_timeout', label: '一键关闭超时/异常源', desc: '避免搜索时拖慢整体进度', icon: 'wifi-off' },
+            { value: 'direct_only', label: '仅开启国内直连源', desc: '关闭需代理的境外站点', icon: 'globe' },
+            { value: 'enable_all', label: '全部开启', icon: 'check-circle-2' }
+          ],
+          onSelect: (v) => {
+            if (v === 'sort_latency') {
+              state.sources.sort((a, b) => {
+                const score = (x) => x.status === 'ok' && typeof x.latency === 'number' ? x.latency : (x.status === 'cf' ? 90000 : 99999);
+                return score(a) - score(b);
+              });
+              showToast('已按测速延迟自动排序');
+            } else if (v === 'disable_timeout') {
+              let c = 0;
+              state.sources.forEach(s => { if (s.enabled && (s.status === 'timeout' || s.status === 'error')) { s.enabled = false; c++; } });
+              showToast(c ? `已关闭 ${c} 个超时/异常源` : '当前没有超时源');
+            } else if (v === 'direct_only') {
+              state.sources.forEach(s => { s.enabled = s.region === 'CN_DIRECT'; });
+              showToast('已切换为仅开国内直连源');
+            } else if (v === 'enable_all') {
+              state.sources.forEach(s => { s.enabled = true; });
+              showToast('已开启全部搜索源');
+            }
+            render();
+          }
+        });
       };
-      vp.querySelectorAll('[data-toggle-src]').forEach(el => { el.onclick = () => { const src = state.sources.find(s => s.id === el.getAttribute('data-toggle-src')); if (src) { src.enabled = !src.enabled; render(); } }; });
-      vp.querySelectorAll('[data-cf-unlock]').forEach(el => { el.onclick = () => { const src = state.sources.find(s => s.id === el.getAttribute('data-cf-unlock')); if (src) { src.status = 'ok'; src.latency = 178; showToast(`${src.name} 已通过验证`); render(); } }; });
+
+      $('src-ping-all').onclick = () => {
+        if (state.pingProgress.active) return;
+        const targets = state.sources.filter(s => s.enabled);
+        if (!targets.length) { showToast('请先启用至少一个搜索源'); return; }
+        state.pingProgress = { active: true, done: 0, total: targets.length };
+        targets.forEach(s => { s.status = 'testing'; });
+
+        // Zero-flicker in-place DOM initialization for ping
+        const barWrap = $('src-ping-bar-wrap'), fill = $('src-ping-fill'), cnt = $('src-ping-count'), btnIn = $('src-ping-btn-inner');
+        if (barWrap) barWrap.classList.remove('hidden');
+        if (fill) fill.style.width = '4%';
+        if (cnt) cnt.textContent = `0 / ${targets.length}`;
+        if (btnIn) btnIn.innerHTML = `${SPINNER_SVG_SM}<span class="tnum">0/${targets.length}</span>`;
+        targets.forEach(s => {
+          const slot = $(`src-lat-${s.id}`);
+          if (slot) slot.innerHTML = renderLatencyInline(s);
+        });
+
+        targets.forEach((s, idx) => {
+          setTimeout(() => {
+            if (s.id === 's6') {
+              s.status = 'cf'; s.latency = null;
+            } else if (s.id === 's8') {
+              s.status = 'timeout'; s.latency = null; s.lastError = '连接超时 (8000ms)';
+            } else {
+              s.status = 'ok';
+              const base = s.region === 'CN_DIRECT' ? 110 : 360;
+              s.latency = base + Math.floor(Math.random() * (s.id === 's4' ? 1350 : 480));
+            }
+            state.pingProgress.done += 1;
+            const d = state.pingProgress.done, t = state.pingProgress.total;
+            const pct = Math.min(100, Math.round((d / t) * 100));
+
+            if (currentRoute().screen === 'sources') {
+              const slot = $(`src-lat-${s.id}`);
+              if (slot) slot.innerHTML = renderLatencyInline(s);
+              if ($('src-ping-fill')) $('src-ping-fill').style.width = `${pct}%`;
+              if ($('src-ping-count')) $('src-ping-count').textContent = `${d} / ${t}`;
+              if ($('src-ping-btn-inner')) $('src-ping-btn-inner').innerHTML = `${SPINNER_SVG_SM}<span class="tnum">${d}/${t}</span>`;
+            }
+
+            if (d >= t) {
+              state.pingProgress.active = false;
+              showToast('测速完成');
+              setTimeout(() => {
+                if (currentRoute().screen === 'sources') {
+                  if ($('src-ping-bar-wrap')) $('src-ping-bar-wrap').classList.add('hidden');
+                  if ($('src-ping-btn-inner')) $('src-ping-btn-inner').innerHTML = '<i data-lucide="gauge" class="w-3.5 h-3.5"></i><span>测速</span>';
+                  if (window.lucide) lucide.createIcons();
+                }
+              }, 260);
+            }
+          }, 220 + idx * 165);
+        });
+      };
+
+      vp.querySelectorAll('[data-src-filter]').forEach(el => {
+        el.onclick = () => { state.sourceFilter = el.getAttribute('data-src-filter'); render(); };
+      });
+      vp.querySelectorAll('[data-toggle-src]').forEach(el => {
+        el.onclick = () => { const src = state.sources.find(s => s.id === el.getAttribute('data-toggle-src')); if (src) { src.enabled = !src.enabled; render(); } };
+      });
+      vp.querySelectorAll('[data-cf-unlock]').forEach(el => {
+        el.onclick = () => { const src = state.sources.find(s => s.id === el.getAttribute('data-cf-unlock')); if (src) { src.status = 'ok'; src.latency = 278; showToast(`${src.name} 已通过验证`); render(); } };
+      });
+      vp.querySelectorAll('[data-open-src-detail]').forEach(el => {
+        el.onclick = () => openSourceDetail(el.getAttribute('data-open-src-detail'));
+      });
+      vp.querySelectorAll('[data-move-src]').forEach(el => {
+        el.onclick = () => {
+          const [id, dir] = el.getAttribute('data-move-src').split('|');
+          const idx = state.sources.findIndex(x => x.id === id);
+          if (idx < 0) return;
+          const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
+          if (targetIdx < 0 || targetIdx >= state.sources.length) return;
+          const [moved] = state.sources.splice(idx, 1);
+          state.sources.splice(targetIdx, 0, moved);
+          render();
+        };
+      });
+
+      // HTML5 Drag-and-Drop Reordering
+      let dragSrcId = null;
+      vp.querySelectorAll('[data-src-row-id]').forEach(rowEl => {
+        rowEl.ondragstart = (e) => {
+          dragSrcId = rowEl.getAttribute('data-src-row-id');
+          rowEl.setAttribute('data-dragging', 'true');
+          e.dataTransfer.effectAllowed = 'move';
+        };
+        rowEl.ondragend = () => {
+          rowEl.removeAttribute('data-dragging');
+          vp.querySelectorAll('[data-drag-over]').forEach(x => x.removeAttribute('data-drag-over'));
+        };
+        rowEl.ondragover = (e) => {
+          e.preventDefault();
+          rowEl.setAttribute('data-drag-over', 'true');
+        };
+        rowEl.ondragleave = () => { rowEl.removeAttribute('data-drag-over'); };
+        rowEl.ondrop = (e) => {
+          e.preventDefault();
+          rowEl.removeAttribute('data-drag-over');
+          const targetId = rowEl.getAttribute('data-src-row-id');
+          if (!dragSrcId || dragSrcId === targetId) return;
+          const fromIdx = state.sources.findIndex(x => x.id === dragSrcId);
+          const toIdx = state.sources.findIndex(x => x.id === targetId);
+          if (fromIdx < 0 || toIdx < 0) return;
+          const [moved] = state.sources.splice(fromIdx, 1);
+          state.sources.splice(toIdx, 0, moved);
+          showToast(`已调整 ${moved.name} 优先级`);
+          render();
+        };
+      });
+    }
+
+    if (screen === 'source-detail') {
+      const src = state.sources.find(s => s.id === state.sourceDetailId) || state.sources[0];
+      $('sd-back').onclick = goBack;
+      $('sd-toggle').onclick = () => {
+        src.enabled = !src.enabled;
+        $('sd-toggle').setAttribute('data-checked', String(src.enabled));
+        showToast(src.enabled ? `已启用 ${src.name}` : `已关闭 ${src.name}`);
+      };
+      const cfBtn = $('sd-cf-btn');
+      if (cfBtn) cfBtn.onclick = () => {
+        src.status = 'ok'; src.latency = 264;
+        showToast(`${src.name} 已通过验证`);
+        render();
+      };
+      $('sd-ping-btn').onclick = () => {
+        src.status = 'testing';
+        const slot = $('sd-lat-slot');
+        if (slot) slot.innerHTML = renderLatencyInline(src);
+        setTimeout(() => {
+          src.status = 'ok';
+          src.latency = (src.region === 'CN_DIRECT' ? 115 : 340) + Math.floor(Math.random() * 210);
+          if ($('sd-lat-slot')) $('sd-lat-slot').innerHTML = renderLatencyInline(src);
+          if ($('sd-avg-ms')) $('sd-avg-ms').textContent = `${src.latency}ms`;
+          showToast(`测速 ${src.latency}ms`);
+        }, 420);
+      };
+      const clrHist = $('sd-clear-hist');
+      if (clrHist) clrHist.onclick = () => { src.history = []; render(); };
+      vp.querySelectorAll('[data-sd-rerun]').forEach(el => {
+        el.onclick = () => runSearch(el.getAttribute('data-sd-rerun'));
+      });
     }
 
     if (screen === 'settings') {
@@ -2629,6 +3562,7 @@
         });
       };
       $('set-ambient').onclick = () => { state.ambientGlow = !state.ambientGlow; render(); };
+      $('set-player-ambient').onclick = () => { state.playerAmbientGlow = !state.playerAmbientGlow; render(); };
       $('set-motion').onclick = () => { state.reduceMotion = !state.reduceMotion; applyTheme(); render(); };
       $('set-clip').onclick = () => { state.clipboardAutoDetect = !state.clipboardAutoDetect; render(); };
       $('set-adfilter').onclick = () => { state.filterAdFiles = !state.filterAdFiles; render(); };

@@ -41,6 +41,8 @@ data class VideoPlayerUiState(
     val isPreparing: Boolean = true,
     val errorMessage: String? = null,
     val playerState: PlayerState = PlayerState(),
+    val activeEngineType: PlayerEngineType = PlayerEngineType.LIBMPV,
+    val playerAmbientGlow: Boolean = true,
     val playlist: List<TorrentFileEntry> = emptyList(),
     val skipIntroSec: Int = 0,
     val activeOpChapter: ChapterInfo? = null,
@@ -73,17 +75,23 @@ class VideoPlayerViewModel @Inject constructor(
 
     fun activeEngine(): PlayerEngine? = engine
 
-    fun load(infoHash: String, fileIndex: Int) {
+    fun load(infoHash: String, fileIndex: Int, forceReload: Boolean = false) {
         val hash = infoHash.trim().lowercase()
         val key = "$hash:$fileIndex"
-        if (currentLoadedKey == key && engine != null) return
+        if (!forceReload && currentLoadedKey == key && engine != null) return
         currentLoadedKey = key
 
         _uiState.update { it.copy(infoHash = hash, fileIndex = fileIndex, isPreparing = true, errorMessage = null) }
 
         viewModelScope.launch {
             val prefs = preferencesRepository.preferences.first()
-            _uiState.update { it.copy(skipIntroSec = prefs.skipIntroSec) }
+            _uiState.update {
+                it.copy(
+                    skipIntroSec = prefs.skipIntroSec,
+                    activeEngineType = prefs.playerEngine,
+                    playerAmbientGlow = prefs.playerAmbientGlow,
+                )
+            }
 
             val magnetUri = InfoHashNormalizer.toMagnetUri(hash)
             val meta = metadataOrchestrator.resolve(hash, magnetUri, requireFileTree = true).getOrNull()
@@ -152,6 +160,19 @@ class VideoPlayerViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    fun switchEngineAndRetry() {
+        val current = _uiState.value
+        val next = if (current.activeEngineType == PlayerEngineType.LIBMPV) {
+            PlayerEngineType.MEDIA3
+        } else {
+            PlayerEngineType.LIBMPV
+        }
+        viewModelScope.launch {
+            preferencesRepository.setPlayerEngine(next)
+            load(current.infoHash, current.fileIndex, forceReload = true)
         }
     }
 

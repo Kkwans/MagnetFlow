@@ -12,19 +12,23 @@ import com.magnetflow.core.database.entity.DownloadTaskEntity
 import com.magnetflow.core.database.entity.PlaybackHistoryEntity
 import com.magnetflow.core.database.entity.SearchHistoryEntity
 import com.magnetflow.core.database.entity.SearchSourceEntity
+import com.magnetflow.core.database.entity.SourceSearchLogEntity
 import com.magnetflow.core.database.entity.TorrentMetadataCacheEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SearchSourceDao {
-    @Query("SELECT * FROM search_sources ORDER BY priority DESC, name ASC")
+    @Query("SELECT * FROM search_sources ORDER BY sortOrder ASC, priority DESC, name ASC")
     fun observeAll(): Flow<List<SearchSourceEntity>>
 
-    @Query("SELECT * FROM search_sources ORDER BY priority DESC, name ASC")
+    @Query("SELECT * FROM search_sources ORDER BY sortOrder ASC, priority DESC, name ASC")
     suspend fun getAll(): List<SearchSourceEntity>
 
     @Query("SELECT * FROM search_sources WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): SearchSourceEntity?
+
+    @Query("SELECT * FROM search_sources WHERE id = :id LIMIT 1")
+    fun observeById(id: String): Flow<SearchSourceEntity?>
 
     @Query("SELECT COUNT(*) FROM search_sources")
     suspend fun count(): Int
@@ -38,11 +42,24 @@ interface SearchSourceDao {
     @Query("UPDATE search_sources SET enabled = :enabled, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setEnabled(id: String, enabled: Boolean, updatedAt: Long)
 
+    @Query("UPDATE search_sources SET enabled = :enabled, updatedAt = :updatedAt WHERE id IN (:ids)")
+    suspend fun setEnabledByIds(ids: List<String>, enabled: Boolean, updatedAt: Long)
+
     @Query("UPDATE search_sources SET enabled = :enabled, updatedAt = :updatedAt WHERE accessRegion = :region")
     suspend fun setEnabledByRegion(region: String, enabled: Boolean, updatedAt: Long)
 
     @Query("UPDATE search_sources SET enabled = :enabled, updatedAt = :updatedAt")
     suspend fun setAllEnabled(enabled: Boolean, updatedAt: Long)
+
+    @Query("UPDATE search_sources SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: String, sortOrder: Int)
+
+    @Transaction
+    suspend fun updateSortOrders(orderedIds: List<String>) {
+        orderedIds.forEachIndexed { index, id ->
+            updateSortOrder(id, index)
+        }
+    }
 
     @Query("UPDATE search_sources SET latencyMs = :latencyMs, status = :status, activeMirror = :activeMirror, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateHealth(
@@ -52,6 +69,30 @@ interface SearchSourceDao {
         activeMirror: String,
         updatedAt: Long,
     )
+}
+
+@Dao
+interface SourceSearchLogDao {
+    @Query("SELECT * FROM source_search_logs WHERE sourceId = :sourceId ORDER BY timestamp DESC LIMIT :limit")
+    fun observeBySource(sourceId: String, limit: Int = 20): Flow<List<SourceSearchLogEntity>>
+
+    @Insert
+    suspend fun insert(log: SourceSearchLogEntity)
+
+    @Query(
+        "DELETE FROM source_search_logs WHERE sourceId = :sourceId AND id NOT IN " +
+            "(SELECT id FROM source_search_logs WHERE sourceId = :sourceId ORDER BY timestamp DESC LIMIT :keep)",
+    )
+    suspend fun pruneToLatest(sourceId: String, keep: Int = 20)
+
+    @Query("DELETE FROM source_search_logs WHERE sourceId = :sourceId")
+    suspend fun clearForSource(sourceId: String)
+
+    @Transaction
+    suspend fun recordLog(log: SourceSearchLogEntity, keep: Int = 20) {
+        insert(log)
+        pruneToLatest(log.sourceId, keep)
+    }
 }
 
 @Dao

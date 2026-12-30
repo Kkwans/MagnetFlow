@@ -36,23 +36,29 @@ class BuiltInSourcesSeeder @Inject constructor(
     ): Int {
         val raw = inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         val bundle = json.decodeFromString<SourcesBundleV2>(raw)
-        val entities = bundle.sources.map { source ->
+        val existing = searchSourceDao.getAll().associateBy { it.id }
+
+        val merged = bundle.sources.mapIndexed { index, source ->
+            val prev = existing[source.id]
             SearchSourceEntity(
                 id = source.id,
                 name = source.name,
-                enabled = source.enabled,
+                enabled = prev?.enabled ?: source.enabled,
                 priority = source.priority,
+                sortOrder = prev?.sortOrder ?: index,
                 tagsJson = json.encodeToString(source.tags),
                 ruleJson = json.encodeToString<SearchSourceV2>(source),
-                activeMirror = source.mirrors.firstOrNull().orEmpty(),
-                latencyMs = null,
-                status = SourceStatus.UNKNOWN.name,
+                activeMirror = prev?.activeMirror?.takeIf { it.isNotBlank() }
+                    ?: source.mirrors.firstOrNull().orEmpty(),
+                latencyMs = prev?.latencyMs,
+                status = prev?.status ?: SourceStatus.UNKNOWN.name,
                 accessRegion = source.accessRegion.name,
                 subscriptionUrl = bundle.subscriptionMeta.updateUrl.ifBlank { null },
-                updatedAt = nowMs,
+                updatedAt = if (prev != null) prev.updatedAt else nowMs,
             )
         }
-        return searchSourceDao.insertAllIgnore(entities).count { it != -1L }
+        searchSourceDao.upsertAll(merged)
+        return merged.count { it.id !in existing }
     }
 
     companion object {

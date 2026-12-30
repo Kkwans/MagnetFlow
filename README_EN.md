@@ -6,7 +6,7 @@
 
 Built-in multi-source search, embedded BitTorrent engine, dual video players, and adaptive tablet split workspaces — ready to install and use.
 
-[v1.0.0-rc.1 Prerelease](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.1) · [Download APK](https://github.com/Kkwans/MagnetFlow/releases/download/v1.0.0-rc.1/MagnetFlow-v1.0.0-rc.1-arm64-x86_64.apk) · [Quick Start](#quick-start) · [Build from Source](#build-from-source) · [简体中文](README.md)
+[v1.0.0-rc.2 Prerelease](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.2) · [Download APK](https://github.com/Kkwans/MagnetFlow/releases/download/v1.0.0-rc.2/MagnetFlow-v1.0.0-rc.2-arm64-x86_64.apk) · [Quick Start](#quick-start) · [Build from Source](#build-from-source) · [简体中文](README.md)
 
 </div>
 
@@ -36,9 +36,9 @@ Built-in multi-source search, embedded BitTorrent engine, dual video players, an
 
 ### 1. Install the APK
 
-Download `MagnetFlow-v1.0.0-rc.1-arm64-x86_64.apk` from the [v1.0.0-rc.1 prerelease](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.1).
+Download `MagnetFlow-v1.0.0-rc.2-arm64-x86_64.apk` from the [v1.0.0-rc.2 prerelease](https://github.com/Kkwans/MagnetFlow/releases/tag/v1.0.0-rc.2).
 
-- **Requirements**: Android **8.0 (API 26)+**; universal package includes **`arm64-v8a`** and **`x86_64`**.
+- **Requirements**: Android **14 (API 34)+**; universal package includes **`arm64-v8a`** and **`x86_64`**.
 - **Works out of the box**: All 46 sources are seeded on first launch. If you are connecting without a proxy from mainland China, use **Sources → 仅开国内直连** for faster results.
 
 <details>

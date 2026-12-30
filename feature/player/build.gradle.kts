@@ -9,7 +9,7 @@ android {
     namespace = "com.magnetflow.feature.player"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
-    defaultConfig { minSdk = 26 }
+    defaultConfig { minSdk = 34 }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -25,6 +25,9 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:metadata"))
     implementation(project(":core:search"))
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.androidx.palette.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.hilt.android)

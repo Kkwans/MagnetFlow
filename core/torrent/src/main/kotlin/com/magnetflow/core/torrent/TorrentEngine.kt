@@ -12,10 +12,12 @@ data class StreamHandle(
 )
 
 interface TorrentEngine {
+    fun warmup() = Unit
+
     suspend fun fetchMetadata(
         infoHash: String,
         magnetUri: String,
-        timeoutMs: Long = 6_000L,
+        timeoutMs: Long = 25_000L,
     ): Result<TorrentMetadata>
 
     suspend fun prepareStream(

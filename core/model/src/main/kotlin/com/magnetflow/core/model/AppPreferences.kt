@@ -8,6 +8,7 @@ data class AppPreferences(
     val skinId: String = "darkroom",
     val glassStyle: GlassStyle = GlassStyle.LIQUID,
     val ambientGlow: Boolean = true,
+    val playerAmbientGlow: Boolean = true,
     val reducedMotion: Boolean = false,
     val clipboardAutoDetect: Boolean = true,
     val adFilterEnabled: Boolean = true,

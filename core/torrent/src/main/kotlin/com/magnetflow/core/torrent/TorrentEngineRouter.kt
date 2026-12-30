@@ -25,6 +25,10 @@ class TorrentEngineRouter @Inject constructor(
         }
     }
 
+    override fun warmup() {
+        localEngine.warmup()
+    }
+
     override suspend fun fetchViaBep9(infoHash: String, magnetUri: String, timeoutMs: Long): Result<TorrentMetadata> =
         activeEngine().fetchMetadata(infoHash, magnetUri, timeoutMs)
 

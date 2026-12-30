@@ -4,11 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.magnetflow.core.database.dao.BookmarkDao
 import com.magnetflow.core.database.dao.SearchSourceDao
+import com.magnetflow.core.database.dao.SourceSearchLogDao
 import com.magnetflow.core.database.entity.BookmarkEntity
+import com.magnetflow.core.database.entity.SearchSourceEntity
+import com.magnetflow.core.database.entity.SourceSearchLogEntity
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.metadata.MetadataOrchestrator
 import com.magnetflow.core.model.MagnetItem
 import com.magnetflow.core.model.SearchSourceV2
+import com.magnetflow.core.model.SourceAccessRegion
 import com.magnetflow.core.model.SourceStatus
 import com.magnetflow.core.search.InfoHashNormalizer
 import com.magnetflow.core.search.MagnetItemMerger
@@ -18,6 +22,7 @@ import com.magnetflow.core.search.SearchSortMode
 import com.magnetflow.core.search.TwoHopDetailResolver
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,21 +41,30 @@ enum class ResultViewMode {
 data class SourceTabState(
     val sourceId: String,
     val sourceName: String,
+    val sortOrder: Int = 0,
+    val accessRegion: SourceAccessRegion = SourceAccessRegion.CN_DIRECT,
     val count: Int = 0,
     val isLoading: Boolean = false,
     val status: SourceStatus = SourceStatus.UNKNOWN,
+    val latencyMs: Long = 0L,
     val errorMessage: String? = null,
 )
 
 data class SearchResultsUiState(
     val query: String = "",
     val isSearching: Boolean = false,
+    val completedSources: Int = 0,
+    val totalSources: Int = 0,
+    val failedSourceIds: List<String> = emptyList(),
+    val failedSourceNames: List<String> = emptyList(),
     val activeSourceTab: String = ALL_TAB_ID,
     val sortMode: SearchSortMode = SearchSortMode.RELEVANCE,
     val viewMode: ResultViewMode = ResultViewMode.LIST,
     val nsfwBlur: Boolean = false,
     val sourceTabs: List<SourceTabState> = emptyList(),
     val totalMergedCount: Int = 0,
+    val itemsBySource: Map<String, List<MagnetItem>> = emptyMap(),
+    val mergedAllItems: List<MagnetItem> = emptyList(),
     val displayedItems: List<MagnetItem> = emptyList(),
     val bookmarkedHashes: Set<String> = emptySet(),
     val statusMessage: String? = null,
@@ -63,6 +77,8 @@ data class SearchResultsUiState(
 private data class InternalSearchState(
     val query: String = "",
     val isSearching: Boolean = false,
+    val completedSources: Int = 0,
+    val totalSources: Int = 0,
     val activeSourceTab: String = SearchResultsUiState.ALL_TAB_ID,
     val sortMode: SearchSortMode = SearchSortMode.RELEVANCE,
     val viewMode: ResultViewMode = ResultViewMode.LIST,
@@ -74,6 +90,7 @@ private data class InternalSearchState(
 @HiltViewModel
 class SearchResultsViewModel @Inject constructor(
     private val searchSourceDao: SearchSourceDao,
+    private val sourceSearchLogDao: SourceSearchLogDao,
     private val bookmarkDao: BookmarkDao,
     private val preferencesRepository: AppPreferencesRepository,
     private val searchEngine: MultiSourceSearchEngine,
@@ -85,6 +102,7 @@ class SearchResultsViewModel @Inject constructor(
     private val internalState = MutableStateFlow(InternalSearchState())
     private val enrichedHashes = mutableSetOf<String>()
     private var loadedSourcesById: Map<String, SearchSourceV2> = emptyMap()
+    private var loadedEntitiesById: Map<String, SearchSourceEntity> = emptyMap()
     private var activeJob: Job? = null
     private var startedQuery: String? = null
 
@@ -94,21 +112,49 @@ class SearchResultsViewModel @Inject constructor(
         bookmarkDao.observeAll(),
     ) { state, prefs, bookmarks ->
         val mergedAll = MagnetItemMerger.mergeAndSort(state.itemsBySource, state.sortMode)
+        val sortedBySource = state.itemsBySource.mapValues { (sid, list) ->
+            MagnetItemMerger.mergeAndSort(mapOf(sid to list), state.sortMode)
+        }
         val displayed = if (state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
             mergedAll
         } else {
-            val single = state.itemsBySource[state.activeSourceTab].orEmpty()
-            MagnetItemMerger.mergeAndSort(mapOf(state.activeSourceTab to single), state.sortMode)
+            sortedBySource[state.activeSourceTab].orEmpty()
         }
+
+        // Smart 4-tier dynamic tab ordering (v10 spec):
+        // Tier 0: count > 0 -> Tier 1: searching -> Tier 2: OK & 0 results -> Tier 3: failed/timeout/CF
+        // Preserve user's configured sortOrder within each tier
+        val orderedTabs = state.sourceTabs.values.sortedWith(
+            compareBy<SourceTabState> { tab ->
+                when {
+                    tab.status == SourceStatus.OK && tab.count > 0 -> 0
+                    tab.isLoading -> 1
+                    tab.status == SourceStatus.OK && tab.count == 0 -> 2
+                    tab.status == SourceStatus.UNKNOWN -> 1
+                    else -> 3
+                }
+            }.thenBy { it.sortOrder },
+        )
+
+        val failedTabs = orderedTabs.filter {
+            it.status == SourceStatus.TIMEOUT || it.status == SourceStatus.ERROR || it.status == SourceStatus.CF_BLOCKED
+        }
+
         SearchResultsUiState(
             query = state.query,
             isSearching = state.isSearching,
+            completedSources = state.completedSources,
+            totalSources = state.totalSources,
+            failedSourceIds = failedTabs.map { it.sourceId },
+            failedSourceNames = failedTabs.map { it.sourceName },
             activeSourceTab = state.activeSourceTab,
             sortMode = state.sortMode,
             viewMode = state.viewMode,
             nsfwBlur = prefs.nsfwBlur,
-            sourceTabs = state.sourceTabs.values.toList(),
+            sourceTabs = orderedTabs,
             totalMergedCount = mergedAll.size,
+            itemsBySource = sortedBySource,
+            mergedAllItems = mergedAll,
             displayedItems = displayed,
             bookmarkedHashes = bookmarks.mapTo(mutableSetOf()) { it.infoHash },
             statusMessage = state.statusMessage,
@@ -118,6 +164,9 @@ class SearchResultsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = SearchResultsUiState(),
     )
+
+    fun observeSourceLogs(sourceId: String): Flow<List<SourceSearchLogEntity>> =
+        sourceSearchLogDao.observeBySource(sourceId, limit = 20)
 
     fun startSearchIfNeeded(query: String) {
         val clean = query.trim()
@@ -132,6 +181,70 @@ class SearchResultsViewModel @Inject constructor(
         if (query.isNotBlank()) runSearch(query)
     }
 
+    fun retrySingleSource(sourceId: String) {
+        val source = loadedSourcesById[sourceId] ?: return
+        val query = internalState.value.query
+        if (query.isBlank()) return
+        viewModelScope.launch {
+            internalState.update { state ->
+                val tabs = state.sourceTabs.toMutableMap()
+                tabs[sourceId]?.let {
+                    tabs[sourceId] = it.copy(isLoading = true, status = SourceStatus.UNKNOWN, errorMessage = null)
+                }
+                state.copy(sourceTabs = tabs)
+            }
+            searchEngine.search(query, listOf(source), maxConcurrency = 1).collect { event ->
+                handleSearchEvent(query, event, incrementProgress = false)
+            }
+        }
+    }
+
+    fun disableSource(sourceId: String) {
+        viewModelScope.launch {
+            searchSourceDao.setEnabled(sourceId, false, System.currentTimeMillis())
+            internalState.update { state ->
+                val tabs = state.sourceTabs.toMutableMap()
+                tabs.remove(sourceId)
+                val items = state.itemsBySource.toMutableMap()
+                items.remove(sourceId)
+                val nextActive = if (state.activeSourceTab == sourceId) {
+                    SearchResultsUiState.ALL_TAB_ID
+                } else {
+                    state.activeSourceTab
+                }
+                state.copy(
+                    sourceTabs = tabs,
+                    itemsBySource = items,
+                    activeSourceTab = nextActive,
+                )
+            }
+        }
+    }
+
+    fun enableSource(sourceId: String) {
+        viewModelScope.launch {
+            searchSourceDao.setEnabled(sourceId, true, System.currentTimeMillis())
+        }
+    }
+
+    fun disableAllFailedSources() {
+        val ids = uiState.value.failedSourceIds
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            searchSourceDao.setEnabledByIds(ids, false, System.currentTimeMillis())
+            internalState.update { state ->
+                val tabs = state.sourceTabs.toMutableMap()
+                ids.forEach { tabs.remove(it) }
+                val nextActive = if (state.activeSourceTab in ids) {
+                    SearchResultsUiState.ALL_TAB_ID
+                } else {
+                    state.activeSourceTab
+                }
+                state.copy(sourceTabs = tabs, activeSourceTab = nextActive)
+            }
+        }
+    }
+
     private fun runSearch(query: String) {
         startedQuery = query
         activeJob?.cancel()
@@ -139,6 +252,8 @@ class SearchResultsViewModel @Inject constructor(
             it.copy(
                 query = query,
                 isSearching = true,
+                completedSources = 0,
+                totalSources = 0,
                 activeSourceTab = SearchResultsUiState.ALL_TAB_ID,
                 itemsBySource = emptyMap(),
                 sourceTabs = emptyMap(),
@@ -148,6 +263,7 @@ class SearchResultsViewModel @Inject constructor(
 
         activeJob = viewModelScope.launch {
             val entities = searchSourceDao.getAll().filter { it.enabled }
+            loadedEntitiesById = entities.associateBy { it.id }
             val sources = entities.mapNotNull { entity ->
                 runCatching { json.decodeFromString<SearchSourceV2>(entity.ruleJson) }.getOrNull()
                     ?.copy(enabled = entity.enabled)
@@ -163,71 +279,131 @@ class SearchResultsViewModel @Inject constructor(
 
             internalState.update { state ->
                 state.copy(
-                    sourceTabs = sources.associate { s ->
-                        s.id to SourceTabState(sourceId = s.id, sourceName = s.name, isLoading = true)
-                    },
+                    totalSources = sources.size,
+                    sourceTabs = sources.mapIndexed { idx, s ->
+                        val region = entities.firstOrNull { it.id == s.id }?.accessRegion?.let {
+                            runCatching { SourceAccessRegion.valueOf(it) }.getOrNull()
+                        } ?: s.accessRegion
+                        s.id to SourceTabState(
+                            sourceId = s.id,
+                            sourceName = s.name,
+                            sortOrder = idx,
+                            accessRegion = region,
+                            isLoading = true,
+                        )
+                    }.toMap(),
                 )
             }
 
             searchEngine.search(query, sources).collect { event ->
-                when (event) {
-                    is SearchEvent.SourceStarted -> {
-                        internalState.update { state ->
-                            val updated = state.sourceTabs.toMutableMap()
-                            val current = updated[event.sourceId]
-                                ?: SourceTabState(event.sourceId, event.sourceName)
-                            updated[event.sourceId] = current.copy(isLoading = true)
-                            state.copy(sourceTabs = updated)
-                        }
-                    }
-
-                    is SearchEvent.SourceSucceeded -> {
-                        internalState.update { state ->
-                            val itemsMap = state.itemsBySource.toMutableMap()
-                            itemsMap[event.sourceId] = event.items
-                            val tabsMap = state.sourceTabs.toMutableMap()
-                            val current = tabsMap[event.sourceId]
-                                ?: SourceTabState(event.sourceId, event.sourceName)
-                            tabsMap[event.sourceId] = current.copy(
-                                count = event.items.size,
-                                isLoading = false,
-                                status = SourceStatus.OK,
-                                errorMessage = null,
-                            )
-                            state.copy(itemsBySource = itemsMap, sourceTabs = tabsMap)
-                        }
-                        launch {
-                            searchSourceDao.updateHealth(
-                                id = event.sourceId,
-                                latencyMs = event.latencyMs,
-                                status = SourceStatus.OK.name,
-                                activeMirror = event.activeMirror,
-                                updatedAt = System.currentTimeMillis(),
-                            )
-                        }
-                    }
-
-                    is SearchEvent.SourceFailed -> {
-                        internalState.update { state ->
-                            val tabsMap = state.sourceTabs.toMutableMap()
-                            val current = tabsMap[event.sourceId]
-                                ?: SourceTabState(event.sourceId, event.sourceName)
-                            tabsMap[event.sourceId] = current.copy(
-                                isLoading = false,
-                                status = event.status,
-                                errorMessage = event.message,
-                            )
-                            state.copy(sourceTabs = tabsMap)
-                        }
-                    }
-                }
+                handleSearchEvent(query, event, incrementProgress = true)
             }
 
             internalState.update { state ->
                 state.copy(
                     isSearching = false,
+                    completedSources = state.totalSources,
                     sourceTabs = state.sourceTabs.mapValues { (_, tab) -> tab.copy(isLoading = false) },
                 )
+            }
+        }
+    }
+
+    private fun handleSearchEvent(query: String, event: SearchEvent, incrementProgress: Boolean) {
+        when (event) {
+            is SearchEvent.SourceStarted -> {
+                internalState.update { state ->
+                    val updated = state.sourceTabs.toMutableMap()
+                    val current = updated[event.sourceId]
+                        ?: SourceTabState(event.sourceId, event.sourceName)
+                    updated[event.sourceId] = current.copy(isLoading = true)
+                    state.copy(sourceTabs = updated)
+                }
+            }
+
+            is SearchEvent.SourceSucceeded -> {
+                internalState.update { state ->
+                    val itemsMap = state.itemsBySource.toMutableMap()
+                    itemsMap[event.sourceId] = event.items
+                    val tabsMap = state.sourceTabs.toMutableMap()
+                    val current = tabsMap[event.sourceId]
+                        ?: SourceTabState(event.sourceId, event.sourceName)
+                    tabsMap[event.sourceId] = current.copy(
+                        count = event.items.size,
+                        isLoading = false,
+                        status = SourceStatus.OK,
+                        latencyMs = event.latencyMs,
+                        errorMessage = null,
+                    )
+                    state.copy(
+                        itemsBySource = itemsMap,
+                        sourceTabs = tabsMap,
+                        completedSources = if (incrementProgress) state.completedSources + 1 else state.completedSources,
+                    )
+                }
+                viewModelScope.launch {
+                    val now = System.currentTimeMillis()
+                    searchSourceDao.updateHealth(
+                        id = event.sourceId,
+                        latencyMs = event.latencyMs,
+                        status = SourceStatus.OK.name,
+                        activeMirror = event.activeMirror,
+                        updatedAt = now,
+                    )
+                    sourceSearchLogDao.recordLog(
+                        SourceSearchLogEntity(
+                            sourceId = event.sourceId,
+                            sourceName = event.sourceName,
+                            query = query,
+                            status = SourceStatus.OK.name,
+                            resultCount = event.items.size,
+                            latencyMs = event.latencyMs,
+                            timestamp = now,
+                        ),
+                    )
+                }
+            }
+
+            is SearchEvent.SourceFailed -> {
+                internalState.update { state ->
+                    val tabsMap = state.sourceTabs.toMutableMap()
+                    val current = tabsMap[event.sourceId]
+                        ?: SourceTabState(event.sourceId, event.sourceName)
+                    tabsMap[event.sourceId] = current.copy(
+                        isLoading = false,
+                        status = event.status,
+                        latencyMs = event.latencyMs,
+                        errorMessage = event.message,
+                    )
+                    state.copy(
+                        sourceTabs = tabsMap,
+                        completedSources = if (incrementProgress) state.completedSources + 1 else state.completedSources,
+                    )
+                }
+                viewModelScope.launch {
+                    val now = System.currentTimeMillis()
+                    val entity = loadedEntitiesById[event.sourceId]
+                    if (entity != null) {
+                        searchSourceDao.updateHealth(
+                            id = event.sourceId,
+                            latencyMs = if (event.status == SourceStatus.CF_BLOCKED) event.latencyMs else null,
+                            status = event.status.name,
+                            activeMirror = entity.activeMirror,
+                            updatedAt = now,
+                        )
+                    }
+                    sourceSearchLogDao.recordLog(
+                        SourceSearchLogEntity(
+                            sourceId = event.sourceId,
+                            sourceName = event.sourceName,
+                            query = query,
+                            status = event.status.name,
+                            resultCount = 0,
+                            latencyMs = event.latencyMs,
+                            timestamp = now,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -238,6 +414,7 @@ class SearchResultsViewModel @Inject constructor(
         internalState.update { state ->
             state.copy(
                 isSearching = false,
+                completedSources = state.totalSources,
                 sourceTabs = state.sourceTabs.mapValues { (_, tab) -> tab.copy(isLoading = false) },
             )
         }

@@ -102,14 +102,12 @@ fun SettingsScreen(
 
     val currentVersion = remember(context) {
         runCatching {
-            val info = if (Build.VERSION.SDK_INT >= 33) {
-                context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0L))
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(context.packageName, 0)
-            }
-            info.versionName.orEmpty().ifBlank { "1.0.0-rc.1" }
-        }.getOrDefault("1.0.0-rc.1")
+            val info = context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(0L),
+            )
+            info.versionName.orEmpty().ifBlank { "1.0.0-rc.2" }
+        }.getOrDefault("1.0.0-rc.2")
     }
 
     var activePicker by remember { mutableStateOf<SettingsPicker?>(null) }
@@ -178,6 +176,7 @@ fun SettingsScreen(
                     SettingsPickerRow(Icons.Rounded.Palette, "主题皮肤", skinName) { activePicker = SettingsPicker.SKIN }
                     SettingsPickerRow(Icons.Rounded.AutoAwesome, "玻璃模糊材质", glassLabel) { activePicker = SettingsPicker.GLASS }
                     SettingsSwitchRow(Icons.Rounded.WbSunny, "动态氛围背景", prefs.ambientGlow, viewModel::setAmbientGlow)
+                    SettingsSwitchRow(Icons.Rounded.AutoAwesome, "播放器氛围取色", prefs.playerAmbientGlow, viewModel::setPlayerAmbientGlow)
                     SettingsSwitchRow(Icons.Rounded.Air, "减弱动态效果", prefs.reducedMotion, viewModel::setReducedMotion)
                 }
             }
