@@ -18,6 +18,7 @@ data class AppPreferences(
     val adFilterEnabled: Boolean = true,
     val nsfwBlur: Boolean = false,
     val autoSortSourcesByLatencyDisplay: Boolean = true,
+    val autoSortOnSearchComplete: Boolean = true,
     val detailBrowseMode: DetailBrowseMode = DetailBrowseMode.FOLDER_TREE,
     val fileLayoutMode: FileLayoutMode = FileLayoutMode.THUMBNAIL,
     val thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM,

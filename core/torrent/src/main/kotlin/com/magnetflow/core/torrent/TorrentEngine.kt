@@ -1,7 +1,9 @@
 package com.magnetflow.core.torrent
 
 import com.magnetflow.core.model.TorrentMetadata
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 data class StreamHandle(
     val infoHash: String,
@@ -9,6 +11,16 @@ data class StreamHandle(
     val streamUrl: String,
     val filePath: String?,
     val fileSize: Long,
+)
+
+data class StreamTelemetry(
+    val infoHash: String = "",
+    val stage: String = "",
+    val peers: Int = 0,
+    val seeds: Int = 0,
+    val downloadRateBytesPerSec: Long = 0L,
+    val bufferedHeadPct: Int = 0,
+    val error: String? = null,
 )
 
 interface TorrentEngine {
@@ -25,6 +37,8 @@ interface TorrentEngine {
         magnetUri: String,
         fileIndex: Int,
     ): Result<StreamHandle>
+
+    fun observeStreamTelemetry(infoHash: String): Flow<StreamTelemetry> = emptyFlow()
 
     suspend fun startSelectiveDownload(
         infoHash: String,

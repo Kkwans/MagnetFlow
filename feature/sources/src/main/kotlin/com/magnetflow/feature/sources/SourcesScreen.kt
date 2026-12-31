@@ -380,6 +380,7 @@ fun SourcesScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateItem()
                             .padding(horizontal = 16.dp)
                             .clip(shape)
                             .background(colors.bgSurface),

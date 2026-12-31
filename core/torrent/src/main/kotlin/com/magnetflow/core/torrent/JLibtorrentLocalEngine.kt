@@ -26,10 +26,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -61,6 +64,7 @@ class JLibtorrentLocalEngine @Inject constructor(
     private var sessionManager: SessionManager? = null
 
     private val liveSpeeds = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val streamTelemetryMap = ConcurrentHashMap<String, MutableStateFlow<StreamTelemetry>>()
     private val streamReleaseJobs = ConcurrentHashMap<String, Job>()
     private val taskIdByHash = ConcurrentHashMap<String, String>()
     private val torrentInfoCache = ConcurrentHashMap<String, TorrentInfo>()
@@ -205,6 +209,8 @@ class JLibtorrentLocalEngine @Inject constructor(
             "https://itorrents.org/torrent/$upper.torrent",
             "https://btcache.me/torrent/$upper",
             "https://torrage.info/torrent.php?h=$upper",
+            "https://watercache.libertycorp.org/get/$upper",
+            "https://t.hash.is/${infoHash.lowercase()}.torrent",
         )
         val jobs = urls.map { url ->
             async {
@@ -239,6 +245,14 @@ class JLibtorrentLocalEngine @Inject constructor(
         null
     }
 
+    override fun observeStreamTelemetry(infoHash: String): Flow<StreamTelemetry> {
+        val hash = infoHash.trim().lowercase()
+        return telemetryFlow(hash).asStateFlow()
+    }
+
+    private fun telemetryFlow(hash: String): MutableStateFlow<StreamTelemetry> =
+        streamTelemetryMap.getOrPut(hash) { MutableStateFlow(StreamTelemetry(infoHash = hash)) }
+
     override suspend fun prepareStream(
         infoHash: String,
         magnetUri: String,
@@ -248,39 +262,64 @@ class JLibtorrentLocalEngine @Inject constructor(
         streamReleaseJobs.remove(hash)?.cancel()
         pruneStreamCacheIfNeeded()
 
+        val tele = telemetryFlow(hash)
+        tele.value = StreamTelemetry(infoHash = hash, stage = "正在解析种子元数据…")
+
         val sm = ensureSession()
         val enrichedMagnet = enrichMagnetWithTrackers(hash, magnetUri.ifBlank { InfoHashNormalizer.toMagnetUri(hash) })
         val ti = torrentInfoCache[hash] ?: run {
             val fetched = fetchMetadata(hash, enrichedMagnet, timeoutMs = 25_000L)
-            if (fetched.isFailure) return@withContext Result.failure(fetched.exceptionOrNull()!!)
+            if (fetched.isFailure) {
+                val msg = fetched.exceptionOrNull()?.message ?: "无法解析种子信息"
+                tele.value = StreamTelemetry(infoHash = hash, stage = msg, error = msg)
+                return@withContext Result.failure(fetched.exceptionOrNull()!!)
+            }
             torrentInfoCache[hash] ?: return@withContext Result.failure(IllegalStateException("Missing TorrentInfo"))
         }
+
+        tele.value = StreamTelemetry(infoHash = hash, stage = "正在连接做种节点…")
 
         val files = ti.files()
         val safeIndex = fileIndex.coerceIn(0, (files.numFiles() - 1).coerceAtLeast(0))
         val targetSaveDir = File(streamCacheDir, hash).apply { mkdirs() }
         val existingHandle = runCatching { sm.find(Sha1Hash(hash)) }.getOrNull()
-        val handle = existingHandle ?: run {
+        var handle = existingHandle ?: run {
             val priorities = Array(files.numFiles()) { i ->
                 if (i == safeIndex) Priority.SEVEN else Priority.IGNORE
             }
             sm.download(ti, targetSaveDir, null, priorities, null, com.frostwire.jlibtorrent.swig.torrent_flags_t())
-            sm.find(Sha1Hash(hash))
+            var found: TorrentHandle? = null
+            for (attempt in 0 until 20) {
+                found = runCatching { sm.find(Sha1Hash(hash)) }.getOrNull()
+                if (found != null) break
+                delay(100L)
+            }
+            found
         }
+
+        val filePath = File(targetSaveDir, files.filePath(safeIndex)).absolutePath
+        val fileSize = files.fileSize(safeIndex)
+        android.util.Log.d(
+            "MagnetFlowStream",
+            "prepareStream hash=$hash idx=$safeIndex handleFound=${handle != null} fileSize=$fileSize path=$filePath",
+        )
 
         if (handle != null) {
             runCatching {
+                PUBLIC_TRACKERS.forEach { tracker ->
+                    runCatching { handle.addTracker(com.frostwire.jlibtorrent.AnnounceEntry(tracker)) }
+                }
                 handle.filePriority(safeIndex, Priority.SEVEN)
-                prioritizeHeadAndTail(ti, handle, safeIndex)
                 handle.resume()
+                handle.forceReannounce()
+                prioritizeHeadAndTail(ti, handle, safeIndex)
             }
         }
 
         val port = streamServer.ensureStarted { reqHash, reqIdx ->
             resolveLocalTarget(reqHash, reqIdx)
         }
-        val filePath = File(targetSaveDir, files.filePath(safeIndex)).absolutePath
-        val fileSize = files.fileSize(safeIndex)
+        tele.value = StreamTelemetry(infoHash = hash, stage = "正在缓冲首帧…")
         Result.success(
             StreamHandle(
                 infoHash = hash,
@@ -456,22 +495,85 @@ class JLibtorrentLocalEngine @Inject constructor(
             name.endsWith(".gif") -> "image/gif"
             else -> "application/octet-stream"
         }
+        val totalFileSize = files.fileSize(fileIndex)
+        val tele = telemetryFlow(infoHash)
         return LocalStreamTarget(
             file = file,
-            totalSize = files.fileSize(fileIndex),
+            totalSize = totalFileSize,
             contentType = mime,
             onSeekByteOffset = { byteOffset ->
                 if (handle != null) {
                     runCatching {
                         val req = ti.mapFile(fileIndex, byteOffset, 1024)
                         val startPiece = req.piece()
-                        for (offset in 0..4) {
-                            val p = startPiece + offset
-                            if (p < ti.numPieces()) {
-                                handle.setPieceDeadline(p, offset * 200)
+                        val endPiece = (startPiece + 24).coerceAtMost(ti.numPieces() - 1)
+                        for (p in startPiece..endPiece) {
+                            handle.piecePriority(p, Priority.SEVEN)
+                            handle.setPieceDeadline(p, (p - startPiece) * 60)
+                        }
+                    }
+                }
+            },
+            awaitRangeReady = { offset, length ->
+                if (handle == null) {
+                    file.exists() && file.length() > offset
+                } else {
+                    val safeLen = length.coerceAtLeast(1L).coerceAtMost((totalFileSize - offset).coerceAtLeast(1L))
+                    val startPiece = runCatching { ti.mapFile(fileIndex, offset, 1).piece() }.getOrDefault(0)
+                    val endPiece = runCatching { ti.mapFile(fileIndex, (offset + safeLen - 1L).coerceAtLeast(offset), 1).piece() }
+                        .getOrDefault(startPiece)
+                    val fileEndPiece = runCatching { ti.mapFile(fileIndex, (totalFileSize - 1L).coerceAtLeast(0L), 1).piece() }
+                        .getOrDefault(ti.numPieces() - 1)
+
+                    // Prioritize sliding 24-piece window ahead of current read offset
+                    val windowEnd = (startPiece + 24).coerceAtMost(fileEndPiece)
+                    runCatching {
+                        for (p in startPiece..windowEnd) {
+                            if (!handle.havePiece(p)) {
+                                handle.piecePriority(p, Priority.SEVEN)
+                                handle.setPieceDeadline(p, (p - startPiece) * 60)
                             }
                         }
                     }
+
+                    val deadlineMs = System.currentTimeMillis() + 45_000L
+                    var lastLogMs = 0L
+                    var ready = false
+                    while (System.currentTimeMillis() < deadlineMs) {
+                        val allHave = runCatching {
+                            (startPiece..endPiece).all { handle.havePiece(it) }
+                        }.getOrDefault(false)
+                        if (allHave && file.exists() && file.length() > offset) {
+                            ready = true
+                            break
+                        }
+                        runCatching {
+                            val st = handle.status()
+                            val headStart = ti.mapFile(fileIndex, 0L, 1).piece()
+                            val headEnd = (headStart + 11).coerceAtMost(fileEndPiece)
+                            val headCount = (headEnd - headStart + 1).coerceAtLeast(1)
+                            val headReady = (headStart..headEnd).count { handle.havePiece(it) }
+                            val headPct = (headReady * 100) / headCount
+                            val now = System.currentTimeMillis()
+                            if (now - lastLogMs >= 3_000L) {
+                                lastLogMs = now
+                                android.util.Log.d(
+                                    "MagnetFlowStream",
+                                    "wait hash=${infoHash.take(8)} off=$offset p=$startPiece..$endPiece have=$allHave peers=${st.numPeers()} seeds=${st.numSeeds()} rate=${st.downloadRate()}B/s head=$headPct% exists=${file.exists()} len=${file.length()}",
+                                )
+                            }
+                            tele.value = StreamTelemetry(
+                                infoHash = infoHash,
+                                stage = if (st.numPeers() == 0) "正在搜寻做种节点…" else "正在缓冲首帧 $headPct%",
+                                peers = st.numPeers(),
+                                seeds = st.numSeeds(),
+                                downloadRateBytesPerSec = st.downloadRate().toLong().coerceAtLeast(0L),
+                                bufferedHeadPct = headPct,
+                            )
+                        }
+                        delay(120L)
+                    }
+                    ready
                 }
             },
         )
@@ -483,14 +585,19 @@ class JLibtorrentLocalEngine @Inject constructor(
         // 32MB sliding window ahead of start offset for fast streaming start & seek
         val headEnd = (32L * 1024L * 1024L).coerceAtMost(fileSize)
         val tailStart = (fileSize - (fileSize * 1 / 100).coerceAtLeast(1024L * 1024L)).coerceAtLeast(0L)
+        val fileEndPiece = ti.mapFile(fileIndex, (fileSize - 1L).coerceAtLeast(0L), 1).piece()
+            .coerceAtMost((ti.numPieces() - 1).coerceAtLeast(0))
         val headPiece = ti.mapFile(fileIndex, 0L, 1).piece()
         val headEndPiece = ti.mapFile(fileIndex, (headEnd - 1L).coerceAtLeast(0L), 1).piece()
+            .coerceAtMost(fileEndPiece)
         for (p in headPiece..headEndPiece) {
+            handle.piecePriority(p, Priority.SEVEN)
             handle.setPieceDeadline(p, (p - headPiece) * 100)
         }
-        val tailPiece = ti.mapFile(fileIndex, tailStart, 1).piece()
-        if (tailPiece < ti.numPieces()) {
-            handle.setPieceDeadline(tailPiece, 1_000)
+        val tailPiece = ti.mapFile(fileIndex, tailStart, 1).piece().coerceAtMost(fileEndPiece)
+        for (p in tailPiece..fileEndPiece) {
+            handle.piecePriority(p, Priority.SEVEN)
+            handle.setPieceDeadline(p, 400 + (p - tailPiece) * 80)
         }
     }
 
@@ -556,6 +663,9 @@ class JLibtorrentLocalEngine @Inject constructor(
             "udp://tracker.bittor.pw:1337/announce",
             "http://tracker.opentrackr.org:1337/announce",
             "https://tracker.tamersunion.org:443/announce",
+            "https://tracker.gbitt.info:443/announce",
+            "http://open.acgnxtracker.com:80/announce",
+            "https://opentracker.i2p.rocks:443/announce",
             "udp://p4p.arenabg.com:1337/announce",
             "udp://tracker.internetwarriors.net:1337/announce",
             "udp://tracker.leechers-paradise.org:6969/announce",

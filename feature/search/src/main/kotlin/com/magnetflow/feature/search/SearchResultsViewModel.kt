@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -324,11 +325,22 @@ class SearchResultsViewModel @Inject constructor(
                 handleSearchEvent(query, event, incrementProgress = true)
             }
 
+            val autoSortOnComplete = runCatching {
+                preferencesRepository.preferences.first().autoSortOnSearchComplete
+            }.getOrDefault(true)
             internalState.update { state ->
+                val nextSortedKeys = if (autoSortOnComplete && state.itemsBySource.isNotEmpty()) {
+                    MagnetItemMerger.mergeAndSort(state.itemsBySource, state.sortMode)
+                        .map { it.infoHash.ifBlank { it.title } }
+                } else {
+                    state.lockedOrderHashes
+                }
                 state.copy(
                     isSearching = false,
                     completedSources = state.totalSources,
                     sourceTabs = state.sourceTabs.mapValues { (_, tab) -> tab.copy(isLoading = false) },
+                    isOrderLocked = false,
+                    lockedOrderHashes = nextSortedKeys,
                 )
             }
         }
@@ -337,7 +349,10 @@ class SearchResultsViewModel @Inject constructor(
     private fun handleSearchEvent(query: String, event: SearchEvent, incrementProgress: Boolean) {
         when (event) {
             is SearchEvent.SourceStarted -> {
+                // Only mark tab loading if it has NO results yet (prevents flicker on pagination / tab switch)
                 internalState.update { state ->
+                    val hasExistingItems = !state.itemsBySource[event.sourceId].isNullOrEmpty()
+                    if (hasExistingItems) return@update state
                     val updated = state.sourceTabs.toMutableMap()
                     val current = updated[event.sourceId]
                         ?: SourceTabState(event.sourceId, event.sourceName)
@@ -530,11 +545,27 @@ class SearchResultsViewModel @Inject constructor(
                 ).getOrNull() ?: return@forEach
 
                 internalState.update { state ->
+                    val vCount = if (meta.files.isNotEmpty()) {
+                        meta.files.count { com.magnetflow.core.metadata.TorrentClassifier.bucketForFile(it.name) == com.magnetflow.core.metadata.DetailFileBucket.VIDEO }
+                    } else null
+                    val iCount = if (meta.files.isNotEmpty()) {
+                        meta.files.count { com.magnetflow.core.metadata.TorrentClassifier.bucketForFile(it.name) == com.magnetflow.core.metadata.DetailFileBucket.IMAGE }
+                    } else null
                     val updatedMap = state.itemsBySource.mapValues { (_, list) ->
                         list.map { existing ->
                             if (existing.infoHash == item.infoHash) {
+                                val nextBytes = if (existing.sizeBytes <= 0L && meta.totalSizeBytes > 0L) meta.totalSizeBytes else existing.sizeBytes
+                                val nextSizeText = if (existing.sizeText.isBlank() && nextBytes > 0L) {
+                                    InfoHashNormalizer.formatCleanSize("", nextBytes)
+                                } else {
+                                    existing.sizeText
+                                }
                                 existing.copy(
+                                    sizeBytes = nextBytes,
+                                    sizeText = nextSizeText,
                                     fileCount = if (meta.fileCount > 0) meta.fileCount else existing.fileCount,
+                                    videoCount = vCount ?: existing.videoCount,
+                                    imageCount = iCount ?: existing.imageCount,
                                     primaryType = meta.primaryType,
                                     previewUrls = if (meta.previewUrls.isNotEmpty()) meta.previewUrls else existing.previewUrls,
                                 )

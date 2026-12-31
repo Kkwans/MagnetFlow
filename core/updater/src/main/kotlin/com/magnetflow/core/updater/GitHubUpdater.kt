@@ -148,13 +148,24 @@ class GitHubUpdater @Inject constructor(
             if (size > MAX_APK_BYTES) return@mapNotNull null
 
             val lower = name.lowercase()
-            val abiScore = when {
-                supportedAbis.any { lower.contains(it.lowercase()) && !lower.contains("universal") } -> {
-                    val hasMultiAbi = listOf("arm64-v8a", "x86_64", "armeabi-v7a").count { lower.contains(it) } > 1 ||
-                        (lower.contains("arm64") && lower.contains("x86_64"))
-                    if (hasMultiAbi) 2 else 3
+            val matchesSupportedAbi = supportedAbis.any { abi ->
+                val aliases = when (abi.lowercase()) {
+                    "arm64-v8a" -> listOf("arm64-v8a", "arm64", "aarch64")
+                    "armeabi-v7a" -> listOf("armeabi-v7a", "armv7", "armeabi")
+                    "x86_64" -> listOf("x86_64", "x64")
+                    "x86" -> listOf("x86")
+                    else -> listOf(abi.lowercase())
                 }
-                lower.contains("universal") || (!lower.contains("arm64") && !lower.contains("x86_64") && !lower.contains("armeabi")) -> 2
+                aliases.any { token ->
+                    if (token == "x86") lower.contains("x86") && !lower.contains("x86_64")
+                    else lower.contains(token)
+                }
+            }
+            val abiTokenCount = listOf("arm64", "x86_64", "armeabi", "armv7").count { lower.contains(it) }
+            val abiScore = when {
+                matchesSupportedAbi && abiTokenCount == 1 && !lower.contains("universal") -> 3
+                matchesSupportedAbi -> 2
+                lower.contains("universal") || abiTokenCount == 0 -> 1
                 else -> 0
             }
             if (abiScore == 0) return@mapNotNull null

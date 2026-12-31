@@ -10,6 +10,7 @@ object InfoHashNormalizer {
     private val BASE32_32_REGEX = Regex("""(?i)(?<![a-z2-7])([a-z2-7]{32})(?![a-z2-7])""")
     private val DN_PARAM_REGEX = Regex("""(?i)[?&]dn=([^&]+)""")
     private val SIZE_REGEX = Regex("""(?i)([0-9]+(?:\.[0-9]+)?)\s*(TiB|TB|T|GiB|GB|G|MiB|MB|M|KiB|KB|K|B)""")
+    private val DATE_REGEX = Regex("""(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})""")
 
     val DEFAULT_TRACKERS: List<String> = listOf(
         "udp://tracker.opentrackr.org:1337/announce",
@@ -84,6 +85,32 @@ object InfoHashNormalizer {
             else -> 1.0
         }
         return (value * multiplier).toLong().coerceAtLeast(0L)
+    }
+
+    fun formatCleanSize(rawSizeText: String, fallbackBytes: Long = 0L): String {
+        val bytes = parseSizeBytes(rawSizeText).takeIf { it > 0L } ?: fallbackBytes
+        if (bytes <= 0L) return ""
+        val kb = 1024.0
+        val mb = kb * 1024.0
+        val gb = mb * 1024.0
+        val tb = gb * 1024.0
+        return when {
+            bytes >= tb -> String.format(Locale.US, "%.2f TB", bytes / tb)
+            bytes >= gb -> String.format(Locale.US, "%.2f GB", bytes / gb)
+            bytes >= mb -> String.format(Locale.US, "%.1f MB", bytes / mb)
+            bytes >= kb -> String.format(Locale.US, "%.0f KB", bytes / kb)
+            else -> "$bytes B"
+        }
+    }
+
+    fun extractCleanDate(rawDateText: String): String {
+        if (rawDateText.isBlank()) return ""
+        DATE_REGEX.find(rawDateText)?.groupValues?.getOrNull(1)?.let { return it.replace('/', '-').replace('.', '-') }
+        return rawDateText
+            .replace(Regex("""(文件大小|创建时间|添加时间|收录时间|发布时间|文件格式|热度)[：:\s]*\S+"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .take(16)
     }
 
     private fun normalizeCandidate(candidate: String): String? {

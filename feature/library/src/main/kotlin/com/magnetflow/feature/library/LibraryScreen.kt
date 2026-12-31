@@ -605,7 +605,7 @@ fun LibraryScreen(
                 Text("文件排版", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
-                        FileLayoutMode.THUMBNAIL to "缩略图",
+                        FileLayoutMode.THUMBNAIL to "详细列表",
                         FileLayoutMode.GRID to "双列网格",
                         FileLayoutMode.COMPACT to "紧凑列表",
                     ).forEach { (mode, label) ->

@@ -102,8 +102,10 @@ import com.magnetflow.core.designsystem.theme.MagnetSemanticColors
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.model.MagnetItem
+import com.magnetflow.core.model.MagnetNavPayloadStore
 import com.magnetflow.core.model.SourceAccessRegion
 import com.magnetflow.core.model.SourceStatus
+import com.magnetflow.core.search.InfoHashNormalizer
 import com.magnetflow.core.search.SearchSortMode
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -173,6 +175,13 @@ fun SearchResultsScreen(
         scope.launch {
             val resolved = viewModel.resolveItemMagnet(item)
             if (resolved != null) {
+                MagnetNavPayloadStore.put(
+                    infoHash = resolved.first,
+                    magnetUri = resolved.second,
+                    title = item.title,
+                    sizeBytes = item.sizeBytes,
+                    sourceName = item.sourceNames.firstOrNull().orEmpty(),
+                )
                 onOpenDetail(resolved.first, resolved.second)
             } else {
                 Toast.makeText(context, "未能解析该资源磁力链接", Toast.LENGTH_SHORT).show()
@@ -332,7 +341,7 @@ fun SearchResultsScreen(
                             LoadingSkeletonList()
                         }
 
-                        (tabState != null && tabState.isLoading) -> {
+                        (tabState != null && tabState.isLoading && pageItems.isEmpty()) -> {
                             Column(
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -506,6 +515,19 @@ fun SearchResultsScreen(
                                         onClick = { openResolved(item) },
                                     )
                                 }
+                                if (state.isLoadingMore) {
+                                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.inkSecondary)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("正在加载下一页…", color = colors.inkMuted, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -531,10 +553,24 @@ fun SearchResultsScreen(
                                     ResultListRow(
                                         item = item,
                                         query = state.query,
+                                        isAllTab = isAllTab,
                                         nsfwBlur = state.nsfwBlur,
                                         onClick = { openResolved(item) },
                                         onMoreClick = { actionTarget = item },
                                     )
+                                }
+                                if (state.isLoadingMore) {
+                                    item(key = "loading_more_footer") {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.inkSecondary)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("正在加载下一页…", color = colors.inkMuted, fontSize = 12.sp)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1150,6 +1186,7 @@ private fun SourceTabPill(
 private fun ResultListRow(
     item: MagnetItem,
     query: String,
+    isAllTab: Boolean,
     nsfwBlur: Boolean,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
@@ -1193,6 +1230,7 @@ private fun ResultListRow(
         }
 
         Column(modifier = Modifier.weight(1f)) {
+            // Line 1: Resource Title
             Text(
                 text = highlightKeyword(item.title, query, colors.accent),
                 color = colors.inkPrimary,
@@ -1201,33 +1239,45 @@ private fun ResultListRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val metaLine = buildList {
-                if (item.sizeText.isNotBlank()) add(item.sizeText)
-                item.fileCount?.let { add("$it 个文件") }
-            }.joinToString(" · ")
-            if (metaLine.isNotEmpty()) {
-                Text(
-                    text = metaLine,
-                    color = colors.inkSecondary,
-                    style = MaterialTheme.typography.bodySmall.tnum(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
+            // Line 2: ALWAYS Size + File Counts (Total / Video / Image when known)
+            val cleanSize = item.sizeText.ifBlank {
+                if (item.sizeBytes > 0L) InfoHashNormalizer.formatCleanSize("", item.sizeBytes) else ""
             }
-            val sourceLine = buildList {
-                if (item.sourceNames.isNotEmpty()) add(item.sourceNames.joinToString(", "))
-                val formattedDate = formatDisplayDate(item.dateText)
-                if (formattedDate.isNotBlank()) add(formattedDate)
+            val metaLine = buildList {
+                if (cleanSize.isNotBlank()) add(cleanSize)
+                item.fileCount?.takeIf { it > 0 }?.let { total ->
+                    add("$total 个文件")
+                }
+                item.videoCount?.takeIf { it > 0 }?.let { add("$it 视频") }
+                item.imageCount?.takeIf { it > 0 }?.let { add("$it 图片") }
             }.joinToString(" · ")
             Text(
-                text = sourceLine,
-                color = colors.inkMuted,
-                style = MaterialTheme.typography.labelMedium.tnum(),
+                text = metaLine.ifBlank { "大小待解析" },
+                color = colors.inkSecondary,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium).tnum(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 3.dp),
             )
+            // Line 3: (Source name ONLY in ALL tab) · Date · Heat
+            val sourceLine = buildList {
+                if (isAllTab && item.sourceNames.isNotEmpty()) {
+                    add(item.sourceNames.first())
+                }
+                val formattedDate = formatDisplayDate(item.dateText)
+                if (formattedDate.isNotBlank()) add(formattedDate)
+                if (item.heat.isNotBlank()) add("热度 ${item.heat}")
+            }.joinToString(" · ")
+            if (sourceLine.isNotBlank()) {
+                Text(
+                    text = sourceLine,
+                    color = colors.inkMuted,
+                    style = MaterialTheme.typography.labelMedium.tnum(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
 
         Box(

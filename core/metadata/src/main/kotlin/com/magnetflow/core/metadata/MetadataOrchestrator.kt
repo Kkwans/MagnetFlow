@@ -7,9 +7,11 @@ import com.magnetflow.core.model.MediaCategory
 import com.magnetflow.core.model.TorrentFileEntry
 import com.magnetflow.core.model.TorrentMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.encodeToString
@@ -21,6 +23,7 @@ data class MetadataProgress(
     val metadata: TorrentMetadata?,
     val isLoadingFileTree: Boolean,
     val fileTreeError: String? = null,
+    val stageMessage: String = "",
 )
 
 @Singleton
@@ -39,103 +42,141 @@ class MetadataOrchestrator @Inject constructor(
         magnetUri: String,
         requireFileTree: Boolean = true,
         nowMs: Long = System.currentTimeMillis(),
-    ): Flow<MetadataProgress> = flow {
+    ): Flow<MetadataProgress> = channelFlow {
         val normalized = infoHash.trim().lowercase()
         if (normalized.isEmpty()) {
-            emit(MetadataProgress(metadata = null, isLoadingFileTree = false, fileTreeError = "无效的 InfoHash"))
-            return@flow
+            send(MetadataProgress(metadata = null, isLoadingFileTree = false, fileTreeError = "无效的 InfoHash"))
+            return@channelFlow
         }
 
         // Tier 0: Local Room cache (30-day TTL)
         val cached = cacheDao.getByHash(normalized)?.toDomain()?.withSingleFileFallbackIfNeeded()
         val isFresh = cached != null && (nowMs - cached.cachedAt) <= CACHE_TTL_MS
         if (isFresh && (!requireFileTree || cached.files.isNotEmpty())) {
-            emit(MetadataProgress(metadata = cached.copy(resolvedTier = 0), isLoadingFileTree = false))
-            return@flow
+            send(MetadataProgress(metadata = cached.copy(resolvedTier = 0), isLoadingFileTree = false))
+            return@channelFlow
         }
 
         var previewFallback: TorrentMetadata? = cached
         if (cached != null) {
-            emit(
+            send(
                 MetadataProgress(
                     metadata = cached,
                     isLoadingFileTree = requireFileTree && cached.files.isEmpty(),
+                    stageMessage = "已加载本地缓存，正在同步完整文件树…",
+                ),
+            )
+        } else {
+            send(
+                MetadataProgress(
+                    metadata = null,
+                    isLoadingFileTree = true,
+                    stageMessage = "正在并发查询云端预览、种子镜像与 DHT 节点…",
                 ),
             )
         }
 
-        // Tier 3: Optional custom cloud server
+        // Run WhatsLink preview, optional CustomCloud, AND HTTP .torrent mirrors + BEP-9 IN PARALLEL!
         val cloudUrl = runCatching { preferencesRepository.preferences.first().customCloudUrl }.getOrDefault("")
-        if (cloudUrl.isNotBlank()) {
-            val cloudResult = customCloudProvider.fetchMetadata(cloudUrl, normalized)
-            if (cloudResult.isSuccess) {
-                val meta = cloudResult.getOrThrow().withSingleFileFallbackIfNeeded()
-                persist(meta)
-                previewFallback = meta
-                if (!requireFileTree || meta.files.isNotEmpty()) {
-                    emit(MetadataProgress(metadata = meta, isLoadingFileTree = false))
-                    return@flow
+        var gotFullFiles = false
+
+        coroutineScope {
+            val previewJob = launch {
+                if (cloudUrl.isNotBlank()) {
+                    val cloudResult = runCatching { customCloudProvider.fetchMetadata(cloudUrl, normalized) }.getOrNull()
+                    if (cloudResult != null && cloudResult.isSuccess) {
+                        val meta = cloudResult.getOrThrow().withSingleFileFallbackIfNeeded()
+                        persist(meta)
+                        previewFallback = meta
+                        if (!gotFullFiles) {
+                            send(
+                                MetadataProgress(
+                                    metadata = meta,
+                                    isLoadingFileTree = requireFileTree && meta.files.isEmpty(),
+                                    stageMessage = if (meta.files.isEmpty()) "已获取云端预览，正在拉取文件树…" else "",
+                                ),
+                            )
+                        }
+                        if (!requireFileTree || meta.files.isNotEmpty()) {
+                            gotFullFiles = true
+                            return@launch
+                        }
+                    }
+                }
+
+                if (!requireFileTree || cached?.previewUrls.isNullOrEmpty()) {
+                    val wlResult = try {
+                        whatsLinkProvider.fetchMetadata(normalized, magnetUri)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
+                    if (wlResult.isSuccess && !gotFullFiles) {
+                        val meta = wlResult.getOrThrow().withSingleFileFallbackIfNeeded()
+                        previewFallback = meta
+                        persist(meta)
+                        val needsMore = requireFileTree && meta.files.isEmpty()
+                        send(
+                            MetadataProgress(
+                                metadata = meta,
+                                isLoadingFileTree = needsMore,
+                                stageMessage = if (needsMore) "已获取预览信息，正在拉取种子文件列表…" else "",
+                            ),
+                        )
+                        if (!needsMore) gotFullFiles = true
+                    }
                 }
             }
-        }
 
-        // Tier 1: WhatsLink fast preview API (returns title, size, count & screenshots)
-        if (!requireFileTree || cached?.previewUrls.isNullOrEmpty()) {
-            val wlResult = try {
-                whatsLinkProvider.fetchMetadata(normalized, magnetUri)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Result.failure(t)
-            }
-            if (wlResult.isSuccess) {
-                val meta = wlResult.getOrThrow().withSingleFileFallbackIfNeeded()
-                previewFallback = meta
-                persist(meta)
-                val needsMoreFiles = requireFileTree && meta.files.isEmpty()
-                emit(MetadataProgress(metadata = meta, isLoadingFileTree = needsMoreFiles))
-                if (!needsMoreFiles) return@flow
-            }
-        }
-
-        // Tier 2: Race HTTP .torrent mirrors + jlibtorrent BEP-9 (25s timeout)
-        val bep9Result = bep9Semaphore.withPermit {
-            try {
-                bep9Fetcher.fetchViaBep9(normalized, magnetUri, timeoutMs = BEP9_TIMEOUT_MS)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Result.failure(t)
-            }
-        }
-
-        if (bep9Result.isSuccess) {
-            val bep9 = bep9Result.getOrThrow()
-            val merged = bep9.copy(
-                previewUrls = if (bep9.previewUrls.isNotEmpty()) bep9.previewUrls else previewFallback?.previewUrls.orEmpty(),
-                primaryType = if (bep9.files.isNotEmpty()) TorrentClassifier.classify(bep9.files) else bep9.primaryType,
-                resolvedTier = 2,
-                cachedAt = nowMs,
-            )
-            persist(merged)
-            emit(MetadataProgress(metadata = merged, isLoadingFileTree = false))
-        } else {
-            val fallback = previewFallback?.withSingleFileFallbackIfNeeded()
-            if (fallback != null && fallback.files.isNotEmpty()) {
-                emit(MetadataProgress(metadata = fallback, isLoadingFileTree = false))
-            } else {
-                emit(
-                    MetadataProgress(
-                        metadata = fallback,
-                        isLoadingFileTree = false,
-                        fileTreeError = if (fallback != null) {
-                            "暂未连接到做种节点，无法读取文件列表"
+            val bep9Job = if (requireFileTree) {
+                launch {
+                    val bep9Result = bep9Semaphore.withPermit {
+                        try {
+                            bep9Fetcher.fetchViaBep9(normalized, magnetUri, timeoutMs = BEP9_TIMEOUT_MS)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            Result.failure(t)
+                        }
+                    }
+                    if (bep9Result.isSuccess) {
+                        val bep9 = bep9Result.getOrThrow()
+                        val merged = bep9.copy(
+                            previewUrls = if (bep9.previewUrls.isNotEmpty()) bep9.previewUrls else previewFallback?.previewUrls.orEmpty(),
+                            primaryType = if (bep9.files.isNotEmpty()) TorrentClassifier.classify(bep9.files) else bep9.primaryType,
+                            resolvedTier = 2,
+                            cachedAt = nowMs,
+                        )
+                        gotFullFiles = true
+                        persist(merged)
+                        send(MetadataProgress(metadata = merged, isLoadingFileTree = false, stageMessage = ""))
+                    } else if (!gotFullFiles) {
+                        previewJob.join()
+                        val fallback = previewFallback?.withSingleFileFallbackIfNeeded()
+                        if (fallback != null && fallback.files.isNotEmpty()) {
+                            send(MetadataProgress(metadata = fallback, isLoadingFileTree = false))
                         } else {
-                            bep9Result.exceptionOrNull()?.message ?: "无法解析种子元数据"
-                        },
-                    ),
-                )
+                            send(
+                                MetadataProgress(
+                                    metadata = fallback,
+                                    isLoadingFileTree = false,
+                                    fileTreeError = if (fallback != null) {
+                                        "暂未连接到做种节点，无法读取文件列表"
+                                    } else {
+                                        bep9Result.exceptionOrNull()?.message ?: "无法解析种子元数据"
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+            } else {
+                null
             }
+
+            previewJob.join()
+            bep9Job?.join()
         }
     }
 

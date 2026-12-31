@@ -20,6 +20,7 @@ import com.magnetflow.core.player.PlayerEngine
 import com.magnetflow.core.player.PlayerState
 import com.magnetflow.core.player.SpriteSheetGenerator
 import com.magnetflow.core.search.InfoHashNormalizer
+import com.magnetflow.core.torrent.StreamTelemetry
 import com.magnetflow.core.torrent.TorrentEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -42,6 +43,7 @@ data class VideoPlayerUiState(
     val isPreparing: Boolean = true,
     val errorMessage: String? = null,
     val playerState: PlayerState = PlayerState(),
+    val streamTelemetry: StreamTelemetry = StreamTelemetry(),
     val activeEngineType: PlayerEngineType = PlayerEngineType.LIBMPV,
     val playerAmbientGlow: Boolean = true,
     val longPressSpeed: Float = 3.0f,
@@ -54,7 +56,6 @@ data class VideoPlayerUiState(
     val spriteFrames: List<Bitmap?> = List(SpriteSheetGenerator.FRAME_COUNT) { null },
     val spriteTimestamps: List<Long> = emptyList(),
     val spriteExpanded: Boolean = false,
-    val liveSpeedBytesPerSec: Long = 0L,
     val isUserSeeking: Boolean = false,
     val coverUrl: String? = null,
     val isSearchingSubtitles: Boolean = false,
@@ -79,6 +80,7 @@ class VideoPlayerViewModel @Inject constructor(
 
     private var engine: PlayerEngine? = null
     private var stateCollectJob: Job? = null
+    private var telemetryJob: Job? = null
     private var spriteJob: Job? = null
     private var saveProgressJob: Job? = null
     private var currentLoadedKey: String? = null
@@ -100,7 +102,22 @@ class VideoPlayerViewModel @Inject constructor(
         if (!forceReload && currentLoadedKey == key && engine != null) return
         currentLoadedKey = key
 
-        _uiState.update { it.copy(infoHash = hash, fileIndex = fileIndex, isPreparing = true, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                infoHash = hash,
+                fileIndex = fileIndex,
+                isPreparing = true,
+                errorMessage = null,
+                streamTelemetry = StreamTelemetry(infoHash = hash, stage = "正在准备播放环境…"),
+            )
+        }
+
+        telemetryJob?.cancel()
+        telemetryJob = viewModelScope.launch(exceptionHandler) {
+            torrentEngine.observeStreamTelemetry(hash).collect { tele ->
+                _uiState.update { it.copy(streamTelemetry = tele) }
+            }
+        }
 
         viewModelScope.launch(exceptionHandler) {
             val prefs = preferencesRepository.preferences.first()
@@ -117,11 +134,13 @@ class VideoPlayerViewModel @Inject constructor(
                 )
             }
 
-            val magnetUri = InfoHashNormalizer.toMagnetUri(hash)
+            val payload = com.magnetflow.core.model.MagnetNavPayloadStore.get(hash)
+            val magnetUri = payload?.magnetUri?.ifBlank { InfoHashNormalizer.toMagnetUri(hash) }
+                ?: InfoHashNormalizer.toMagnetUri(hash)
             val meta = metadataOrchestrator.resolve(hash, magnetUri, requireFileTree = true).getOrNull()
             val videos = meta?.files.orEmpty().filter { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.VIDEO }
             val currentFile = meta?.files.orEmpty().firstOrNull { it.index == fileIndex } ?: videos.firstOrNull()
-            val title = currentFile?.name ?: meta?.title ?: hash
+            val title = currentFile?.name ?: meta?.title ?: payload?.title.orEmpty().ifBlank { hash }
 
             _uiState.update {
                 it.copy(
@@ -152,7 +171,8 @@ class VideoPlayerViewModel @Inject constructor(
             releaseEngineOnly()
             val created: PlayerEngine = when (prefs.playerEngine) {
                 PlayerEngineType.MEDIA3 -> Media3PlayerEngine(context)
-                PlayerEngineType.LIBMPV -> LibMpvPlayerEngine(context)
+                PlayerEngineType.LIBMPV -> runCatching { LibMpvPlayerEngine(context) }
+                    .getOrElse { Media3PlayerEngine(context) }
             }
             engine = created
             created.open(handle.streamUrl, startPositionMs = resumeMs)
@@ -194,9 +214,7 @@ class VideoPlayerViewModel @Inject constructor(
     fun playPrevEpisode() {
         val state = _uiState.value
         val idx = state.playlist.indexOfFirst { it.index == state.fileIndex }
-        if (idx > 0) {
-            load(state.infoHash, state.playlist[idx - 1].index, forceReload = true)
-        }
+        if (idx > 0) load(state.infoHash, state.playlist[idx - 1].index, forceReload = true)
     }
 
     fun playNextEpisode() {
@@ -269,9 +287,7 @@ class VideoPlayerViewModel @Inject constructor(
             ).collect { update ->
                 _uiState.update { state ->
                     val nextFrames = state.spriteFrames.toMutableList()
-                    if (update.index in nextFrames.indices) {
-                        nextFrames[update.index] = update.bitmap
-                    }
+                    if (update.index in nextFrames.indices) nextFrames[update.index] = update.bitmap
                     state.copy(spriteFrames = nextFrames)
                 }
             }
@@ -331,10 +347,9 @@ class VideoPlayerViewModel @Inject constructor(
 
     override fun onCleared() {
         val hash = _uiState.value.infoHash
+        telemetryJob?.cancel()
         releaseEngineOnly()
-        if (hash.isNotBlank()) {
-            torrentEngine.releaseStreamSoon(hash)
-        }
+        if (hash.isNotBlank()) torrentEngine.releaseStreamSoon(hash)
         super.onCleared()
     }
 }

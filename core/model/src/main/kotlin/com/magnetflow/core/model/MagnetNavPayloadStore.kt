@@ -21,12 +21,13 @@ object MagnetNavPayloadStore {
     fun put(infoHash: String, magnetUri: String, title: String = "", sizeBytes: Long = 0L, sourceName: String = "") {
         val key = infoHash.trim().lowercase()
         if (key.isEmpty()) return
+        val existing = store[key]
         store[key] = MagnetNavPayload(
             infoHash = key,
-            magnetUri = magnetUri,
-            title = title,
-            sizeBytes = sizeBytes,
-            sourceName = sourceName,
+            magnetUri = magnetUri.ifBlank { existing?.magnetUri.orEmpty() },
+            title = title.ifBlank { existing?.title.orEmpty() },
+            sizeBytes = if (sizeBytes > 0L) sizeBytes else (existing?.sizeBytes ?: 0L),
+            sourceName = sourceName.ifBlank { existing?.sourceName.orEmpty() },
         )
     }
 

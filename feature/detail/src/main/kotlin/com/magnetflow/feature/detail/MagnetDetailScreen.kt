@@ -82,11 +82,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.ui.text.style.TextAlign
 import com.magnetflow.core.designsystem.component.MagnetFolderIcon
@@ -380,6 +383,22 @@ fun MagnetDetailScreen(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // Single 1st-level Browse & Layout button reusing the More menu icon and sheet
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(if (showViewOptionsSheet) colors.bgRecessed else Color.Transparent)
+                                .clickable { showViewOptionsSheet = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ViewAgenda,
+                                contentDescription = "浏览与排版模式",
+                                tint = if (showViewOptionsSheet) colors.inkPrimary else colors.inkMuted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
@@ -480,10 +499,14 @@ fun MagnetDetailScreen(
                                 color = colors.inkSecondary,
                             )
                             val countHint = state.metadata?.fileCount?.takeIf { it > 0 }
+                            val stageText = state.stageMessage.ifBlank {
+                                if (countHint != null) "正在从种子节点获取 $countHint 个文件列表…" else "正在解析文件列表…"
+                            }
                             Text(
-                                text = if (countHint != null) "正在从种子节点获取 $countHint 个文件列表…" else "正在解析文件列表…",
+                                text = stageText,
                                 color = colors.inkMuted,
                                 fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
@@ -709,6 +732,17 @@ fun MagnetDetailScreen(
                             }
                         }
                     } else {
+                        val isDetailed = state.fileLayoutMode == FileLayoutMode.THUMBNAIL
+                        val thumbW = when (state.thumbnailSize) {
+                            ThumbnailSize.SMALL -> 54.dp
+                            ThumbnailSize.MEDIUM -> 72.dp
+                            ThumbnailSize.LARGE -> 92.dp
+                        }
+                        val thumbH = when (state.thumbnailSize) {
+                            ThumbnailSize.SMALL -> 36.dp
+                            ThumbnailSize.MEDIUM -> 48.dp
+                            ThumbnailSize.LARGE -> 60.dp
+                        }
                         items(state.folderChildDirs, key = { "fdir_${it.first}" }) { (dirName, count) ->
                             Row(
                                 modifier = Modifier
@@ -718,10 +752,23 @@ fun MagnetDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                MagnetFolderIcon(size = MagnetFolderIconSize.SM)
+                                if (isDetailed) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = thumbW, height = thumbH)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(colors.bgRecessed)
+                                            .border(0.5.dp, colors.hairline, RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        MagnetFolderIcon(size = MagnetFolderIconSize.SM)
+                                    }
+                                } else {
+                                    MagnetFolderIcon(size = MagnetFolderIconSize.SM)
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(dirName, color = colors.inkPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("$count 项", color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum())
+                                    Text("$count 个文件", color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum())
                                 }
                                 OpticalChevronRight(tint = colors.inkMuted)
                             }
@@ -729,8 +776,17 @@ fun MagnetDetailScreen(
                         itemsIndexed(state.folderChildFiles, key = { _, f -> "ffile_${f.index}" }) { idx, file ->
                             val isSelected = file.index in state.selectedFileIndices
                             val bucket = TorrentClassifier.bucketForFile(file.name)
+                            val thumb = state.metadata?.previewUrls?.getOrNull(file.index)
+                                ?: if (bucket == DetailFileBucket.VIDEO) state.metadata?.previewUrls?.firstOrNull() else null
+                            val ext = file.name.substringAfterLast('.', "").uppercase().take(4).ifBlank { "FILE" }
                             if (idx > 0) {
-                                Box(Modifier.fillMaxWidth().padding(start = 52.dp, end = 20.dp).height(0.5.dp).background(colors.hairline))
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = if (isDetailed) (20.dp + thumbW + 12.dp) else 52.dp, end = 20.dp)
+                                        .height(0.5.dp)
+                                        .background(colors.hairline),
+                                )
                             }
                             Row(
                                 modifier = Modifier
@@ -743,7 +799,7 @@ fun MagnetDetailScreen(
                                             else -> viewModel.toggleFileSelection(file.index)
                                         }
                                     }
-                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                                    .padding(horizontal = 20.dp, vertical = if (isDetailed) 10.dp else 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -758,7 +814,57 @@ fun MagnetDetailScreen(
                                     ) {
                                         if (isSelected) Icon(Icons.Rounded.Check, null, tint = colors.actionFg, modifier = Modifier.size(13.dp))
                                     }
-                                } else {
+                                }
+                                if (isDetailed) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = thumbW, height = thumbH)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(colors.bgRecessed)
+                                            .border(0.5.dp, colors.hairline, RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (!thumb.isNullOrBlank() && (bucket == DetailFileBucket.VIDEO || bucket == DetailFileBucket.IMAGE)) {
+                                            AsyncImage(
+                                                model = thumb,
+                                                contentDescription = file.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .then(if (state.nsfwBlur) Modifier.blur(16.dp) else Modifier),
+                                            )
+                                            if (bucket == DetailFileBucket.VIDEO) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(Color.Black.copy(alpha = 0.22f)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(Icons.Rounded.PlayCircleOutline, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                                }
+                                            }
+                                        } else {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = when (bucket) {
+                                                        DetailFileBucket.VIDEO -> Icons.Rounded.PlayCircleOutline
+                                                        DetailFileBucket.IMAGE -> Icons.Rounded.Image
+                                                        else -> Icons.AutoMirrored.Rounded.InsertDriveFile
+                                                    },
+                                                    contentDescription = null,
+                                                    tint = colors.inkMuted,
+                                                    modifier = Modifier.size(17.dp),
+                                                )
+                                                if (state.thumbnailSize != ThumbnailSize.SMALL) {
+                                                    Text(ext, color = colors.inkMuted, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if (!state.selectMode) {
                                     Icon(
                                         imageVector = when (bucket) {
                                             DetailFileBucket.VIDEO -> Icons.Rounded.PlayCircleOutline
@@ -767,12 +873,27 @@ fun MagnetDetailScreen(
                                         },
                                         contentDescription = null,
                                         tint = colors.inkMuted,
-                                        modifier = Modifier.size(22.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(file.name, color = colors.inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(formatFileSize(file.sizeBytes), color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum())
+                                    Text(
+                                        text = file.name,
+                                        color = colors.inkPrimary,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = if (isDetailed) 2 else 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${formatFileSize(file.sizeBytes)} · $ext",
+                                        color = colors.inkMuted,
+                                        style = MaterialTheme.typography.labelMedium.tnum(),
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
+                                if (!state.selectMode && (bucket == DetailFileBucket.VIDEO || bucket == DetailFileBucket.IMAGE)) {
+                                    OpticalChevronRight(tint = colors.inkMuted)
                                 }
                             }
                         }
@@ -1070,10 +1191,6 @@ fun MagnetDetailScreen(
                     showMoreSheet = false
                     viewModel.toggleSelectMode()
                 }
-                DetailSheetRow(Icons.Rounded.ViewAgenda, "浏览与排版模式") {
-                    showMoreSheet = false
-                    showViewOptionsSheet = true
-                }
                 DetailSheetRow(Icons.Rounded.ContentCopy, "复制磁力链接") {
                     showMoreSheet = false
                     copyMagnet()
@@ -1192,7 +1309,7 @@ fun MagnetDetailScreen(
                 Text("文件排版模式", color = colors.inkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
-                        FileLayoutMode.THUMBNAIL to "缩略图",
+                        FileLayoutMode.THUMBNAIL to "详细列表",
                         FileLayoutMode.GRID to "双列网格",
                         FileLayoutMode.COMPACT to "紧凑列表",
                     ).forEach { (mode, label) ->

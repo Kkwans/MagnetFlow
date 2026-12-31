@@ -3,13 +3,6 @@ package com.magnetflow.feature.settings
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -56,8 +51,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,6 +73,7 @@ import com.magnetflow.core.designsystem.adaptive.LocalMagnetWindowLayout
 import com.magnetflow.core.designsystem.component.MagnetSatinSwitch
 import com.magnetflow.core.designsystem.component.OpticalChevronRight
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
+import com.magnetflow.core.designsystem.skins.SkinRegistry
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.model.GlassStyle
@@ -87,18 +86,26 @@ import com.magnetflow.core.updater.InstallLaunchResult
 import com.mikepenz.markdown.m3.Markdown
 import java.io.File
 
-private enum class SettingsSubPage(val title: String) {
-    HUB("设置"),
-    APPEARANCE("外观与材质"),
-    NAVIGATION("导航与手势"),
-    PLAYER("播放器设置"),
-    SEARCH_PRIVACY("搜索与隐私"),
-    STORAGE("存储与下载"),
-    ABOUT("关于与更新"),
+private enum class SettingsSubPage(val routeKey: String, val title: String) {
+    HUB("hub", "设置"),
+    APPEARANCE("appearance", "外观与材质"),
+    NAVIGATION("navigation", "导航与手势"),
+    PLAYER("player", "播放器设置"),
+    SEARCH_PRIVACY("search", "搜索与隐私"),
+    STORAGE("storage", "存储与下载"),
+    ABOUT("about", "关于与更新");
+
+    companion object {
+        fun fromRouteKey(key: String?): SettingsSubPage =
+            entries.firstOrNull { it.routeKey == key } ?: HUB
+    }
 }
 
 @Composable
 fun SettingsScreen(
+    subSection: String? = null,
+    onNavigateSubSection: (String) -> Unit = {},
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -109,14 +116,14 @@ fun SettingsScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var subPage by remember { mutableStateOf(SettingsSubPage.HUB) }
+    val page = remember(subSection) { SettingsSubPage.fromRouteKey(subSection) }
     var showUpdateSheet by remember { mutableStateOf(false) }
     var pendingInstallFile by remember { mutableStateOf<File?>(null) }
 
     val currentVersionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-        }.getOrDefault("1.0.0-rc.3").ifBlank { "1.0.0-rc.3" }
+        }.getOrDefault("1.0.0-rc.4").ifBlank { "1.0.0-rc.4" }
     }
 
     // Automatically resume APK install when returning from "Install unknown apps" permission screen
@@ -134,190 +141,260 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    BackHandler(enabled = subPage != SettingsSubPage.HUB) {
-        subPage = SettingsSubPage.HUB
-    }
-
     Box(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
-        AnimatedContent(
-            targetState = subPage,
-            transitionSpec = {
-                if (targetState != SettingsSubPage.HUB) {
-                    (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
-                } else {
-                    (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 12.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (page != SettingsSubPage.HUB) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(colors.bgRecessed)
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "返回",
+                            tint = colors.inkPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
-            },
-            label = "settings_subpage",
-        ) { page ->
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 12.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (page != SettingsSubPage.HUB) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(colors.bgRecessed)
-                                .clickable { subPage = SettingsSubPage.HUB },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
+                Text(
+                    text = page.title,
+                    color = colors.inkPrimary,
+                    fontSize = if (page == SettingsSubPage.HUB) 22.sp else 19.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 6.dp,
+                    bottom = if (page == SettingsSubPage.HUB && !windowLayout.useNavigationRail) 112.dp else 40.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                when (page) {
+                    SettingsSubPage.HUB -> {
+                        item {
+                            SettingsCard {
+                                SettingsHubRow(
+                                    Icons.Rounded.Palette,
+                                    "外观与材质",
+                                    "${prefs.themeMode.label()} · ${prefs.glassStyle.label()}",
+                                ) { onNavigateSubSection(SettingsSubPage.APPEARANCE.routeKey) }
+                                SettingsDivider()
+                                SettingsHubRow(
+                                    Icons.Rounded.Gesture,
+                                    "导航与手势",
+                                    if (prefs.navBarStyle == NavBarStyle.FLOATING_PILL) "悬浮药丸导航" else "贴底一体导航",
+                                ) { onNavigateSubSection(SettingsSubPage.NAVIGATION.routeKey) }
+                            }
+                        }
+                        item {
+                            SettingsCard {
+                                SettingsHubRow(
+                                    Icons.Rounded.PlayCircleOutline,
+                                    "播放器设置",
+                                    if (prefs.playerEngine == PlayerEngineType.LIBMPV) "libmpv 兼容优先" else "Media3 省电优先",
+                                ) { onNavigateSubSection(SettingsSubPage.PLAYER.routeKey) }
+                                SettingsDivider()
+                                SettingsHubRow(
+                                    Icons.Rounded.Public,
+                                    "搜索与隐私",
+                                    if (prefs.proxyEnabled) "代理已启用" else "直连模式",
+                                ) { onNavigateSubSection(SettingsSubPage.SEARCH_PRIVACY.routeKey) }
+                                SettingsDivider()
+                                SettingsHubRow(
+                                    Icons.Rounded.Storage,
+                                    "存储与下载",
+                                    "缓存上限 ${prefs.cacheSizeMb} MB",
+                                ) { onNavigateSubSection(SettingsSubPage.STORAGE.routeKey) }
+                            }
+                        }
+                        item {
+                            SettingsCard {
+                                SettingsHubRow(
+                                    Icons.Rounded.SystemUpdate,
+                                    "检查更新",
+                                    "当前 v$currentVersionName",
+                                ) {
+                                    showUpdateSheet = true
+                                    viewModel.checkUpdates(currentVersionName)
+                                }
+                                SettingsDivider()
+                                SettingsHubRow(
+                                    Icons.Rounded.Info,
+                                    "关于 MagnetFlow",
+                                    "开源磁力搜索与流媒体",
+                                ) { onNavigateSubSection(SettingsSubPage.ABOUT.routeKey) }
+                            }
                         }
                     }
-                    Text(
-                        text = page.title,
-                        color = colors.inkPrimary,
-                        fontSize = if (page == SettingsSubPage.HUB) 22.sp else 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 6.dp,
-                        bottom = if (windowLayout.useNavigationRail) 36.dp else 112.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    when (page) {
-                        SettingsSubPage.HUB -> {
-                            item {
-                                SettingsCard {
-                                    SettingsHubRow(Icons.Rounded.Palette, "外观与材质", "${prefs.themeMode.label()} · ${prefs.glassStyle.label()}") {
-                                        subPage = SettingsSubPage.APPEARANCE
-                                    }
-                                    SettingsDivider()
-                                    SettingsHubRow(Icons.Rounded.Gesture, "导航与手势", if (prefs.navBarStyle == NavBarStyle.FLOATING_PILL) "悬浮药丸导航" else "贴底一体导航") {
-                                        subPage = SettingsSubPage.NAVIGATION
-                                    }
-                                }
-                            }
-                            item {
-                                SettingsCard {
-                                    SettingsHubRow(Icons.Rounded.PlayCircleOutline, "播放器设置", if (prefs.playerEngine == PlayerEngineType.LIBMPV) "libmpv 兼容优先" else "Media3 省电优先") {
-                                        subPage = SettingsSubPage.PLAYER
-                                    }
-                                    SettingsDivider()
-                                    SettingsHubRow(Icons.Rounded.Public, "搜索与隐私", if (prefs.proxyEnabled) "代理已启用" else "直连模式") {
-                                        subPage = SettingsSubPage.SEARCH_PRIVACY
-                                    }
-                                    SettingsDivider()
-                                    SettingsHubRow(Icons.Rounded.Storage, "存储与下载", "缓存上限 ${prefs.cacheSizeMb} MB") {
-                                        subPage = SettingsSubPage.STORAGE
-                                    }
-                                }
-                            }
-                            item {
-                                SettingsCard {
-                                    SettingsHubRow(Icons.Rounded.SystemUpdate, "检查更新", "当前 v$currentVersionName") {
-                                        showUpdateSheet = true
-                                        viewModel.checkUpdates(currentVersionName)
-                                    }
-                                    SettingsDivider()
-                                    SettingsHubRow(Icons.Rounded.Info, "关于 MagnetFlow", "开源磁力搜索与流媒体") {
-                                        subPage = SettingsSubPage.ABOUT
-                                    }
-                                }
-                            }
-                        }
-
-                        SettingsSubPage.APPEARANCE -> {
-                            item {
-                                SectionLabel("主题模式")
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingsSubPage.APPEARANCE -> {
+                        // 1. 深浅模式 — 3 crafted mini-phone preview cards (1:1 prototype)
+                        item {
+                            Column {
+                                SectionLabel("深浅模式")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
                                     listOf(
                                         ThemeMode.FOLLOW_SYSTEM to "跟随系统",
                                         ThemeMode.LIGHT to "浅色",
                                         ThemeMode.DARK to "深色",
                                     ).forEach { (mode, label) ->
-                                        SelectionPreviewCard(
-                                            title = label,
+                                        ThemeModePreviewCard(
+                                            mode = mode,
+                                            label = label,
                                             selected = prefs.themeMode == mode,
-                                            previewColor = when (mode) {
-                                                ThemeMode.LIGHT -> Color(0xFFF5F4EF)
-                                                ThemeMode.DARK -> Color(0xFF141518)
-                                                ThemeMode.FOLLOW_SYSTEM -> if (colors.isDark) Color(0xFF23252A) else Color(0xFFE7E4DC)
-                                            },
                                             modifier = Modifier.weight(1f),
                                             onClick = { viewModel.setThemeMode(mode) },
                                         )
                                     }
                                 }
                             }
-                            item {
+                        }
+
+                        // 2. 主题皮肤 — 2x2 tactile palette cards (1:1 prototype)
+                        item {
+                            val skins = remember { SkinRegistry.all() }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SectionLabel("主题皮肤")
+                                skins.chunked(2).forEach { rowSkins ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        rowSkins.forEach { skin ->
+                                            val active = prefs.skinId == skin.id
+                                            SkinChoiceCard(
+                                                name = skin.displayName,
+                                                swatch = skin.swatchColor,
+                                                toneBg = skin.dark.bgCanvas,
+                                                selected = active,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { viewModel.setSkinId(skin.id) },
+                                            )
+                                        }
+                                        if (rowSkins.size == 1) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 3. 玻璃模糊材质 — 3 vibrant gradient live sample cards (1:1 prototype)
+                        item {
+                            Column {
                                 SectionLabel("玻璃模糊材质")
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    listOf(
-                                        GlassStyle.LIQUID to "液态毛玻璃",
-                                        GlassStyle.SOFT to "柔和雾面",
-                                        GlassStyle.SOLID to "纯色省电",
-                                    ).forEach { (style, label) ->
-                                        SelectionPreviewCard(
-                                            title = label,
-                                            selected = prefs.glassStyle == style,
-                                            previewColor = when (style) {
-                                                GlassStyle.LIQUID -> if (colors.isDark) Color(0xFF2D303A) else Color(0xFFECEAE3)
-                                                GlassStyle.SOFT -> if (colors.isDark) Color(0xFF23252B) else Color(0xFFE4E1D9)
-                                                GlassStyle.SOLID -> colors.bgSurface
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            onClick = { viewModel.setGlassStyle(style) },
-                                        )
-                                    }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    GlassMaterialCard(
+                                        label = "液态玻璃",
+                                        desc = "通透高光",
+                                        blurRadius = 10.dp,
+                                        pillBg = Color.White.copy(alpha = 0.42f),
+                                        selected = prefs.glassStyle == GlassStyle.LIQUID,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { viewModel.setGlassStyle(GlassStyle.LIQUID) },
+                                    )
+                                    GlassMaterialCard(
+                                        label = "柔和雾面",
+                                        desc = "均衡流畅",
+                                        blurRadius = 4.dp,
+                                        pillBg = Color.White.copy(alpha = 0.68f),
+                                        selected = prefs.glassStyle == GlassStyle.SOFT,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { viewModel.setGlassStyle(GlassStyle.SOFT) },
+                                    )
+                                    GlassMaterialCard(
+                                        label = "纯色省电",
+                                        desc = "零模糊耗电",
+                                        blurRadius = 0.dp,
+                                        pillBg = colors.bgSurface,
+                                        selected = prefs.glassStyle == GlassStyle.SOLID,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { viewModel.setGlassStyle(GlassStyle.SOLID) },
+                                    )
                                 }
                             }
-                            item {
+                        }
+
+                        // 4. 底部导航栏样式 — 2 mini-navbar visual cards (1:1 prototype)
+                        item {
+                            Column {
                                 SectionLabel("底部导航栏样式")
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    listOf(
-                                        NavBarStyle.FLOATING_PILL to "独立悬浮药丸",
-                                        NavBarStyle.CLASSIC_BAR to "传统贴底一体",
-                                    ).forEach { (style, label) ->
-                                        SelectionPreviewCard(
-                                            title = label,
-                                            selected = prefs.navBarStyle == style,
-                                            previewColor = colors.bgSurface,
-                                            modifier = Modifier.weight(1f),
-                                            onClick = { viewModel.setNavBarStyle(style) },
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                SettingsCard {
-                                    SwitchRow("全局氛围取色", "详情页背景随封面色温柔和过渡", prefs.ambientGlow, viewModel::setAmbientGlow)
-                                    SettingsDivider()
-                                    SwitchRow("减弱动态效果", "缩短页面与弹层过渡动画时长", prefs.reducedMotion, viewModel::setReducedMotion)
-                                }
-                            }
-                        }
-
-                        SettingsSubPage.NAVIGATION -> {
-                            item {
-                                SettingsCard {
-                                    SwitchRow("预测性返回手势", "使用横向滑动与视差返回动画", prefs.predictiveBackEnabled, viewModel::setPredictiveBackEnabled)
-                                    SettingsDivider()
-                                    SwitchRow("左右滑动切换标签", "在片库与搜索结果页跟手切换分页", prefs.swipeTabSwitch, viewModel::setSwipeTabSwitch)
-                                    SettingsDivider()
-                                    SwitchRow("触觉反馈", "长按网格卡片与切换控件时轻微震动", prefs.hapticFeedback, viewModel::setHapticFeedback)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    NavBarStylePreviewCard(
+                                        label = "独立悬浮药丸",
+                                        sub = "默认 · 通透悬浮",
+                                        floating = true,
+                                        selected = prefs.navBarStyle == NavBarStyle.FLOATING_PILL,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { viewModel.setNavBarStyle(NavBarStyle.FLOATING_PILL) },
+                                    )
+                                    NavBarStylePreviewCard(
+                                        label = "传统底部一体",
+                                        sub = "贴底全宽导航",
+                                        floating = false,
+                                        selected = prefs.navBarStyle == NavBarStyle.CLASSIC_BAR,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { viewModel.setNavBarStyle(NavBarStyle.CLASSIC_BAR) },
+                                    )
                                 }
                             }
                         }
 
-                        SettingsSubPage.PLAYER -> {
-                            item {
+                        // 5. Switches card (1:1 prototype)
+                        item {
+                            SettingsCard {
+                                SwitchRow("动态氛围背景", "页面与详情背景随内容柔和过渡", prefs.ambientGlow, viewModel::setAmbientGlow)
+                                SettingsDivider()
+                                SwitchRow("播放器氛围取色", "竖屏播放背景跟随封面动态取色", prefs.playerAmbientGlow, viewModel::setPlayerAmbientGlow)
+                                SettingsDivider()
+                                SwitchRow("减弱动态效果", "缩短页面与弹层过渡动画时长", prefs.reducedMotion, viewModel::setReducedMotion)
+                            }
+                        }
+                    }
+
+                    SettingsSubPage.NAVIGATION -> {
+                        item {
+                            SettingsCard {
+                                SwitchRow("预测性返回手势动画", "使用横向滑动与视差返回动画", prefs.predictiveBackEnabled, viewModel::setPredictiveBackEnabled)
+                                SettingsDivider()
+                                SwitchRow("片库与结果页左右滑动切换", "在分页间跟手横向滑动切换", prefs.swipeTabSwitch, viewModel::setSwipeTabSwitch)
+                                SettingsDivider()
+                                SwitchRow("操作微震动触感反馈", "长按网格卡片与切换控件时轻微震动", prefs.hapticFeedback, viewModel::setHapticFeedback)
+                            }
+                        }
+                    }
+
+                    SettingsSubPage.PLAYER -> {
+                        item {
+                            Column {
                                 SectionLabel("默认播放内核")
                                 SettingsCard {
                                     OptionChoiceRow("libmpv（兼容优先）", prefs.playerEngine == PlayerEngineType.LIBMPV) {
@@ -329,16 +406,18 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            item {
-                                SettingsCard {
-                                    SwitchRow("播放器氛围取色", "竖屏播放背景跟随封面动态取色", prefs.playerAmbientGlow, viewModel::setPlayerAmbientGlow)
-                                    SettingsDivider()
-                                    SwitchRow("记住播放进度", "下次打开自动恢复上次观看位置", prefs.rememberProgress, viewModel::setRememberProgress)
-                                    SettingsDivider()
-                                    SwitchRow("自动画中画", "播放时切至桌面自动开启小窗", prefs.autoPip, viewModel::setAutoPip)
-                                }
+                        }
+                        item {
+                            SettingsCard {
+                                SwitchRow("播放器氛围取色", "竖屏播放背景跟随封面动态取色", prefs.playerAmbientGlow, viewModel::setPlayerAmbientGlow)
+                                SettingsDivider()
+                                SwitchRow("记住播放进度", "下次打开自动恢复上次观看位置", prefs.rememberProgress, viewModel::setRememberProgress)
+                                SettingsDivider()
+                                SwitchRow("自动画中画", "播放时切至桌面自动开启小窗", prefs.autoPip, viewModel::setAutoPip)
                             }
-                            item {
+                        }
+                        item {
+                            Column {
                                 SectionLabel("手势与控件")
                                 SettingsCard {
                                     StepperChoiceRow("长按快进倍速", listOf(2.0f, 2.5f, 3.0f, 4.0f), prefs.longPressSpeed, { "${it}x" }, viewModel::setLongPressSpeed)
@@ -349,11 +428,13 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
 
-                        SettingsSubPage.SEARCH_PRIVACY -> {
-                            item {
-                                var hostDraft by remember(prefs.proxyHost) { mutableStateOf(prefs.proxyHost) }
-                                var portDraft by remember(prefs.proxyPort) { mutableStateOf(prefs.proxyPort.toString()) }
+                    SettingsSubPage.SEARCH_PRIVACY -> {
+                        item {
+                            var hostDraft by remember(prefs.proxyHost) { mutableStateOf(prefs.proxyHost) }
+                            var portDraft by remember(prefs.proxyPort) { mutableStateOf(prefs.proxyPort.toString()) }
+                            Column {
                                 SectionLabel("网络代理")
                                 SettingsCard {
                                     SwitchRow("启用网络代理", "用于访问需代理源与加速更新下载", prefs.proxyEnabled) { enabled ->
@@ -408,34 +489,38 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            item {
-                                SettingsCard {
-                                    SwitchRow("剪贴板磁力识别", "回到应用时识别外部复制的磁力链接", prefs.clipboardAutoDetect, viewModel::setClipboardAutoDetect)
-                                    SettingsDivider()
-                                    SwitchRow("自动过滤广告文件", "隐藏宣传图与垃圾推广文本", prefs.adFilterEnabled, viewModel::setAdFilterEnabled)
-                                    SettingsDivider()
-                                    SwitchRow("缩略图隐私模糊", "搜索结果页默认模糊预览封面", prefs.nsfwBlur, viewModel::setNsfwBlur)
-                                    SettingsDivider()
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                viewModel.clearSearchHistory()
-                                                Toast.makeText(context, "已清空搜索历史", Toast.LENGTH_SHORT).show()
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(Icons.Rounded.DeleteOutline, null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
-                                        Text("清空搜索历史", color = colors.inkPrimary, fontSize = 14.sp)
-                                    }
+                        }
+                        item {
+                            SettingsCard {
+                                SwitchRow("搜索完成自动排序", "全部源搜索完成后自动按当前规则重排", prefs.autoSortOnSearchComplete, viewModel::setAutoSortOnSearchComplete)
+                                SettingsDivider()
+                                SwitchRow("剪贴板磁力识别", "回到应用时识别外部复制的磁力链接", prefs.clipboardAutoDetect, viewModel::setClipboardAutoDetect)
+                                SettingsDivider()
+                                SwitchRow("自动过滤广告文件", "隐藏宣传图与垃圾推广文本", prefs.adFilterEnabled, viewModel::setAdFilterEnabled)
+                                SettingsDivider()
+                                SwitchRow("缩略图隐私模糊", "搜索结果页默认模糊预览封面", prefs.nsfwBlur, viewModel::setNsfwBlur)
+                                SettingsDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            viewModel.clearSearchHistory()
+                                            Toast.makeText(context, "已清空搜索历史", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.DeleteOutline, null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
+                                    Text("清空搜索历史", color = colors.inkPrimary, fontSize = 14.sp)
                                 }
                             }
                         }
+                    }
 
-                        SettingsSubPage.STORAGE -> {
-                            item {
+                    SettingsSubPage.STORAGE -> {
+                        item {
+                            Column {
                                 SectionLabel("下载引擎")
                                 SettingsCard {
                                     OptionChoiceRow("内置 jlibtorrent（开箱即用）", prefs.torrentEngine == TorrentEngineType.LOCAL_JLIBTORRENT) {
@@ -447,73 +532,73 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            item {
-                                SettingsCard {
-                                    StepperChoiceRow("流媒体缓存上限", listOf(128, 256, 512, 1024), prefs.cacheSizeMb, { "${it}MB" }, viewModel::setCacheSizeMb)
-                                    SettingsDivider()
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                viewModel.clearCache(context) { freed ->
-                                                    val mb = freed / (1024 * 1024)
-                                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                                        Toast.makeText(context, "已清理缓存 ${mb} MB", Toast.LENGTH_SHORT).show()
-                                                    }
+                        }
+                        item {
+                            SettingsCard {
+                                StepperChoiceRow("流媒体缓存上限", listOf(128, 256, 512, 1024), prefs.cacheSizeMb, { "${it}MB" }, viewModel::setCacheSizeMb)
+                                SettingsDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            viewModel.clearCache(context) { freed ->
+                                                val mb = freed / (1024 * 1024)
+                                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                                    Toast.makeText(context, "已清理缓存 ${mb} MB", Toast.LENGTH_SHORT).show()
                                                 }
                                             }
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text("清理流媒体与字幕缓存", color = colors.inkPrimary, fontSize = 14.sp)
-                                        OpticalChevronRight(tint = colors.inkMuted)
-                                    }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("清理流媒体与字幕缓存", color = colors.inkPrimary, fontSize = 14.sp)
+                                    OpticalChevronRight(tint = colors.inkMuted)
                                 }
                             }
                         }
+                    }
 
-                        SettingsSubPage.ABOUT -> {
-                            item {
-                                SettingsCard {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text("版本", color = colors.inkSecondary, fontSize = 14.sp)
-                                        Text("v$currentVersionName", color = colors.inkPrimary, style = MaterialTheme.typography.bodyMedium.tnum())
-                                    }
-                                    SettingsDivider()
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                showUpdateSheet = true
-                                                viewModel.checkUpdates(currentVersionName)
+                    SettingsSubPage.ABOUT -> {
+                        item {
+                            SettingsCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text("版本", color = colors.inkSecondary, fontSize = 14.sp)
+                                    Text("v$currentVersionName", color = colors.inkPrimary, style = MaterialTheme.typography.bodyMedium.tnum())
+                                }
+                                SettingsDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            showUpdateSheet = true
+                                            viewModel.checkUpdates(currentVersionName)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("检查软件更新", color = colors.inkPrimary, fontSize = 14.sp)
+                                    OpticalChevronRight(tint = colors.inkMuted)
+                                }
+                                SettingsDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Kkwans/MagnetFlow")))
                                             }
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text("检查软件更新", color = colors.inkPrimary, fontSize = 14.sp)
-                                        OpticalChevronRight(tint = colors.inkMuted)
-                                    }
-                                    SettingsDivider()
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                runCatching {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Kkwans/MagnetFlow")))
-                                                }
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text("GitHub 开源仓库", color = colors.inkPrimary, fontSize = 14.sp)
-                                        OpticalChevronRight(tint = colors.inkMuted)
-                                    }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("GitHub 开源仓库", color = colors.inkPrimary, fontSize = 14.sp)
+                                    OpticalChevronRight(tint = colors.inkMuted)
                                 }
                             }
                         }
@@ -665,60 +750,367 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SelectionPreviewCard(
-    title: String,
+private fun CheckBadge(modifier: Modifier = Modifier) {
+    val colors = MagnetTheme.colors
+    Box(
+        modifier = modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .background(colors.actionBg),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.Check, null, tint = colors.actionFg, modifier = Modifier.size(11.dp))
+    }
+}
+
+@Composable
+private fun ChoiceCardShell(
     selected: Boolean,
-    previewColor: Color,
     modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(8.dp),
     onClick: () -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val colors = MagnetTheme.colors
-    // Soft elevated card + top-right circular checkmark badge (NO harsh black box border!)
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
             .shadow(
                 elevation = if (selected) 8.dp else 2.dp,
-                shape = RoundedCornerShape(18.dp),
-                ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.45f else 0.10f),
-                spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.50f else 0.12f),
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.48f else 0.09f),
+                spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.55f else 0.12f),
             )
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) colors.bgSurface else colors.bgSurface.copy(alpha = 0.85f))
+            .clip(shape)
+            .background(colors.bgSurface)
+            .border(
+                width = if (selected) 1.dp else 0.5.dp,
+                color = if (selected) colors.hairlineStrong else colors.hairline,
+                shape = shape,
+            )
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .padding(padding),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(previewColor)
-                    .border(0.5.dp, colors.hairline, RoundedCornerShape(12.dp)),
-            )
-            Text(
-                text = title,
-                color = if (selected) colors.inkPrimary else colors.inkSecondary,
-                fontSize = 11.5.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(colors.actionBg),
-                contentAlignment = Alignment.Center,
+        content()
+    }
+}
+
+@Composable
+private fun ThemeModePreviewCard(
+    mode: ThemeMode,
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    ChoiceCardShell(selected = selected, modifier = modifier, onClick = onClick) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Rounded.Check, null, tint = colors.actionFg, modifier = Modifier.size(11.dp))
+                val previewShape = RoundedCornerShape(12.dp)
+                when (mode) {
+                    ThemeMode.FOLLOW_SYSTEM -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .clip(previewShape)
+                                .border(0.5.dp, colors.hairlineStrong, previewShape),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFFF2F2F5)).padding(6.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Box(Modifier.width(20.dp).height(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.15f)))
+                                Box(Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(6.dp)).background(Color.White))
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFF151518)).padding(6.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Box(Modifier.width(20.dp).height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.20f)))
+                                Box(Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.10f)))
+                            }
+                        }
+                    }
+                    ThemeMode.LIGHT -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .clip(previewShape)
+                                .background(Color(0xFFF2F2F5))
+                                .border(0.5.dp, colors.hairlineStrong, previewShape)
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Box(Modifier.width(32.dp).height(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.15f)))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).padding(horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.20f)))
+                                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.10f)))
+                            }
+                        }
+                    }
+                    ThemeMode.DARK -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .clip(previewShape)
+                                .background(Color(0xFF151518))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.10f), previewShape)
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Box(Modifier.width(32.dp).height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.20f)))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.30f)))
+                                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)))
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = label,
+                    color = if (selected) colors.inkPrimary else colors.inkSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                )
+            }
+            if (selected) {
+                CheckBadge(modifier = Modifier.align(Alignment.TopEnd).padding(2.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkinChoiceCard(
+    name: String,
+    swatch: Color,
+    toneBg: Color,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    ChoiceCardShell(
+        selected = selected,
+        modifier = modifier,
+        padding = PaddingValues(12.dp),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                0.0f to swatch,
+                                0.50f to swatch,
+                                0.52f to toneBg,
+                                1.0f to toneBg,
+                                start = Offset.Zero,
+                                end = Offset(100f, 100f),
+                            ),
+                        )
+                        .border(0.75.dp, Color.Gray.copy(alpha = 0.32f), CircleShape),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = name,
+                        color = if (selected) colors.inkPrimary else colors.inkSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (selected) "使用中" else "点击切换",
+                        color = colors.inkMuted,
+                        fontSize = 10.5.sp,
+                    )
+                }
+            }
+            if (selected) {
+                CheckBadge()
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassMaterialCard(
+    label: String,
+    desc: String,
+    blurRadius: androidx.compose.ui.unit.Dp,
+    pillBg: Color,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    ChoiceCardShell(
+        selected = selected,
+        modifier = modifier,
+        padding = PaddingValues(10.dp),
+        onClick = onClick,
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Vibrant gradient backdrop matching prototype
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    0.0f to Color(0xFF6366F1),
+                                    0.55f to Color(0xFFEC4899),
+                                    1.0f to Color(0xFFF59E0B),
+                                ),
+                            )
+                            .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.78f)
+                            .height(20.dp)
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .border(0.5.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+                    )
+                }
+                Column {
+                    Text(
+                        text = label,
+                        color = if (selected) colors.inkPrimary else colors.inkSecondary,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = desc,
+                        color = colors.inkMuted,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (selected) {
+                CheckBadge(modifier = Modifier.align(Alignment.TopEnd))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavBarStylePreviewCard(
+    label: String,
+    sub: String,
+    floating: Boolean,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    ChoiceCardShell(
+        selected = selected,
+        modifier = modifier,
+        padding = PaddingValues(12.dp),
+        onClick = onClick,
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.bgRecessed),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    if (floating) {
+                        Row(
+                            modifier = Modifier
+                                .padding(bottom = 6.dp)
+                                .fillMaxWidth(0.84f)
+                                .height(20.dp)
+                                .clip(CircleShape)
+                                .background(colors.bgSurface)
+                                .border(0.5.dp, colors.hairlineStrong, CircleShape)
+                                .padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceAround,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.width(10.dp).height(6.dp).clip(CircleShape).background(colors.inkPrimary))
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(colors.inkPrimary.copy(alpha = 0.28f)))
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(colors.inkPrimary.copy(alpha = 0.28f)))
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(colors.inkPrimary.copy(alpha = 0.28f)))
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(20.dp)
+                                .background(colors.bgSurface)
+                                .border(0.5.dp, colors.hairlineStrong)
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceAround,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.width(10.dp).height(6.dp).clip(CircleShape).background(colors.inkPrimary))
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(colors.inkPrimary.copy(alpha = 0.28f)))
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(colors.inkPrimary.copy(alpha = 0.28f)))
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(colors.inkPrimary.copy(alpha = 0.28f)))
+                        }
+                    }
+                }
+                Column {
+                    Text(
+                        text = label,
+                        color = if (selected) colors.inkPrimary else colors.inkSecondary,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    Text(
+                        text = sub,
+                        color = colors.inkMuted,
+                        fontSize = 10.5.sp,
+                    )
+                }
+            }
+            if (selected) {
+                CheckBadge(modifier = Modifier.align(Alignment.TopEnd))
             }
         }
     }
@@ -731,7 +1123,7 @@ private fun SectionLabel(text: String) {
         color = MagnetTheme.colors.inkMuted,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
-        modifier = Modifier.padding(start = 8.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
     )
 }
 
@@ -826,12 +1218,7 @@ private fun OptionChoiceRow(
     ) {
         Text(title, color = colors.inkPrimary, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
         if (selected) {
-            Box(
-                modifier = Modifier.size(18.dp).clip(CircleShape).background(colors.actionBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Check, null, tint = colors.actionFg, modifier = Modifier.size(11.dp))
-            }
+            CheckBadge()
         }
     }
 }

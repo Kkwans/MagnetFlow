@@ -1,5 +1,7 @@
 package com.magnetflow.app.navigation
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -102,7 +104,8 @@ fun MagnetFlowNavHost(
         destination?.hasRoute<LibraryRoute>() == true -> MagnetTopTab.LIBRARY
         destination?.hasRoute<SourcesRoute>() == true ||
             destination?.hasRoute<SourceDetailRoute>() == true -> MagnetTopTab.SOURCES
-        destination?.hasRoute<SettingsRoute>() == true -> MagnetTopTab.SETTINGS
+        destination?.hasRoute<SettingsRoute>() == true ||
+            destination?.hasRoute<SettingsSubRoute>() == true -> MagnetTopTab.SETTINGS
         destination?.hasRoute<SearchEntryRoute>() == true ||
             destination?.hasRoute<SearchResultsRoute>() == true -> MagnetTopTab.HOME
         else -> null
@@ -178,6 +181,20 @@ fun MagnetFlowNavHost(
         slideOutHorizontally(tween(240, easing = PredictiveEasing)) { it } + fadeOut(tween(180))
     } else {
         fadeOut(tween(120))
+    }
+    val predictiveEnter: AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.(Int) -> androidx.compose.animation.EnterTransition = { swipeEdge ->
+        if (predictiveBackEnabled) {
+            slideInHorizontally(tween(240, easing = PredictiveEasing)) { if (swipeEdge == 0) -it / 4 else it / 4 } + fadeIn(tween(160))
+        } else {
+            fadeIn(tween(120))
+        }
+    }
+    val predictiveExit: AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.(Int) -> androidx.compose.animation.ExitTransition = { swipeEdge ->
+        if (predictiveBackEnabled) {
+            slideOutHorizontally(tween(240, easing = PredictiveEasing)) { if (swipeEdge == 0) it else -it } + fadeOut(tween(160))
+        } else {
+            fadeOut(tween(120))
+        }
     }
 
     // FIX Haze 2.0 self-reference: hazeSource ONLY wraps the NavHost content Box;
@@ -259,6 +276,8 @@ fun MagnetFlowNavHost(
                             exitTransition = { fadeOut(tween(120)) },
                             popEnterTransition = { fadeIn(tween(140)) },
                             popExitTransition = { fadeOut(tween(120)) },
+                            predictivePopEnterTransition = predictiveEnter,
+                            predictivePopExitTransition = predictiveExit,
                         ) {
                             composable<HomeRoute> {
                                 HomeScreen(
@@ -350,7 +369,23 @@ fun MagnetFlowNavHost(
                                 )
                             }
                             composable<SettingsRoute> {
-                                SettingsScreen()
+                                SettingsScreen(
+                                    onNavigateSubSection = { section ->
+                                        navController.navigate(SettingsSubRoute(section = section))
+                                    },
+                                )
+                            }
+                            composable<SettingsSubRoute>(
+                                enterTransition = { slideEnter },
+                                exitTransition = { slideExit },
+                                popEnterTransition = { popEnter },
+                                popExitTransition = { popExit },
+                            ) { entry ->
+                                val route = entry.toRoute<SettingsSubRoute>()
+                                SettingsScreen(
+                                    subSection = route.section,
+                                    onBack = { navController.popBackStack() },
+                                )
                             }
                             composable<SearchEntryRoute>(
                                 enterTransition = { slideEnter },
@@ -497,6 +532,16 @@ fun MagnetFlowNavHost(
                                 )
                             }
                         }
+                    }
+
+                    // When predictiveBackEnabled is OFF, consume back BEFORE NavHost's internal PredictiveBackHandler
+                    BackHandler(
+                        enabled = !predictiveBackEnabled &&
+                            !isImmersiveFullRoute &&
+                            !sheetHostState.hasVisibleSheet &&
+                            navController.previousBackStackEntry != null,
+                    ) {
+                        navController.popBackStack()
                     }
 
                     // Sibling overlay outside hazeSource so Haze 2.0 blurs the NavHost cleanly!

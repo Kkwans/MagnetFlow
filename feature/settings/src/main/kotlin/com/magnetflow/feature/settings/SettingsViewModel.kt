@@ -70,6 +70,7 @@ class SettingsViewModel @Inject constructor(
     fun setClipboardAutoDetect(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setClipboardAutoDetect(enabled) }
     fun setAdFilterEnabled(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAdFilterEnabled(enabled) }
     fun setNsfwBlur(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setNsfwBlur(enabled) }
+    fun setAutoSortOnSearchComplete(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAutoSortOnSearchComplete(enabled) }
     fun setLongPressSpeed(speed: Float) = viewModelScope.launch { preferencesRepository.setLongPressSpeed(speed) }
     fun setDoubleTapSec(sec: Int) = viewModelScope.launch { preferencesRepository.setDoubleTapSec(sec) }
     fun setControlsHideSec(sec: Int) = viewModelScope.launch { preferencesRepository.setControlsHideSec(sec) }

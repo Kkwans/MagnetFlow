@@ -20,6 +20,9 @@ data class SourceDetailRoute(val sourceId: String)
 data object SettingsRoute
 
 @Serializable
+data class SettingsSubRoute(val section: String)
+
+@Serializable
 data object SearchEntryRoute
 
 @Serializable

@@ -90,8 +90,9 @@ class SourcesViewModel @Inject constructor(
             SourceFilter.PROXY_REQUIRED -> all.filter { it.accessRegion == SourceAccessRegion.PROXY_REQUIRED.name }
             SourceFilter.ENABLED -> all.filter { it.enabled }
         }
-        // Display-only copy sort: NEVER modifies DB sortOrder or search result priority
-        val displayed = if (prefs.autoSortSourcesByLatencyDisplay && !reorderMode && !ping.isTesting) {
+        // Display-only REAL-TIME copy sort: re-ranks live during ping as each source finishes!
+        // NEVER modifies DB sortOrder or search result priority.
+        val displayed = if (prefs.autoSortSourcesByLatencyDisplay && !reorderMode) {
             filteredRaw.sortedWith(
                 compareBy<SearchSourceEntity> { entity ->
                     when (entity.status) {

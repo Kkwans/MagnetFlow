@@ -37,6 +37,7 @@ data class MagnetDetailUiState(
     val magnetUri: String = "",
     val isLoading: Boolean = true,
     val isLoadingFileTree: Boolean = false,
+    val stageMessage: String = "",
     val fileTreeError: String? = null,
     val errorMessage: String? = null,
     val metadata: TorrentMetadata? = null,
@@ -70,6 +71,7 @@ private data class DetailLocalState(
     val magnetUri: String = "",
     val isLoading: Boolean = true,
     val isLoadingFileTree: Boolean = false,
+    val stageMessage: String = "",
     val fileTreeError: String? = null,
     val errorMessage: String? = null,
     val metadata: TorrentMetadata? = null,
@@ -179,6 +181,7 @@ class MagnetDetailViewModel @Inject constructor(
             magnetUri = local.magnetUri,
             isLoading = local.isLoading,
             isLoadingFileTree = local.isLoadingFileTree,
+            stageMessage = local.stageMessage,
             fileTreeError = local.fileTreeError,
             errorMessage = local.errorMessage,
             metadata = local.metadata,
@@ -354,13 +357,25 @@ class MagnetDetailViewModel @Inject constructor(
         if (!forceRefresh && loadedHash == hash && localState.value.metadata != null) return
         loadedHash = hash
 
+        val payload = com.magnetflow.core.model.MagnetNavPayloadStore.get(hash)
+        val seedMeta = payload?.takeIf { it.title.isNotBlank() || it.sizeBytes > 0L }?.let {
+            TorrentMetadata(
+                infoHash = hash,
+                title = it.title.ifBlank { hash },
+                totalSizeBytes = it.sizeBytes,
+                fileCount = 0,
+                primaryType = com.magnetflow.core.model.MediaCategory.OTHER,
+            )
+        }
         val uri = magnetUri.ifBlank { InfoHashNormalizer.toMagnetUri(hash) }
         localState.update {
             it.copy(
                 infoHash = hash,
                 magnetUri = uri,
-                isLoading = true,
+                metadata = it.metadata ?: seedMeta,
+                isLoading = it.metadata == null && seedMeta == null,
                 isLoadingFileTree = true,
+                stageMessage = "正在并发查询云端预览、种子镜像与 DHT 节点…",
                 fileTreeError = null,
                 errorMessage = null,
             )
@@ -385,6 +400,7 @@ class MagnetDetailViewModel @Inject constructor(
                         metadata = progress.metadata ?: it.metadata,
                         isLoading = progress.metadata == null && progress.isLoadingFileTree,
                         isLoadingFileTree = progress.isLoadingFileTree,
+                        stageMessage = progress.stageMessage,
                         fileTreeError = progress.fileTreeError,
                         errorMessage = if (progress.metadata == null && !progress.isLoadingFileTree) {
                             progress.fileTreeError ?: "无法解析种子元数据（可能暂无做种节点）"

@@ -33,6 +33,7 @@ data class PlayerState(
 interface PlayerEngine {
     val state: StateFlow<PlayerState>
     fun attachSurface(surface: Surface)
+    fun setSurfaceSize(width: Int, height: Int) {}
     fun detachSurface()
     fun open(url: String, startPositionMs: Long = 0L)
     fun play()

@@ -40,6 +40,7 @@ class AppPreferencesRepository @Inject constructor(
         val AD_FILTER_ENABLED = booleanPreferencesKey("ad_filter_enabled")
         val NSFW_BLUR = booleanPreferencesKey("nsfw_blur")
         val AUTO_SORT_SOURCES_BY_LATENCY_DISPLAY = booleanPreferencesKey("auto_sort_sources_by_latency_display")
+        val AUTO_SORT_ON_SEARCH_COMPLETE = booleanPreferencesKey("auto_sort_on_search_complete")
         val DETAIL_BROWSE_MODE = stringPreferencesKey("detail_browse_mode")
         val FILE_LAYOUT_MODE = stringPreferencesKey("file_layout_mode")
         val THUMBNAIL_SIZE = stringPreferencesKey("thumbnail_size")
@@ -81,6 +82,8 @@ class AppPreferencesRepository @Inject constructor(
             nsfwBlur = prefs[Keys.NSFW_BLUR] ?: defaults.nsfwBlur,
             autoSortSourcesByLatencyDisplay = prefs[Keys.AUTO_SORT_SOURCES_BY_LATENCY_DISPLAY]
                 ?: defaults.autoSortSourcesByLatencyDisplay,
+            autoSortOnSearchComplete = prefs[Keys.AUTO_SORT_ON_SEARCH_COMPLETE]
+                ?: defaults.autoSortOnSearchComplete,
             detailBrowseMode = prefs[Keys.DETAIL_BROWSE_MODE]?.let { enumOrDefault(it, defaults.detailBrowseMode) }
                 ?: defaults.detailBrowseMode,
             fileLayoutMode = prefs[Keys.FILE_LAYOUT_MODE]?.let { enumOrDefault(it, defaults.fileLayoutMode) }
@@ -122,6 +125,9 @@ class AppPreferencesRepository @Inject constructor(
     suspend fun setNsfwBlur(value: Boolean) = edit { it[Keys.NSFW_BLUR] = value }
     suspend fun setAutoSortSourcesByLatencyDisplay(value: Boolean) = edit {
         it[Keys.AUTO_SORT_SOURCES_BY_LATENCY_DISPLAY] = value
+    }
+    suspend fun setAutoSortOnSearchComplete(value: Boolean) = edit {
+        it[Keys.AUTO_SORT_ON_SEARCH_COMPLETE] = value
     }
     suspend fun setDetailBrowseMode(value: DetailBrowseMode) = edit { it[Keys.DETAIL_BROWSE_MODE] = value.name }
     suspend fun setFileLayoutMode(value: FileLayoutMode) = edit { it[Keys.FILE_LAYOUT_MODE] = value.name }

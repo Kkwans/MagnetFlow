@@ -4,6 +4,7 @@ import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.metadata.TorrentMetadataFetcher
 import com.magnetflow.core.model.TorrentEngineType
 import com.magnetflow.core.model.TorrentMetadata
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -37,6 +38,9 @@ class TorrentEngineRouter @Inject constructor(
 
     override suspend fun prepareStream(infoHash: String, magnetUri: String, fileIndex: Int): Result<StreamHandle> =
         activeEngine().prepareStream(infoHash, magnetUri, fileIndex)
+
+    override fun observeStreamTelemetry(infoHash: String): Flow<StreamTelemetry> =
+        localEngine.observeStreamTelemetry(infoHash)
 
     override suspend fun startSelectiveDownload(
         infoHash: String,

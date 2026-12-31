@@ -166,13 +166,19 @@ class MultiSourceSearchEngine @Inject constructor(
                     raw.magnetOrHash?.startsWith("magnet:", ignoreCase = true) == true -> raw.magnetOrHash
                     else -> ""
                 }
+                val combinedMeta = "${raw.sizeText} ${raw.dateText}"
+                val parsedBytes = InfoHashNormalizer.parseSizeBytes(raw.sizeText)
+                    .takeIf { it > 0L }
+                    ?: InfoHashNormalizer.parseSizeBytes(combinedMeta)
+                val cleanSize = InfoHashNormalizer.formatCleanSize(combinedMeta, parsedBytes)
+                val cleanDate = InfoHashNormalizer.extractCleanDate(raw.dateText)
                 val item = MagnetItem(
                     infoHash = hash,
                     title = raw.title,
                     magnetUri = magnetUri,
-                    sizeBytes = InfoHashNormalizer.parseSizeBytes(raw.sizeText),
-                    sizeText = raw.sizeText,
-                    dateText = raw.dateText,
+                    sizeBytes = parsedBytes,
+                    sizeText = cleanSize,
+                    dateText = cleanDate,
                     sourceIds = listOf(source.id),
                     sourceNames = listOf(source.name),
                     detailUrl = raw.detailUrl,

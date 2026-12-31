@@ -14,6 +14,9 @@ data class MagnetItem(
     val sourceNames: List<String> = emptyList(),
     val detailUrl: String? = null,
     val fileCount: Int? = null,
+    val videoCount: Int? = null,
+    val imageCount: Int? = null,
+    val heat: String = "",
     val primaryType: MediaCategory? = null,
     val previewUrls: List<String> = emptyList(),
 )

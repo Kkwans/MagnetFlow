@@ -150,9 +150,13 @@ fun MagnetBottomNavBar(
                                 Text(
                                     text = tab.label,
                                     color = tint,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                    modifier = Modifier.padding(top = 2.dp),
+                                    style = androidx.compose.ui.text.TextStyle(
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 12.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                    ),
+                                    modifier = Modifier.padding(top = 3.dp),
                                 )
                             }
                         }
@@ -205,8 +209,12 @@ fun MagnetBottomNavBar(
                             Text(
                                 text = tab.label,
                                 color = tint,
-                                fontSize = 11.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                style = androidx.compose.ui.text.TextStyle(
+                                    fontSize = 11.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                ),
                             )
                         }
                     }

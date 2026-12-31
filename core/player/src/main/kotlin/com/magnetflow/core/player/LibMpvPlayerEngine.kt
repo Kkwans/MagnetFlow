@@ -20,7 +20,12 @@ class LibMpvPlayerEngine(
         MPVLib.create(context.applicationContext)?.apply {
             setOptionString("vo", "gpu")
             setOptionString("gpu-context", "android")
-            setOptionString("hwdec", "auto-safe")
+            setOptionString("opengl-es", "yes")
+            setOptionString("force-window", "yes")
+            setOptionString("hwdec", "mediacodec-copy")
+            setOptionString("ytdl", "no")
+            setOptionString("network-timeout", "60")
+            setOptionString("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2")
             setOptionString("cache", "yes")
             setOptionString("demuxer-max-bytes", "64MiB")
             setOptionString("keep-open", "yes")
@@ -40,6 +45,11 @@ class LibMpvPlayerEngine(
     override fun attachSurface(surface: Surface) {
         if (released) return
         runCatching { mpv?.attachSurface(surface) }
+    }
+
+    override fun setSurfaceSize(width: Int, height: Int) {
+        if (released || width <= 0 || height <= 0) return
+        runCatching { mpv?.setPropertyString("android-surface-size", "${width}x${height}") }
     }
 
     override fun detachSurface() {
@@ -111,8 +121,25 @@ class LibMpvPlayerEngine(
     }
 
     override fun event(eventId: Int) {
-        if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) {
-            refreshTracksAndChapters()
+        when (eventId) {
+            MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
+                _state.update { it.copy(isBuffering = false, error = null) }
+                refreshTracksAndChapters()
+            }
+            MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
+                _state.update { it.copy(isBuffering = false) }
+            }
+            MPVLib.MpvEvent.MPV_EVENT_END_FILE -> {
+                if (_state.value.durationMs <= 0L && _state.value.positionMs <= 0L) {
+                    _state.update {
+                        it.copy(
+                            isBuffering = false,
+                            isPlaying = false,
+                            error = "播放源连接超时或暂无做种节点",
+                        )
+                    }
+                }
+            }
         }
     }
 

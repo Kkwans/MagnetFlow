@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Microsoft Fluent UI System Icons: Folder back layer (MIT License) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="40dp"
+    android:viewportWidth="48"
+    android:viewportHeight="40">
+    <path
+        android:fillColor="#FF2563EB"
+        android:pathData="M4,9.25 C4,6.35 6.35,4 9.25,4 H17.16 C18.54,4 19.86,4.55 20.84,5.52 L24.31,9 H38.75 C41.65,9 44,11.35 44,14.25 V30.75 C44,33.65 41.65,36 38.75,36 H9.25 C6.35,36 4,33.65 4,30.75 Z" />
+</vector>
