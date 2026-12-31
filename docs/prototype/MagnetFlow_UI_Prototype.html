@@ -455,10 +455,11 @@
     .eq-3 { animation: eqBar 0.8s ease-in-out 0.3s infinite; }
 
     mark.kw {
-      background: var(--accent-soft);
-      color: var(--ink);
-      border-radius: 3px;
-      padding: 0 2px;
+      background: var(--kw-bg, var(--accent-soft));
+      color: var(--kw-fg, var(--ink));
+      border-bottom: var(--kw-border, none);
+      border-radius: var(--kw-radius, 4px);
+      padding: var(--kw-pad, 0 3px);
       font-weight: 600;
     }
 
@@ -542,7 +543,7 @@
       background: var(--bg-surface);
     }
   
-    /* === V11 iOS 26 Floating Liquid Glass Dock === */
+    /* === V20 Luminous Liquid Glass Dock (Translucent Depth + Crisp Foreground Legibility) === */
     #bottom-nav.floating-dock {
       position: absolute;
       left: 18px;
@@ -550,36 +551,47 @@
       bottom: 22px;
       border-radius: 9999px;
       padding: 6px 8px;
-      background: color-mix(in srgb, var(--surface) 74%, transparent);
-      backdrop-filter: blur(26px) saturate(185%);
-      -webkit-backdrop-filter: blur(26px) saturate(185%);
-      border: 0.75px solid color-mix(in srgb, var(--ink) 12%, transparent);
-      box-shadow: 0 10px 30px rgba(0,0,0,0.14), inset 0 0.75px 0 rgba(255,255,255,0.45);
+      background: color-mix(in srgb, var(--bg-surface) var(--glass-opacity, 56%), transparent);
+      backdrop-filter: blur(var(--glass-blur, 28px)) saturate(var(--glass-sat, 190%));
+      -webkit-backdrop-filter: blur(var(--glass-blur, 28px)) saturate(var(--glass-sat, 190%));
+      border: 0.75px solid rgba(255,255,255,0.48);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.72), inset 0 -0.5px 0 rgba(0,0,0,0.06);
     }
     html[data-theme="dark"] #bottom-nav.floating-dock {
-      background: color-mix(in srgb, var(--surface) 68%, transparent);
-      border: 0.75px solid rgba(255,255,255,0.14);
-      box-shadow: 0 14px 36px rgba(0,0,0,0.52), inset 0 0.75px 0 rgba(255,255,255,0.16);
+      border: 0.75px solid rgba(255,255,255,0.16);
+      box-shadow: 0 16px 38px rgba(0,0,0,0.56), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -0.5px 0 rgba(0,0,0,0.35);
     }
     html[data-glass="solid"] #bottom-nav.floating-dock {
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
-      background: var(--surface);
+      background: var(--bg-surface);
+      border: 0.75px solid var(--hairline-strong);
+      box-shadow: 0 10px 28px rgba(0,0,0,0.12);
     }
     #bottom-nav.floating-dock .nav-btn {
       border-radius: 9999px;
       padding: 6px 4px;
       position: relative;
+      text-shadow: 0 0.5px 2px rgba(255,255,255,0.68);
       transition: background-color 180ms ease, color 180ms ease, transform 120ms ease;
     }
+    html[data-theme="dark"] #bottom-nav.floating-dock .nav-btn {
+      text-shadow: 0 1px 3px rgba(0,0,0,0.68);
+    }
+    #bottom-nav.floating-dock .nav-btn svg {
+      filter: drop-shadow(0 0.5px 1.5px rgba(255,255,255,0.55));
+    }
+    html[data-theme="dark"] #bottom-nav.floating-dock .nav-btn svg {
+      filter: drop-shadow(0 1px 2.5px rgba(0,0,0,0.6));
+    }
     #bottom-nav.floating-dock .nav-btn.dock-active {
-      background: color-mix(in srgb, var(--ink) 9%, transparent);
+      background: color-mix(in srgb, var(--ink) 11%, transparent);
     }
     html[data-theme="dark"] #bottom-nav.floating-dock .nav-btn.dock-active {
-      background: rgba(255,255,255,0.11);
+      background: rgba(255,255,255,0.14);
     }
 
-    /* === V13 Classic Integrated Bottom Bar === */
+    /* === V20 Classic Integrated Bottom Bar === */
     #bottom-nav.classic-bar {
       position: absolute;
       left: 0;
@@ -587,16 +599,16 @@
       bottom: 0;
       border-radius: 0;
       padding: 8px 8px 22px;
-      background: color-mix(in srgb, var(--surface) 84%, transparent);
-      backdrop-filter: blur(24px) saturate(170%);
-      -webkit-backdrop-filter: blur(24px) saturate(170%);
+      background: color-mix(in srgb, var(--bg-surface) var(--glass-bar-opacity, 72%), transparent);
+      backdrop-filter: blur(var(--glass-blur, 26px)) saturate(var(--glass-sat, 180%));
+      -webkit-backdrop-filter: blur(var(--glass-blur, 26px)) saturate(var(--glass-sat, 180%));
       border-top: 0.5px solid var(--hairline-strong);
       box-shadow: none;
     }
     html[data-glass="solid"] #bottom-nav.classic-bar {
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
-      background: var(--surface);
+      background: var(--bg-surface);
     }
     #bottom-nav.classic-bar .nav-btn {
       border-radius: 12px;
@@ -676,6 +688,39 @@
       font-weight: 600;
       box-shadow: 0 4px 14px rgba(0,0,0,0.28);
     }
+
+
+    /* v16 Unbounded Masonry (Fileway-style 2-column staggered waterfall) */
+    .mf-masonry {
+      column-count: 2;
+      column-gap: 12px;
+    }
+    .mf-masonry-item {
+      break-inside: avoid;
+      -webkit-column-break-inside: avoid;
+      margin-bottom: 12px;
+      display: block;
+      width: 100%;
+    }
+    .mf-clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+    .mf-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .mf-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .mf-clamp-full { display: block; overflow: visible; word-break: break-word; }
+
+    /* v16 Sprite Sheet Grid */
+    .mf-sprite-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .mf-sprite-cell {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg-recessed);
+      border: 0.5px solid var(--hairline);
+    }
+
 
   </style>
 </head>
@@ -776,7 +821,7 @@
         '--accent': '#F5F5F7', '--accent-soft': 'rgba(255,255,255,0.10)',
         '--switch-on': '#E8E8ED', '--switch-on-thumb': '#0B0B0D', '--switch-off': 'rgba(255,255,255,0.14)', '--switch-off-thumb': '#9898A0', '--progress': '#F5F5F7',
         '--glass-bar': 'rgba(14,14,17,0.64)', '--glass-sheet': 'rgba(24,24,30,0.58)', '--glass-sheet-soft': 'rgba(24,24,30,0.82)', '--sheet-rim': 'rgba(255,255,255,0.18)', '--sheet-highlight': 'rgba(255,255,255,0.14)', '--sheet-scrim': 'rgba(0,0,0,0.46)', '--sheet-card-bg': 'rgba(255,255,255,0.06)',
-        '--outer-stage': '#050506', '--bezel': '#222226', '--status-fg': '#F5F5F7', '--pill-fg': 'rgba(255,255,255,0.42)'
+        '--outer-stage': '#050506', '--bezel': '#222226', '--status-fg': '#F5F5F7', '--pill-fg': 'rgba(255,255,255,0.42)', '--folder-back': '#3A3A44', '--folder-front': '#525260', '--folder-rim': 'rgba(255,255,255,0.22)'
       },
       light: {
         '--bg-canvas': '#F5F5F7', '--bg-surface': '#FFFFFF', '--bg-elevated': '#FFFFFF',
@@ -786,7 +831,7 @@
         '--accent': '#111114', '--accent-soft': 'rgba(17,17,20,0.08)',
         '--switch-on': '#18181B', '--switch-on-thumb': '#FFFFFF', '--switch-off': 'rgba(0,0,0,0.12)', '--switch-off-thumb': '#FFFFFF', '--progress': '#111114',
         '--glass-bar': 'rgba(245,245,247,0.68)', '--glass-sheet': 'rgba(255,255,255,0.56)', '--glass-sheet-soft': 'rgba(255,255,255,0.80)', '--sheet-rim': 'rgba(255,255,255,0.92)', '--sheet-highlight': 'rgba(255,255,255,0.90)', '--sheet-scrim': 'rgba(0,0,0,0.22)', '--sheet-card-bg': 'rgba(255,255,255,0.52)',
-        '--outer-stage': '#E4E4E8', '--bezel': '#D4D4DA', '--status-fg': '#111114', '--pill-fg': 'rgba(17,17,20,0.28)'
+        '--outer-stage': '#E4E4E8', '--bezel': '#D4D4DA', '--status-fg': '#111114', '--pill-fg': 'rgba(17,17,20,0.28)', '--folder-back': '#9E9EA8', '--folder-front': '#D4D4DC', '--folder-rim': 'rgba(17,17,20,0.16)'
       }
     },
     oled: {
@@ -800,7 +845,7 @@
         '--accent': '#FFFFFF', '--accent-soft': 'rgba(255,255,255,0.12)',
         '--switch-on': '#FFFFFF', '--switch-on-thumb': '#000000', '--switch-off': 'rgba(255,255,255,0.16)', '--switch-off-thumb': '#8E8E95', '--progress': '#FFFFFF',
         '--glass-bar': 'rgba(0,0,0,0.66)', '--glass-sheet': 'rgba(18,18,22,0.60)', '--glass-sheet-soft': 'rgba(18,18,22,0.84)', '--sheet-rim': 'rgba(255,255,255,0.18)', '--sheet-highlight': 'rgba(255,255,255,0.14)', '--sheet-scrim': 'rgba(0,0,0,0.50)', '--sheet-card-bg': 'rgba(255,255,255,0.06)',
-        '--outer-stage': '#000000', '--bezel': '#1D1D20', '--status-fg': '#FFFFFF', '--pill-fg': 'rgba(255,255,255,0.45)'
+        '--outer-stage': '#000000', '--bezel': '#1D1D20', '--status-fg': '#FFFFFF', '--pill-fg': 'rgba(255,255,255,0.45)', '--folder-back': '#2C2C32', '--folder-front': '#44444E', '--folder-rim': 'rgba(255,255,255,0.24)'
       },
       light: {
         '--bg-canvas': '#FFFFFF', '--bg-surface': '#F7F7F9', '--bg-elevated': '#FFFFFF',
@@ -810,7 +855,7 @@
         '--accent': '#09090B', '--accent-soft': 'rgba(9,9,11,0.08)',
         '--switch-on': '#09090B', '--switch-on-thumb': '#FFFFFF', '--switch-off': 'rgba(0,0,0,0.12)', '--switch-off-thumb': '#FFFFFF', '--progress': '#09090B',
         '--glass-bar': 'rgba(255,255,255,0.68)', '--glass-sheet': 'rgba(255,255,255,0.56)', '--glass-sheet-soft': 'rgba(255,255,255,0.82)', '--sheet-rim': 'rgba(255,255,255,0.92)', '--sheet-highlight': 'rgba(255,255,255,0.90)', '--sheet-scrim': 'rgba(0,0,0,0.22)', '--sheet-card-bg': 'rgba(255,255,255,0.54)',
-        '--outer-stage': '#E5E5E7', '--bezel': '#D4D4D8', '--status-fg': '#09090B', '--pill-fg': 'rgba(9,9,11,0.30)'
+        '--outer-stage': '#E5E5E7', '--bezel': '#D4D4D8', '--status-fg': '#09090B', '--pill-fg': 'rgba(9,9,11,0.30)', '--folder-back': '#8E8E98', '--folder-front': '#CBCBD4', '--folder-rim': 'rgba(9,9,11,0.18)'
       }
     },
     editorial: {
@@ -824,7 +869,7 @@
         '--accent': '#D6B88D', '--accent-soft': 'rgba(214,184,141,0.12)',
         '--switch-on': '#D6B88D', '--switch-on-thumb': '#13110F', '--switch-off': 'rgba(245,235,218,0.15)', '--switch-off-thumb': '#A39889', '--progress': '#D6B88D',
         '--glass-bar': 'rgba(19,17,15,0.66)', '--glass-sheet': 'rgba(30,26,22,0.58)', '--glass-sheet-soft': 'rgba(30,26,22,0.84)', '--sheet-rim': 'rgba(245,235,218,0.18)', '--sheet-highlight': 'rgba(245,235,218,0.14)', '--sheet-scrim': 'rgba(0,0,0,0.46)', '--sheet-card-bg': 'rgba(255,248,236,0.06)',
-        '--outer-stage': '#0B0A08', '--bezel': '#28231D', '--status-fg': '#F3ECE2', '--pill-fg': 'rgba(243,236,226,0.38)'
+        '--outer-stage': '#0B0A08', '--bezel': '#28231D', '--status-fg': '#F3ECE2', '--pill-fg': 'rgba(243,236,226,0.38)', '--folder-back': '#6B553E', '--folder-front': '#947759', '--folder-rim': 'rgba(243,236,226,0.24)'
       },
       light: {
         '--bg-canvas': '#F7F4EE', '--bg-surface': '#FFFFFF', '--bg-elevated': '#FFFFFF',
@@ -834,7 +879,7 @@
         '--accent': '#8C6239', '--accent-soft': 'rgba(140,98,57,0.10)',
         '--switch-on': '#8C6239', '--switch-on-thumb': '#FAF8F5', '--switch-off': 'rgba(30,24,18,0.13)', '--switch-off-thumb': '#FFFFFF', '--progress': '#8C6239',
         '--glass-bar': 'rgba(247,244,238,0.68)', '--glass-sheet': 'rgba(255,253,249,0.58)', '--glass-sheet-soft': 'rgba(255,253,249,0.82)', '--sheet-rim': 'rgba(255,255,255,0.92)', '--sheet-highlight': 'rgba(255,255,255,0.90)', '--sheet-scrim': 'rgba(0,0,0,0.22)', '--sheet-card-bg': 'rgba(255,253,249,0.56)',
-        '--outer-stage': '#E6E1D8', '--bezel': '#D6CFC2', '--status-fg': '#1C1917', '--pill-fg': 'rgba(28,25,23,0.28)'
+        '--outer-stage': '#E6E1D8', '--bezel': '#D6CFC2', '--status-fg': '#1C1917', '--pill-fg': 'rgba(28,25,23,0.28)', '--folder-back': '#B09678', '--folder-front': '#D9C7B0', '--folder-rim': 'rgba(84,62,40,0.22)'
       }
     },
     sage: {
@@ -848,7 +893,7 @@
         '--accent': '#68B692', '--accent-soft': 'rgba(104,182,146,0.13)',
         '--switch-on': '#7CC4A2', '--switch-on-thumb': '#0E1211', '--switch-off': 'rgba(220,240,232,0.15)', '--switch-off-thumb': '#92A49C', '--progress': '#68B692',
         '--glass-bar': 'rgba(14,18,17,0.66)', '--glass-sheet': 'rgba(22,29,26,0.58)', '--glass-sheet-soft': 'rgba(22,29,26,0.84)', '--sheet-rim': 'rgba(220,240,232,0.18)', '--sheet-highlight': 'rgba(220,240,232,0.14)', '--sheet-scrim': 'rgba(0,0,0,0.46)', '--sheet-card-bg': 'rgba(220,240,232,0.06)',
-        '--outer-stage': '#080A09', '--bezel': '#212A27', '--status-fg': '#ECF3F0', '--pill-fg': 'rgba(236,243,240,0.38)'
+        '--outer-stage': '#080A09', '--bezel': '#212A27', '--status-fg': '#ECF3F0', '--pill-fg': 'rgba(236,243,240,0.38)', '--folder-back': '#2F5246', '--folder-front': '#467364', '--folder-rim': 'rgba(236,243,240,0.22)'
       },
       light: {
         '--bg-canvas': '#F1F5F3', '--bg-surface': '#FFFFFF', '--bg-elevated': '#FFFFFF',
@@ -858,7 +903,7 @@
         '--accent': '#2E6B53', '--accent-soft': 'rgba(46,107,83,0.10)',
         '--switch-on': '#2E6B53', '--switch-on-thumb': '#FFFFFF', '--switch-off': 'rgba(20,40,32,0.13)', '--switch-off-thumb': '#FFFFFF', '--progress': '#2E6B53',
         '--glass-bar': 'rgba(241,245,243,0.68)', '--glass-sheet': 'rgba(248,252,250,0.58)', '--glass-sheet-soft': 'rgba(248,252,250,0.82)', '--sheet-rim': 'rgba(255,255,255,0.92)', '--sheet-highlight': 'rgba(255,255,255,0.90)', '--sheet-scrim': 'rgba(0,0,0,0.22)', '--sheet-card-bg': 'rgba(255,255,255,0.54)',
-        '--outer-stage': '#DDE4E0', '--bezel': '#CBD5CF', '--status-fg': '#13201B', '--pill-fg': 'rgba(19,32,27,0.28)'
+        '--outer-stage': '#DDE4E0', '--bezel': '#CBD5CF', '--status-fg': '#13201B', '--pill-fg': 'rgba(19,32,27,0.28)', '--folder-back': '#6D9485', '--folder-front': '#A9C4B9', '--folder-rim': 'rgba(19,32,27,0.18)'
       }
     }
   };
@@ -1029,8 +1074,45 @@
     query: '',
     searchHistory: ['星际穿越 4K', '葬送的芙莉莲', '京都秋枫 8K', 'Hans Zimmer'],
     activeSourceTab: '全部',
-    resultSort: 'seeders',
-    resultView: 'list',
+    resultSort: 'relevance',  // 'relevance' (默认相关度) | 'date' | 'seeders' | 'size_desc' | 'size_asc' | 'files_desc'
+    resultView: 'masonry',    // 'masonry' | 'card' | 'list'
+    masonryTitleLines: 'full', // 'full' | '1' | '2' | '3'
+    hideEmptySourceTabs: true,
+    spriteFrameCount: 9,       // 4 | 6 | 9 | 12 | 16 | 0 (全部)
+    kwHighlightStyle: 'text',  // 'text' | 'pill' | 'underline'
+    kwHighlightColor: 'accent', // 'accent' | 'amber' | 'emerald' | 'sky' | 'rose'
+    showLibraryTabCounts: false,
+    glassOpacity: null,        // null = optimal preset default (25..95)
+    glassBlur: null,           // null = optimal preset default (4..36)
+    detailActiveVideoId: null,
+    paginationStatus: 'idle',  // 'idle' | 'loading' | 'end'
+    paginationPage: 1,
+
+    // v18 1.0 Experimental Toggles (OFF by default) & Default External App
+    experimentalOnlinePlay: false,
+    experimentalCloudDrive: false,
+    experimentalDownload: false,
+    defaultExternalApp: '',    // '' (每次询问) | 'thunder' | '115' | 'pikpak' | 'system'
+
+    // v17 Favorites (NO built-in preset tags; user creates & deletes their own)
+    favTags: [],
+    activeFavTag: '全部',
+    favViewMode: 'masonry', // 'masonry' | 'list'
+    favoritesMap: {
+      'res-interstellar': { tags: [], addedAt: '今天 14:20' },
+      'res-frieren': { tags: [], addedAt: '昨天 21:05' },
+      'res-kyoto': { tags: [], addedAt: '3 天前' }
+    },
+
+    // v17 Unified Browse History (Home '最近浏览' & Library '浏览历史' share this exact source)
+    browseHistory: [
+      { resId: 'res-interstellar', visitedAt: '刚刚', cached: true },
+      { resId: 'res-frieren', visitedAt: '20 分钟前', cached: true },
+      { resId: 'res-kyoto', visitedAt: '今天 11:30', cached: true },
+      { resId: 'res-blade', visitedAt: '昨天 22:15', cached: true }
+    ],
+    historyEditMode: false,
+    historySelected: new Set(),
 
     detailId: 'res-frieren',
     detailExtFilter: 'all',
@@ -1178,6 +1260,10 @@
 
   function openDetail(resId) {
     const res = RESOURCES.find(r => r.id === resId) || RESOURCES[0];
+    state.browseHistory = [
+      { resId, visitedAt: '刚刚', cached: true },
+      ...state.browseHistory.filter(h => h.resId !== resId)
+    ];
     state.detailId = res.id;
     state.detailExtFilter = 'all';
     state.detailSelectMode = false;
@@ -1262,17 +1348,16 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), 2000);
   }
 
-  // Sculpted Swiss/iOS Dual-Tone Folder Vector Icons
-  const FOLDER_SVG_LG = `<svg viewBox="0 0 64 52" class="w-[52px] h-[42px] shrink-0" style="filter: drop-shadow(0 5px 10px rgba(0,0,0,0.12));">
-    <path d="M5 10C5 6.686 7.686 4 11 4H24.2C26.1 4 27.9 4.88 29.05 6.38L31.4 9.4C32.15 10.38 33.32 10.95 34.55 10.95H53C56.314 10.95 59 13.636 59 16.95V41C59 44.866 55.866 48 52 48H12C8.134 48 5 44.866 5 41V10Z" fill="var(--ink-muted)" fill-opacity="0.34"/>
-    <rect x="5" y="15" width="54" height="33" rx="7.5" fill="var(--ink)" fill-opacity="0.16"/>
-    <path d="M5.5 22.5C5.5 18.634 8.634 15.5 12.5 15.5H51.5C55.366 15.5 58.5 18.634 58.5 22.5V40.5C58.5 44.366 55.366 47.5 51.5 47.5H12.5C8.634 47.5 5.5 44.366 5.5 40.5V22.5Z" fill="var(--bg-surface)" fill-opacity="0.72" stroke="var(--hairline-strong)" stroke-width="1"/>
-    <path d="M12.5 16.2H51.5C54.9 16.2 57.7 18.9 57.8 22.3" stroke="white" stroke-opacity="0.55" stroke-width="1" fill="none"/>
+  // Sculpted Skin- & Theme-Adaptive Dual-Tone Folder Vector Icons
+  const FOLDER_SVG_LG = `<svg viewBox="0 0 64 52" class="w-[52px] h-[42px] shrink-0" style="filter: drop-shadow(0 5px 10px rgba(0,0,0,0.14));">
+    <path d="M5 10C5 6.686 7.686 4 11 4H24.2C26.1 4 27.9 4.88 29.05 6.38L31.4 9.4C32.15 10.38 33.32 10.95 34.55 10.95H53C56.314 10.95 59 13.636 59 16.95V41C59 44.866 55.866 48 52 48H12C8.134 48 5 44.866 5 41V10Z" fill="var(--folder-back)"/>
+    <path d="M5.5 22.5C5.5 18.634 8.634 15.5 12.5 15.5H51.5C55.366 15.5 58.5 18.634 58.5 22.5V40.5C58.5 44.366 55.366 47.5 51.5 47.5H12.5C8.634 47.5 5.5 44.366 5.5 40.5V22.5Z" fill="var(--folder-front)" stroke="var(--folder-rim)" stroke-width="1"/>
+    <path d="M12.5 16.3H51.5C54.9 16.3 57.6 19.0 57.7 22.3" stroke="white" stroke-opacity="0.35" stroke-width="1" fill="none"/>
   </svg>`;
 
   const FOLDER_SVG_SM = `<svg viewBox="0 0 64 52" class="w-[26px] h-[22px] shrink-0">
-    <path d="M5 10C5 6.686 7.686 4 11 4H24.2C26.1 4 27.9 4.88 29.05 6.38L31.4 9.4C32.15 10.38 33.32 10.95 34.55 10.95H53C56.314 10.95 59 13.636 59 16.95V41C59 44.866 55.866 48 52 48H12C8.134 48 5 44.866 5 41V10Z" fill="var(--ink-muted)" fill-opacity="0.42"/>
-    <path d="M5.5 22.5C5.5 18.634 8.634 15.5 12.5 15.5H51.5C55.366 15.5 58.5 18.634 58.5 22.5V40.5C58.5 44.366 55.366 47.5 51.5 47.5H12.5C8.634 47.5 5.5 44.366 5.5 40.5V22.5Z" fill="var(--bg-surface)" fill-opacity="0.82" stroke="var(--hairline-strong)" stroke-width="1.4"/>
+    <path d="M5 10C5 6.686 7.686 4 11 4H24.2C26.1 4 27.9 4.88 29.05 6.38L31.4 9.4C32.15 10.38 33.32 10.95 34.55 10.95H53C56.314 10.95 59 13.636 59 16.95V41C59 44.866 55.866 48 52 48H12C8.134 48 5 44.866 5 41V10Z" fill="var(--folder-back)"/>
+    <path d="M5.5 22.5C5.5 18.634 8.634 15.5 12.5 15.5H51.5C55.366 15.5 58.5 18.634 58.5 22.5V40.5C58.5 44.366 55.366 47.5 51.5 47.5H12.5C8.634 47.5 5.5 44.366 5.5 40.5V22.5Z" fill="var(--folder-front)" stroke="var(--folder-rim)" stroke-width="1.3"/>
   </svg>`;
 
   function closeSheet() {
@@ -1349,7 +1434,55 @@
     const skinObj = SKINS[state.skin] || SKINS.darkroom;
     const tokens = isDark ? skinObj.dark : skinObj.light;
     const root = document.documentElement;
+    root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    root.setAttribute('data-glass', state.glassStyle || 'liquid');
     Object.entries(tokens).forEach(([k, v]) => root.style.setProperty(k, v));
+
+    // v20 Dynamic Glass Opacity & Blur Tokens (Customizable for liquid / soft)
+    const defOpacity = state.glassStyle === 'soft' ? (isDark ? 68 : 74) : state.glassStyle === 'solid' ? 100 : (isDark ? 48 : 56);
+    const defBlur = state.glassStyle === 'soft' ? 14 : state.glassStyle === 'solid' ? 0 : 28;
+    const effOpacity = state.glassStyle === 'solid' ? 100 : (state.glassOpacity !== null ? state.glassOpacity : defOpacity);
+    const effBlur = state.glassStyle === 'solid' ? 0 : (state.glassBlur !== null ? state.glassBlur : defBlur);
+    const effSat = state.glassStyle === 'soft' ? '130%' : '190%';
+    root.style.setProperty('--glass-opacity', `${effOpacity}%`);
+    root.style.setProperty('--glass-bar-opacity', `${Math.min(100, effOpacity + 14)}%`);
+    root.style.setProperty('--glass-blur', `${effBlur}px`);
+    root.style.setProperty('--glass-sat', effSat);
+
+    // v20 Cohesive Editorial Skin-Aware Search Keyword Highlight Tokens
+    const skinAccents = {
+      darkroom:  isDark ? { bg: 'rgba(248,113,113,0.18)', fg: '#F87171', line: '#F87171' } : { bg: 'rgba(200,62,55,0.12)',  fg: '#C83E37', line: '#C83E37' },
+      oled:      isDark ? { bg: 'rgba(234,179,8,0.20)',   fg: '#FACC15', line: '#EAB308' } : { bg: 'rgba(180,83,9,0.13)',   fg: '#B45309', line: '#B45309' },
+      editorial: isDark ? { bg: 'rgba(229,169,109,0.22)', fg: '#E5A96D', line: '#E5A96D' } : { bg: 'rgba(180,83,9,0.14)',   fg: '#B45309', line: '#B45309' },
+      sage:      isDark ? { bg: 'rgba(94,234,212,0.20)',  fg: '#5EEAD4', line: '#5EEAD4' } : { bg: 'rgba(15,118,110,0.13)', fg: '#0F766E', line: '#0F766E' }
+    };
+    const kwPalettes = {
+      accent:  skinAccents[state.skin] || skinAccents.darkroom,
+      amber:   isDark ? { bg: 'rgba(245,158,11,0.22)', fg: '#FCD34D', line: '#F59E0B' } : { bg: 'rgba(245,158,11,0.18)', fg: '#B45309', line: '#D97706' },
+      emerald: isDark ? { bg: 'rgba(16,185,129,0.22)', fg: '#6EE7B7', line: '#10B981' } : { bg: 'rgba(16,185,129,0.16)', fg: '#047857', line: '#059669' },
+      sky:     isDark ? { bg: 'rgba(56,189,248,0.22)', fg: '#7DD3FC', line: '#38BDF8' } : { bg: 'rgba(14,165,233,0.16)', fg: '#0369A1', line: '#0284C7' },
+      rose:    isDark ? { bg: 'rgba(244,63,94,0.22)',  fg: '#FDA4AF', line: '#F43F5E' } : { bg: 'rgba(244,63,94,0.14)',  fg: '#BE123C', line: '#E11D48' }
+    };
+    const kwP = kwPalettes[state.kwHighlightColor] || kwPalettes.accent;
+    if (state.kwHighlightStyle === 'text') {
+      root.style.setProperty('--kw-bg', 'transparent');
+      root.style.setProperty('--kw-fg', kwP.fg);
+      root.style.setProperty('--kw-border', 'none');
+      root.style.setProperty('--kw-radius', '0px');
+      root.style.setProperty('--kw-pad', '0');
+    } else if (state.kwHighlightStyle === 'underline') {
+      root.style.setProperty('--kw-bg', 'transparent');
+      root.style.setProperty('--kw-fg', kwP.fg);
+      root.style.setProperty('--kw-border', `1.5px solid ${kwP.line}`);
+      root.style.setProperty('--kw-radius', '0px');
+      root.style.setProperty('--kw-pad', '0 1px');
+    } else {
+      root.style.setProperty('--kw-bg', kwP.bg);
+      root.style.setProperty('--kw-fg', kwP.fg);
+      root.style.setProperty('--kw-border', 'none');
+      root.style.setProperty('--kw-radius', '4px');
+      root.style.setProperty('--kw-pad', '0 3px');
+    }
 
     const route = currentRoute();
     const statusBar = $('android-status-bar');
@@ -1423,16 +1556,292 @@
 
   // ── 7. Screens ────────────────────────────────────────────────────────────────
 
-  // 7.1 HOME
+  // v16 Helpers: Natural Aspect Ratios, Multi-Frame Sprite Generator & Video Preview Sheet
+  function getResolutionBadge(res) {
+    const joined = (res.specs || []).join(' ') + ' ' + (res.title || '') + ' ' + (res.displayTitle || '');
+    const m = joined.match(/\b(8K|4K|2160p|1440p|1080p|720p)\b/i);
+    if (m) {
+      const v = m[1].toUpperCase();
+      return v === '2160P' ? '4K' : v;
+    }
+    const valid = res.files.filter(f => !f.junk);
+    const imgs = valid.filter(f => f.kind === 'image').length;
+    const vids = valid.filter(f => f.kind === 'video').length;
+    if (imgs > 0 && vids === 0) return '图集';
+    if (valid.some(f => /flac|wav|ape/i.test(f.ext || f.name))) return '无损';
+    return '';
+  }
+
+  function formatMediaBreakdown(res) {
+    const valid = res.files.filter(f => !f.junk);
+    const vids = valid.filter(f => f.kind === 'video').length;
+    const imgs = valid.filter(f => f.kind === 'image').length;
+    const subs = valid.filter(f => f.kind === 'subtitle').length;
+    const parts = [];
+    if (vids > 0) parts.push(`${vids} 视频`);
+    if (imgs > 0) parts.push(`${imgs} 图片`);
+    if (parts.length === 0 && subs > 0) parts.push(`${subs} 字幕`);
+    if (parts.length === 0) parts.push(`${valid.length} 文件`);
+    return parts.join(' · ');
+  }
+
+  function getExternalAppName(id) {
+    const map = { thunder: '迅雷', '115': '115 网盘', pikpak: 'PikPak', system: '系统默认' };
+    return map[id] || '';
+  }
+
+  function triggerOpenExternal(res, fileObj) {
+    const magnetUri = `magnet:?xt=urn:btih:${res.hash}`;
+    if (state.defaultExternalApp) {
+      state.selfCopiedHash = res.hash;
+      copyText(magnetUri, `已通过 ${getExternalAppName(state.defaultExternalApp)} 打开`);
+      return;
+    }
+    openExternalOpenSheet(res, fileObj);
+  }
+
+  function getResourceAspect(res) {
+    const map = {
+      'res-interstellar': '16 / 9',
+      'res-frieren': '3 / 4',
+      'res-kyoto': '4 / 3',
+      'res-blade': '2 / 3',
+      'res-dune': '16 / 10',
+      'res-zimmer': '1 / 1'
+    };
+    return map[res.id] || '16 / 10';
+  }
+
+  function getTitleClampClass() {
+    if (state.masonryTitleLines === '1') return 'mf-clamp-1';
+    if (state.masonryTitleLines === '2') return 'mf-clamp-2';
+    if (state.masonryTitleLines === '3') return 'mf-clamp-3';
+    return 'mf-clamp-full';
+  }
+
+  function getSpriteFramesForResource(res, videoFile) {
+    // Combine real cover + any image files + simulated multi-frame time-sliced previews from WhatsLink screenshots[]
+    const imgPool = [res.cover];
+    res.files.forEach(f => { if (f.img && !imgPool.includes(f.img)) imgPool.push(f.img); });
+    RESOURCES.forEach(other => { if (other.id !== res.id && other.cover && !imgPool.includes(other.cover)) imgPool.push(other.cover); });
+    const totalAvailable = 16;
+    const desired = state.spriteFrameCount === 0 ? totalAvailable : Math.min(state.spriteFrameCount, totalAvailable);
+    const seedShift = videoFile ? (videoFile.id.charCodeAt(videoFile.id.length - 1) % 4) : 0;
+    const frames = [];
+    for (let i = 0; i < desired; i++) {
+      const sec = Math.round(((i + 1) / (desired + 1)) * 5400);
+      const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+      const ss = String(sec % 60).padStart(2, '0');
+      const src = imgPool[(i + seedShift) % imgPool.length];
+      const posX = ((i * 23) % 40) + 30;
+      const posY = ((i * 17) % 30) + 35;
+      frames.push({ idx: i, time: `${mm}:${ss}`, src, pos: `${posX}% ${posY}%` });
+    }
+    return frames;
+  }
+
+  function openExternalOpenSheet(res, fileObj) {
+    const magnetUri = `magnet:?xt=urn:btih:${res.hash}`;
+    let rememberAsDefault = false;
+    const apps = [
+      { id: 'thunder', label: '迅雷', icon: 'zap' },
+      { id: '115', label: '115 网盘', icon: 'cloud' },
+      { id: 'pikpak', label: 'PikPak', icon: 'hard-drive' },
+      { id: 'system', label: '系统选择', icon: 'external-link' }
+    ];
+    openSheet('选择打开方式', `
+      <div class="space-y-3">
+        <div class="sheet-group">
+          ${apps.map((a, idx) => `
+            ${idx > 0 ? `<div class="h-[0.5px] mx-3.5" style="background: var(--hairline);"></div>` : ''}
+            <button type="button" data-ext-app="${a.id}" class="w-full px-3.5 py-3 flex items-center gap-3 text-left pressable">
+              <span class="sheet-icon-box"><i data-lucide="${a.icon}" class="w-4 h-4 ink"></i></span>
+              <div class="min-w-0 flex-1 text-[14px] font-medium ink">${a.label}</div>
+              ${state.defaultExternalApp === a.id ? `<span class="text-[11px] ink-3">默认</span>` : ''}
+              <i data-lucide="chevron-right" class="w-4 h-4 ink-3"></i>
+            </button>
+          `).join('')}
+        </div>
+        <button type="button" id="ext-set-default" class="w-full px-1 py-1.5 flex items-center justify-between text-left">
+          <span class="text-[13px] ink-2">设为默认打开方式</span>
+          <span id="ext-def-switch" class="mf-switch" data-checked="false"><span class="mf-switch-thumb"></span></span>
+        </button>
+      </div>
+    `);
+    $('ext-set-default').onclick = () => {
+      rememberAsDefault = !rememberAsDefault;
+      const sw = $('ext-def-switch');
+      if (sw) sw.setAttribute('data-checked', String(rememberAsDefault));
+    };
+    document.querySelectorAll('[data-ext-app]').forEach(el => {
+      el.onclick = () => {
+        const appId = el.getAttribute('data-ext-app');
+        if (rememberAsDefault) state.defaultExternalApp = appId;
+        state.selfCopiedHash = res.hash;
+        closeSheet();
+        copyText(magnetUri, `已通过 ${getExternalAppName(appId)} 打开`);
+        render();
+      };
+    });
+  }
+
+  function openVideoPreviewInfoSheet(res, file) {
+    const frames = getSpriteFramesForResource(res, file).slice(0, 6);
+    openSheet('视频视觉预览', `
+      <div class="space-y-3.5">
+        <div class="rounded-2xl overflow-hidden relative" style="background: var(--bg-recessed); border: 0.5px solid var(--hairline);">
+          <img src="${res.cover}" alt="" class="w-full h-auto max-h-[210px] object-contain mx-auto block ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+          ${file.duration ? `<span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-black/75 text-white tnum">${file.duration}</span>` : ''}
+        </div>
+        <div>
+          <div class="text-[14px] font-semibold ink leading-snug break-all">${escapeHtml(file.name)}</div>
+          <div class="text-[12px] ink-3 mt-1 tnum">${file.size} · ${(file.ext || 'MP4').toUpperCase()} · ${res.specs.join(' · ')}</div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[12px] font-medium ink-2">多帧雪碧图预览 (${frames.length} 帧)</span>
+            <span class="text-[11px] ink-3">点击看原图</span>
+          </div>
+          <div class="mf-sprite-grid">
+            ${frames.map((fr, idx) => `
+              <button type="button" data-vp-frame="${idx}" class="mf-sprite-cell aspect-[16/10] pressable">
+                <img src="${fr.src}" alt="" class="w-full h-full object-cover ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" style="object-position:${fr.pos};" />
+                <span class="absolute bottom-1 right-1 px-1 rounded text-[9px] bg-black/75 text-white tnum">${fr.time}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <button type="button" id="vp-copy-magnet" class="flex-1 h-10 rounded-full btn-primary text-[13px] font-semibold flex items-center justify-center gap-1.5 pressable">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>复制磁力</span>
+          </button>
+          <button type="button" id="vp-ext-open" class="flex-1 h-10 rounded-full recessed text-[13px] font-medium ink flex items-center justify-center gap-1.5 pressable">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i><span>迅雷 / 115 打开</span>
+          </button>
+        </div>
+      </div>
+    `);
+    $('vp-copy-magnet').onclick = () => { state.selfCopiedHash = res.hash; closeSheet(); copyText(`magnet:?xt=urn:btih:${res.hash}`, '已复制磁力链接'); };
+    $('vp-ext-open').onclick = () => { closeSheet(); openExternalOpenSheet(res, file); };
+    document.querySelectorAll('[data-vp-frame]').forEach(el => {
+      el.onclick = () => {
+        closeSheet();
+        openSpriteLightbox(res, frames, Number(el.getAttribute('data-vp-frame')));
+      };
+    });
+  }
+
+  function openSpriteLightbox(res, frames, startIdx = 0) {
+    state.viewerResId = res.id;
+    state.viewerImages = frames.map((fr, i) => ({
+      id: 'sp-' + i,
+      name: `${res.displayTitle} · 预览帧 #${i + 1} (${fr.time})`,
+      img: fr.src,
+      size: `雪碧图 ${i + 1}/${frames.length}`,
+      resId: res.id
+    }));
+    state.viewerIndex = Math.max(0, Math.min(startIdx, state.viewerImages.length - 1));
+    state.viewerZoomed = false;
+    state.viewerHudVisible = true;
+    navigateTo('image-viewer', { anim: 'push' });
+  }
+
+  function openFavoriteTagSheet(res) {
+    const existing = state.favoritesMap[res.id] || { tags: [], addedAt: '刚刚' };
+    const picked = new Set(existing.tags);
+    const renderBody = () => {
+      openSheet(state.favoritesMap[res.id] ? '管理收藏标签' : '添加到收藏', `
+        <div class="space-y-3.5">
+          <div class="text-[12.5px] ink-2 line-clamp-1">${escapeHtml(res.displayTitle)}</div>
+          <div class="flex flex-wrap gap-2">
+            ${state.favTags.length ? state.favTags.map(tag => {
+              const on = picked.has(tag);
+              return `
+                <div class="h-8 pl-3 pr-1.5 rounded-full text-[12.5px] font-medium flex items-center gap-1 transition-colors"
+                  style="background:${on ? 'var(--action-bg)' : 'var(--bg-recessed)'}; color:${on ? 'var(--action-fg)' : 'var(--ink-secondary)'};">
+                  <button type="button" data-pick-fav-tag="${escapeHtml(tag)}" class="flex items-center gap-1 pressable">
+                    ${on ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+                    <span>${escapeHtml(tag)}</span>
+                  </button>
+                  <button type="button" data-del-fav-tag="${escapeHtml(tag)}" title="删除标签" class="w-5 h-5 rounded-full flex items-center justify-center opacity-60 hover:opacity-100">
+                    <i data-lucide="x" class="w-3 h-3"></i>
+                  </button>
+                </div>
+              `;
+            }).join('') : `<div class="text-[12px] ink-3">还没有标签，可在下方新建</div>`}
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="fav-new-tag-inp" type="text" placeholder="输入自定义新标签…" class="flex-1 h-9 px-3.5 rounded-full recessed text-[12.5px] ink outline-none" />
+            <button type="button" id="fav-add-tag-btn" class="h-9 px-3.5 rounded-full recessed text-[12px] font-medium ink pressable">添加</button>
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            ${state.favoritesMap[res.id] ? `
+              <button type="button" id="fav-remove-btn" class="h-10 px-4 rounded-full recessed text-[13px] font-medium pressable" style="color: var(--sem-err);">取消收藏</button>
+            ` : ''}
+            <button type="button" id="fav-confirm-btn" class="flex-1 h-10 rounded-full btn-primary text-[13px] font-semibold pressable">保存收藏</button>
+          </div>
+        </div>
+      `);
+      document.querySelectorAll('[data-pick-fav-tag]').forEach(el => {
+        el.onclick = () => {
+          const t = el.getAttribute('data-pick-fav-tag');
+          if (picked.has(t)) picked.delete(t); else picked.add(t);
+          renderBody();
+        };
+      });
+      document.querySelectorAll('[data-del-fav-tag]').forEach(el => {
+        el.onclick = () => {
+          const t = el.getAttribute('data-del-fav-tag');
+          state.favTags = state.favTags.filter(x => x !== t);
+          picked.delete(t);
+          Object.values(state.favoritesMap).forEach(m => { m.tags = m.tags.filter(x => x !== t); });
+          if (state.activeFavTag === t) state.activeFavTag = '全部';
+          showToast(`已删除标签「${t}」`);
+          renderBody();
+        };
+      });
+      $('fav-add-tag-btn').onclick = () => {
+        const val = ($('fav-new-tag-inp').value || '').trim();
+        if (!val) return;
+        if (!state.favTags.includes(val)) state.favTags.push(val);
+        picked.add(val);
+        renderBody();
+      };
+      const rmBtn = $('fav-remove-btn');
+      if (rmBtn) rmBtn.onclick = () => {
+        delete state.favoritesMap[res.id];
+        closeSheet();
+        showToast('已取消收藏');
+        render();
+      };
+      $('fav-confirm-btn').onclick = () => {
+        state.favoritesMap[res.id] = { tags: Array.from(picked), addedAt: '刚刚' };
+        closeSheet();
+        showToast(picked.size ? `已收藏到：${Array.from(picked).join('、')}` : '已收藏');
+        render();
+      };
+    };
+    renderBody();
+  }
+
+  // 7.1 HOME (v17 Minimal Swiss Home: Clean Search Bar + Source Status + 最近浏览)
   function renderHome() {
     const hero = RESOURCES[0];
-    const recent = RESOURCES.slice(1, 5);
+    const enabledSources = state.sources.filter(s => s.enabled);
+    const okSources = enabledSources.filter(s => s.status === 'ok');
+    const avgMs = okSources.length ? Math.round(okSources.reduce((a, b) => a + (b.latency || 260), 0) / okSources.length) : 0;
+    const clampCls = getTitleClampClass();
+    const recentItems = state.browseHistory
+      .map(h => ({ h, r: RESOURCES.find(x => x.id === h.resId) }))
+      .filter(x => x.r)
+      .slice(0, 6);
+
     return `
-      <div class="pb-6">
+      <div class="pb-8">
         <header class="px-5 safe-top pb-3.5 flex items-center justify-between">
           <h1 class="text-[22px] font-bold tracking-tight ink">MagnetFlow</h1>
           <div class="flex items-center gap-2">
-            <button type="button" id="home-add-magnet" title="粘贴磁力链接" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink-2 hover:ink pressable">
+            <button type="button" id="home-add-magnet" title="解析磁力链接" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink-2 hover:ink pressable">
               <i data-lucide="link-2" class="w-[17px] h-[17px]"></i>
             </button>
             <button type="button" id="home-toggle-theme" title="深浅色" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink-2 hover:ink pressable">
@@ -1441,54 +1850,92 @@
           </div>
         </header>
 
-        <div class="px-5 mb-6">
-          <button type="button" id="home-search-trigger" class="w-full h-11 rounded-2xl recessed px-4 flex items-center gap-2.5 text-left pressable">
-            <i data-lucide="search" class="w-[17px] h-[17px] ink-3 shrink-0"></i>
-            <span class="text-[13.5px] ink-3 truncate">搜索影片、动漫、图集或磁力链</span>
+        <!-- Clean Prominent Search Bar -->
+        <div class="px-5 mb-3.5">
+          <button type="button" id="home-search-trigger" class="w-full h-12 rounded-2xl recessed px-4 flex items-center gap-2.5 text-left pressable" style="border: 0.5px solid var(--hairline-strong);">
+            <i data-lucide="search" class="w-[18px] h-[18px] ink-2 shrink-0"></i>
+            <span class="text-[14px] ink-3 truncate flex-1">搜索影片、动漫、图集或磁力链</span>
           </button>
         </div>
 
-        <section class="px-5 mb-6">
-          <div class="flex items-center justify-between mb-2.5">
-            <h2 class="text-[13px] font-semibold ink-2">继续观看</h2>
-            <button type="button" id="home-hero-detail" class="text-[12px] ink-3 hover:ink">查看文件</button>
+        <!-- v19 Full-Width 3-Col Horizontal Quick Entries (No Duplicate Source Entry) -->
+        <section class="px-5 mb-3.5">
+          <div class="grid grid-cols-3 gap-2.5">
+            <button type="button" id="home-qa-magnet" class="surface-group rounded-2xl py-3 px-2.5 flex items-center justify-center gap-2 pressable">
+              <i data-lucide="link-2" class="w-4 h-4 ink-2 shrink-0"></i>
+              <span class="text-[12.5px] font-medium ink">打开磁力</span>
+            </button>
+            <button type="button" id="home-qa-fav" class="surface-group rounded-2xl py-3 px-2.5 flex items-center justify-center gap-2 pressable">
+              <i data-lucide="bookmark" class="w-4 h-4 ink-2 shrink-0"></i>
+              <span class="text-[12.5px] font-medium ink">收藏夹</span>
+            </button>
+            <button type="button" id="home-qa-history" class="surface-group rounded-2xl py-3 px-2.5 flex items-center justify-center gap-2 pressable">
+              <i data-lucide="clock" class="w-4 h-4 ink-2 shrink-0"></i>
+              <span class="text-[12.5px] font-medium ink">浏览历史</span>
+            </button>
           </div>
-          <button type="button" id="home-hero-play" class="w-full text-left relative aspect-[16/9] rounded-[22px] overflow-hidden block pressable shadow-lg">
-            <img src="${hero.cover}" alt="" class="w-full h-full object-cover" />
-            <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
-            <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[52px] h-[52px] rounded-full player-glass text-white flex items-center justify-center">
-              <i data-lucide="play" class="w-5 h-5 fill-current translate-x-[1.5px]"></i>
+        </section>
+
+        <!-- Compact Source Health Pill -->
+        <section class="px-5 mb-6">
+          <button type="button" id="home-health-card" class="w-full surface-group rounded-[16px] px-4 py-3 flex items-center justify-between gap-3 text-left pressable">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background: ${okSources.length ? 'var(--sem-ok)' : 'var(--sem-mid)'};"></span>
+              <span class="text-[13px] font-medium ink truncate">搜索源 ${okSources.length}/${enabledSources.length} 可用</span>
+              ${avgMs ? `<span class="text-[12px] ink-3 tnum shrink-0">· ${avgMs}ms</span>` : ''}
             </div>
-            <div class="absolute bottom-3.5 left-4 right-4">
-              <div class="text-[15.5px] font-semibold text-white truncate">${escapeHtml(hero.displayTitle)}</div>
-              <div class="flex items-center gap-2.5 mt-2">
-                <div class="flex-1 h-[3px] rounded-full bg-white/25 overflow-hidden">
-                  <div class="h-full rounded-full bg-white" style="width:28%;"></div>
-                </div>
-                <span class="text-[11px] text-white/75 tnum">${formatTime(hero.lastWatchedSec)}</span>
-              </div>
-            </div>
+            <i data-lucide="chevron-right" class="w-4 h-4 ink-3 shrink-0"></i>
           </button>
         </section>
 
+        ${state.experimentalOnlinePlay ? `
+          <section class="px-5 mb-6">
+            <div class="flex items-center justify-between mb-2.5">
+              <h2 class="text-[13px] font-semibold ink-2">继续观看</h2>
+              <button type="button" id="home-hero-detail" class="text-[12px] ink-3 hover:ink">详情</button>
+            </div>
+            <button type="button" id="home-hero-play" class="w-full text-left relative aspect-[16/9] rounded-[22px] overflow-hidden block pressable shadow-lg">
+              <img src="${hero.cover}" alt="" class="w-full h-full object-cover" />
+              <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
+              <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[52px] h-[52px] rounded-full player-glass text-white flex items-center justify-center">
+                <i data-lucide="play" class="w-5 h-5 fill-current translate-x-[1.5px]"></i>
+              </div>
+              <div class="absolute bottom-3.5 left-4 right-4">
+                <div class="text-[15.5px] font-semibold text-white truncate">${escapeHtml(hero.displayTitle)}</div>
+              </div>
+            </button>
+          </section>
+        ` : ''}
+
+        <!-- 最近浏览 (Synced with Library -> 浏览历史) -->
         <section class="px-5">
-          <div class="flex items-center justify-between mb-2.5">
-            <h2 class="text-[13px] font-semibold ink-2">最近打开</h2>
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-[13.5px] font-semibold ink-2">最近浏览</h2>
             <button type="button" id="home-see-all" class="text-[12px] ink-3 hover:ink">全部</button>
           </div>
-          <div class="grid grid-cols-2 gap-3.5">
-            ${recent.map(r => `
-              <button type="button" data-open-detail="${r.id}" class="text-left pressable">
-                <div class="relative aspect-[16/10] rounded-2xl overflow-hidden mb-2" style="background: var(--bg-surface);">
-                  <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
-                  <div class="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent"></div>
-                  <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/55 backdrop-blur-md text-white/90 tnum">${r.size}</span>
-                </div>
-                <div class="text-[13px] font-medium ink truncate">${escapeHtml(r.displayTitle)}</div>
-                <div class="text-[11.5px] ink-3 mt-0.5 tnum">${r.files.filter(f => !f.junk).length} 个文件 · ${r.source}</div>
-              </button>
-            `).join('')}
-          </div>
+          ${recentItems.length ? `
+            <div class="mf-masonry">
+              ${recentItems.map(({ r }) => {
+                const aspect = getResourceAspect(r);
+                const resBadge = getResolutionBadge(r);
+                return `
+                  <button type="button" data-open-detail="${r.id}" class="mf-masonry-item text-left surface-group rounded-2xl overflow-hidden pressable">
+                    <div class="relative w-full overflow-hidden" style="aspect-ratio:${aspect}; background: var(--bg-recessed);">
+                      <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                      ${resBadge ? `<span class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold bg-black/62 backdrop-blur-md text-white/95 tnum">${escapeHtml(resBadge)}</span>` : ''}
+                      <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/62 backdrop-blur-md text-white/95 tnum">${r.size}</span>
+                    </div>
+                    <div class="p-2.5">
+                      <div class="text-[12.5px] font-medium ink leading-snug ${clampCls}">${escapeHtml(r.displayTitle)}</div>
+                      <div class="text-[11px] ink-3 mt-1 tnum">${formatMediaBreakdown(r)} · ${r.source}</div>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="surface-group rounded-2xl py-10 text-center text-[13px] ink-3">暂无浏览记录</div>
+          `}
         </section>
       </div>
     `;
@@ -1567,14 +2014,31 @@
     `;
   }
 
-  // 7.3 SEARCH RESULTS (v10: Smart Dynamic Tab Ordering, Zero-Flicker Live Progress, Spatial Swipe)
+  // 7.3 SEARCH RESULTS (v18: Unified Source-Tab Matcher, Smart Tab Ordering, Zero-Flicker Progress)
+  function getMatchedResourcesForSource(tabName, queryStr) {
+    const q = (queryStr !== undefined ? queryStr : state.query).trim().toLowerCase();
+    const enabledSet = new Set(state.sources.filter(s => s.enabled).map(s => s.name));
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const matchesQuery = (r) => {
+      if (!tokens.length) return true;
+      const hay = `${r.title} ${r.displayTitle} ${r.specs.join(' ')}`.toLowerCase();
+      return tokens.some(tk => hay.includes(tk));
+    };
+    const allEnabled = RESOURCES.filter(r => enabledSet.has(r.source));
+    const anyMatchAcrossAll = !tokens.length || allEnabled.some(matchesQuery);
+    return allEnabled.filter(r => {
+      if (tabName && tabName !== '全部' && r.source !== tabName) return false;
+      return anyMatchAcrossAll ? matchesQuery(r) : true;
+    });
+  }
+
   function getSourceStateForTab(tabName) {
     if (state.sourceSearchState[tabName]) return state.sourceSearchState[tabName];
     const src = state.sources.find(s => s.name === tabName);
     if (!src) return { status: 'ok', count: 0, ms: 0 };
     if (src.status === 'timeout') return { status: 'timeout', count: 0, ms: 8000, error: src.lastError || '连接超时 (8000ms)' };
     if (src.status === 'cf') return { status: 'cf', count: 0, ms: 520, error: '需要通过 Cloudflare 验证' };
-    const matched = RESOURCES.filter(r => r.source === tabName);
+    const matched = getMatchedResourcesForSource(tabName);
     return { status: matched.length ? 'ok' : 'empty', count: matched.length, ms: src.latency || 240 };
   }
 
@@ -1598,7 +2062,11 @@
       return a.idx - b.idx;
     });
 
-    return ['全部', ...enabled.map(x => x.s.name)];
+    const visible = state.hideEmptySourceTabs
+      ? enabled.filter(x => (x.st.status === 'ok' && x.st.count > 0) || x.st.status === 'searching')
+      : enabled;
+
+    return ['全部', ...visible.map(x => x.s.name)];
   }
 
   function renderSearchTabBadge(tab) {
@@ -1611,25 +2079,18 @@
   }
 
   function getFilteredResults() {
-    const q = state.query.trim().toLowerCase();
-    const enabledSet = new Set(state.sources.filter(s => s.enabled).map(s => s.name));
     if (state.activeSourceTab !== '全部') {
       const st = getSourceStateForTab(state.activeSourceTab);
       if (st.status === 'timeout' || st.status === 'error' || st.status === 'cf' || st.status === 'searching') {
         return [];
       }
     }
-    let list = RESOURCES.filter(r => {
-      if (!enabledSet.has(r.source)) return false;
-      const matchTab = state.activeSourceTab === '全部' || r.source === state.activeSourceTab;
-      if (!matchTab) return false;
-      if (!q) return true;
-      return r.title.toLowerCase().includes(q) || r.displayTitle.toLowerCase().includes(q) || r.specs.join(' ').toLowerCase().includes(q);
-    });
-    if (!list.length && q && state.activeSourceTab === '全部') list = RESOURCES.filter(r => enabledSet.has(r.source));
-    if (state.resultSort === 'seeders') list.sort((a, b) => b.seeders - a.seeders);
-    if (state.resultSort === 'size') list.sort((a, b) => b.sizeGB - a.sizeGB);
+    const list = [...getMatchedResourcesForSource(state.activeSourceTab)];
     if (state.resultSort === 'date') list.sort((a, b) => b.date.localeCompare(a.date));
+    else if (state.resultSort === 'seeders') list.sort((a, b) => b.seeders - a.seeders);
+    else if (state.resultSort === 'size_desc') list.sort((a, b) => b.sizeGB - a.sizeGB);
+    else if (state.resultSort === 'size_asc') list.sort((a, b) => a.sizeGB - b.sizeGB);
+    else if (state.resultSort === 'files_desc') list.sort((a, b) => b.files.filter(f => !f.junk).length - a.files.filter(f => !f.junk).length);
     return list;
   }
 
@@ -1637,7 +2098,7 @@
     const sourceTabs = getActiveSearchTabs();
     if (!sourceTabs.includes(state.activeSourceTab)) state.activeSourceTab = '全部';
     const results = getFilteredResults();
-    const sortLabels = { seeders: '热度', size: '体积', date: '时间' };
+    const sortLabels = { date: '最新', seeders: '热度', size_desc: '体积大', size_asc: '体积小', files_desc: '文件数', relevance: '相关度' };
     const prog = state.searchProgress;
     const progPct = prog.total > 0 ? Math.min(100, Math.round((prog.done / prog.total) * 100)) : 100;
     const curSrcObj = state.activeSourceTab !== '全部' ? state.sources.find(s => s.name === state.activeSourceTab) : null;
@@ -1661,8 +2122,8 @@
               <span>${sortLabels[state.resultSort]}</span>
               <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
             </button>
-            <button type="button" id="sr-toggle-view" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink-2 shrink-0 pressable">
-              <i data-lucide="${state.resultView === 'list' ? 'layout-grid' : 'list'}" class="w-4 h-4"></i>
+            <button type="button" id="sr-toggle-view" title="切换排版（无界网格/精致卡片/紧凑列表）" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink-2 shrink-0 pressable">
+              <i data-lucide="${state.resultView === 'masonry' ? 'layout-grid' : state.resultView === 'card' ? 'rows-3' : 'list'}" class="w-4 h-4"></i>
             </button>
           </div>
 
@@ -1703,6 +2164,16 @@
                 </button>
               `;
             }).join('')}
+            ${(() => {
+              const totalEnabled = state.sources.filter(s => s.enabled).length;
+              const hiddenCount = Math.max(0, totalEnabled - (sourceTabs.length - 1));
+              return `
+                <button type="button" id="sr-toggle-hide-empty" class="ml-1 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap recessed ink-3 hover:ink flex items-center gap-1 shrink-0 pressable">
+                  <i data-lucide="${state.hideEmptySourceTabs ? 'eye-off' : 'eye'}" class="w-3 h-3"></i>
+                  <span>${state.hideEmptySourceTabs ? (hiddenCount ? `已隐藏 ${hiddenCount}` : '仅看有结果') : '显示全部源'}</span>
+                </button>
+              `;
+            })()}
           </div>
         </header>
 
@@ -1721,14 +2192,14 @@
           ` : ''}
 
           ${curSrcObj && curSrcState ? `
-            <div class="px-4 pt-3 flex items-center justify-between text-[11.5px] ink-3 tnum">
-              <span class="flex items-center gap-1.5">
-                <span>${curSrcObj.region === 'CN_DIRECT' ? '直连' : '需代理'}</span>
-                ${curSrcState.ms ? `<span>· ${curSrcState.ms}ms</span>` : ''}
-              </span>
-              <button type="button" data-open-src-history="${curSrcObj.id}" class="flex items-center gap-1 ink-2 hover:ink pressable">
+            <div class="px-4 pt-3 flex items-center justify-between tnum">
+              <button type="button" data-open-src-history="${curSrcObj.id}" class="h-7 px-2.5 rounded-full recessed flex items-center gap-1.5 text-[11.5px] font-medium ink-2 hover:ink pressable">
                 <i data-lucide="clock" class="w-3.5 h-3.5"></i>
                 <span>历史记录</span>
+              </button>
+              <button type="button" data-sr-retry-src="${curSrcObj.id}" class="h-7 px-2.5 rounded-full recessed flex items-center gap-1.5 text-[11.5px] font-medium ink-2 hover:ink pressable" aria-label="重新搜索">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>${curSrcState.ms ? `${curSrcState.ms}ms` : '刷新'}</span>
               </button>
             </div>
           ` : ''}
@@ -1762,38 +2233,92 @@
               <div class="text-[12px] ink-3 mt-1">已连通 · 0 条</div>
             </div>
           ` : `
-            <div class="${state.resultView === 'grid' ? 'px-4 pt-3.5 grid grid-cols-2 gap-3.5' : 'px-4 pt-1'}">
-              ${results.map((r, idx) => {
-                const cleanCount = r.files.filter(f => !f.junk).length;
-                if (state.resultView === 'grid') {
-                  return `
-                    <button type="button" data-open-detail="${r.id}" class="text-left pressable">
-                      <div class="relative aspect-[16/10] rounded-2xl overflow-hidden mb-2" style="background: var(--bg-surface);">
-                        <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
-                        <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/60 backdrop-blur-md text-white tnum">${r.size}</span>
-                      </div>
-                      <div class="text-[13px] font-medium ink line-clamp-2 leading-snug">${highlightKw(r.displayTitle, state.query)}</div>
-                      <div class="text-[11px] ink-3 mt-1 tnum">${r.source} · ${cleanCount} 文件</div>
-                    </button>
-                  `;
-                }
+            ${(() => {
+              const clampCls = getTitleClampClass();
+              const pagedResults = state.paginationPage > 1 ? [...results, ...results.slice(0, 2)] : results;
+              if (state.resultView === 'masonry') {
                 return `
-                  ${idx > 0 ? `<div class="h-[0.5px] ml-[98px]" style="background: var(--hairline);"></div>` : ''}
-                  <div class="py-3.5 flex gap-3 items-center">
-                    <button type="button" data-open-detail="${r.id}" class="relative w-[86px] h-[58px] rounded-xl overflow-hidden shrink-0 pressable" style="background: var(--bg-surface);">
-                      <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
-                    </button>
-                    <button type="button" data-open-detail="${r.id}" class="flex-1 min-w-0 text-left">
-                      <div class="text-[14px] font-medium ink leading-snug line-clamp-1">${highlightKw(r.displayTitle, state.query)}</div>
-                      <div class="text-[12px] ink-2 mt-1 tnum">${r.size} · ${cleanCount} 个文件 · ${r.specs.join(' ')}</div>
-                      <div class="text-[11px] ink-3 mt-0.5 tnum">${r.source} · ${r.date}</div>
-                    </button>
-                    <button type="button" data-peek-files="${r.id}" title="查看文件" class="w-8 h-8 rounded-full recessed flex items-center justify-center ink-3 hover:ink shrink-0 pressable">
-                      <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
-                    </button>
+                  <div class="px-4 pt-3.5 mf-masonry">
+                    ${pagedResults.map((r) => {
+                      const aspect = getResourceAspect(r);
+                      const resBadge = getResolutionBadge(r);
+                      return `
+                        <button type="button" data-open-detail="${r.id}" class="mf-masonry-item text-left surface-group rounded-2xl overflow-hidden pressable">
+                          <div class="relative w-full overflow-hidden" style="aspect-ratio:${aspect}; background: var(--bg-recessed);">
+                            <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                            ${resBadge ? `<span class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold bg-black/62 backdrop-blur-md text-white tnum">${escapeHtml(resBadge)}</span>` : ''}
+                            <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/62 backdrop-blur-md text-white tnum">${r.size}</span>
+                          </div>
+                          <div class="p-2.5">
+                            <div class="text-[12.5px] font-medium ink leading-snug ${clampCls}">${highlightKw(r.displayTitle, state.query)}</div>
+                            <div class="text-[11px] ink-3 mt-1 tnum">${formatMediaBreakdown(r)} · ${r.source}</div>
+                          </div>
+                        </button>
+                      `;
+                    }).join('')}
                   </div>
                 `;
-              }).join('')}
+              }
+              if (state.resultView === 'card') {
+                return `
+                  <div class="px-4 pt-3 space-y-3">
+                    ${pagedResults.map(r => {
+                      const frames = getSpriteFramesForResource(r, null).slice(0, 3);
+                      return `
+                        <button type="button" data-open-detail="${r.id}" class="w-full text-left surface-group rounded-[18px] p-3 block pressable">
+                          <div class="grid grid-cols-3 gap-1.5 mb-2.5">
+                            ${frames.map(fr => `
+                              <div class="relative aspect-[16/10] rounded-lg overflow-hidden" style="background: var(--bg-recessed);">
+                                <img src="${fr.src}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" style="object-position:${fr.pos};" />
+                                <span class="absolute bottom-1 right-1 px-1 rounded text-[8.5px] bg-black/70 text-white tnum">${fr.time}</span>
+                              </div>
+                            `).join('')}
+                          </div>
+                          <div class="text-[13.5px] font-medium ink leading-snug ${clampCls}">${highlightKw(r.displayTitle, state.query)}</div>
+                          <div class="text-[11.5px] ink-3 mt-1.5 flex items-center justify-between tnum">
+                            <span>${r.size} · ${formatMediaBreakdown(r)}</span>
+                            <span>${r.source}</span>
+                          </div>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                `;
+              }
+              return `
+                <div class="px-4 pt-1">
+                  ${pagedResults.map((r, idx) => {
+                    return `
+                      ${idx > 0 ? `<div class="h-[0.5px] ml-[98px]" style="background: var(--hairline);"></div>` : ''}
+                      <div class="py-3.5 flex gap-3 items-center">
+                        <button type="button" data-open-detail="${r.id}" class="relative w-[86px] h-[58px] rounded-xl overflow-hidden shrink-0 pressable" style="background: var(--bg-surface);">
+                          <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                        </button>
+                        <button type="button" data-open-detail="${r.id}" class="flex-1 min-w-0 text-left">
+                          <div class="text-[14px] font-medium ink leading-snug line-clamp-1">${highlightKw(r.displayTitle, state.query)}</div>
+                          <div class="text-[12px] ink-2 mt-1 tnum">${r.size} · ${formatMediaBreakdown(r)}</div>
+                          <div class="text-[11px] ink-3 mt-0.5 tnum">${r.source} · ${r.date}</div>
+                        </button>
+                        <button type="button" data-peek-files="${r.id}" title="查看文件" class="w-8 h-8 rounded-full recessed flex items-center justify-center ink-3 hover:ink shrink-0 pressable">
+                          <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `;
+            })()}
+            <!-- Clean Minimal Footer (Supports Elastic Pull-Up & Tap) -->
+            <div class="px-4 pt-3 pb-4">
+              <div class="h-10 flex items-center justify-center">
+                ${state.paginationStatus === 'loading' ? `
+                  <span class="flex items-center gap-2 text-[12px] ink-3">${SPINNER_SVG_SM}<span>加载中</span></span>
+                ` : state.paginationStatus === 'end' ? `
+                  <span class="text-[11.5px] ink-3 opacity-70">没有更多了</span>
+                ` : `
+                  <button type="button" id="sr-load-more" class="px-5 h-8 rounded-full recessed text-[12px] font-medium ink-2 hover:ink pressable">加载更多</button>
+                `}
+              </div>
             </div>
           `}
         </div>
@@ -2009,30 +2534,82 @@
           </div>
         </header>
 
-        <!-- Clean Header Block -->
-        <section class="relative z-10 px-5 pt-2 pb-5">
-          <div class="flex items-center gap-3.5">
-            <button type="button" id="dt-cover-tap" class="w-[68px] h-[68px] rounded-2xl overflow-hidden shrink-0 shadow-lg pressable" style="background: var(--bg-surface);">
-              <img src="${res.cover}" alt="" class="w-full h-full object-cover ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
-            </button>
-            <div class="min-w-0 flex-1">
-              <h1 class="text-[17px] font-semibold ink leading-snug line-clamp-2">${escapeHtml(res.displayTitle)}</h1>
-              <div class="text-[12px] ink-2 mt-1.5 tnum">${res.size} · ${validFiles.length} 个文件 · ${res.source}</div>
-            </div>
-          </div>
+        <!-- v17 Clean Magnet Detail: Title & Meta -> Primary CTA (打开 / 复制磁力 / 收藏) -> Unified Gallery -->
+        ${(() => {
+          const videoFiles = validFiles.filter(f => f.kind === 'video');
+          const activeVid = videoFiles.find(v => v.id === state.detailActiveVideoId) || videoFiles[0] || null;
+          const spriteFrames = getSpriteFramesForResource(res, activeVid);
+          const favEntry = state.favoritesMap[res.id];
+          const isSaved = state.experimentalCloudDrive ? Boolean(savedEntry) : Boolean(favEntry);
+          const openLabel = state.defaultExternalApp ? `用${getExternalAppName(state.defaultExternalApp)}打开` : '打开磁力';
+          return `
+            <section class="relative z-10 px-5 pt-1 pb-4">
+              <!-- Unified Visual Preview Container: Hero Original Aspect + Integrated Frames -->
+              <button type="button" id="dt-cover-tap" class="w-full rounded-[20px] overflow-hidden block relative pressable mb-3.5" style="background: var(--bg-recessed); border: 0.5px solid var(--hairline);">
+                <img src="${res.cover}" alt="" class="w-full h-auto max-h-[250px] object-contain mx-auto block ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+              </button>
 
-          <!-- V14 Primary CTAs: Copy Magnet + Save to Cloud Library (Select Download moved to More Menu!) -->
-          <div class="flex items-center gap-2.5 mt-4">
-            <button type="button" id="dt-copy-main" class="flex-1 h-11 rounded-full btn-primary text-[13.5px] font-semibold flex items-center justify-center gap-1.5 pressable">
-              <i data-lucide="copy" class="w-4 h-4"></i>
-              <span>复制磁力</span>
-            </button>
-            <button type="button" id="dt-save" class="flex-1 h-11 rounded-full recessed text-[13.5px] font-medium ink flex items-center justify-center gap-1.5 pressable">
-              <i data-lucide="${savedEntry ? 'folder-check' : 'folder-plus'}" class="w-4 h-4"></i>
-              <span>${savedEntry ? '已存 · ' + escapeHtml(savedEntry.folder) : '保存到云盘'}</span>
-            </button>
-          </div>
-        </section>
+              <h1 class="text-[17.5px] font-semibold ink leading-snug">${escapeHtml(res.displayTitle)}</h1>
+              <div class="text-[12px] ink-2 mt-1.5 tnum flex flex-wrap items-center gap-1.5">
+                <span>${res.size}</span>
+                <span>·</span>
+                <span>${formatMediaBreakdown(res)}</span>
+                <span>·</span>
+                <span>${res.source}</span>
+              </div>
+
+              <!-- v17 CTAs: Primary = 打开, Secondary = 复制磁力, Right Icon = 收藏 -->
+              <div class="flex items-center gap-2 mt-4">
+                <button type="button" id="dt-ext-open" class="flex-1 h-11 rounded-full btn-primary text-[13.5px] font-semibold flex items-center justify-center gap-1.5 pressable">
+                  <i data-lucide="external-link" class="w-4 h-4"></i>
+                  <span>${escapeHtml(openLabel)}</span>
+                </button>
+                <button type="button" id="dt-copy-main" class="flex-1 h-11 rounded-full recessed text-[13.5px] font-medium ink flex items-center justify-center gap-1.5 pressable">
+                  <i data-lucide="copy" class="w-4 h-4"></i>
+                  <span>复制磁力</span>
+                </button>
+                <button type="button" id="dt-save" title="${isSaved ? '已收藏' : '收藏'}" class="w-11 h-11 rounded-full flex items-center justify-center shrink-0 pressable transition-colors"
+                  style="background:${isSaved ? 'var(--action-bg)' : 'var(--bg-recessed)'}; color:${isSaved ? 'var(--action-fg)' : 'var(--ink)'};">
+                  <i data-lucide="bookmark" class="w-[18px] h-[18px] ${isSaved ? 'fill-current' : ''}"></i>
+                </button>
+              </div>
+            </section>
+
+            <!-- Clean Compact Preview Frames Strip/Grid -->
+            <section class="relative z-10 px-5 pb-4">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-[13px] font-semibold ink-2">预览</span>
+                  ${videoFiles.length > 1 ? `
+                    <div class="flex items-center gap-1">
+                      ${videoFiles.map((vf, vi) => {
+                        const isCur = activeVid && activeVid.id === vf.id;
+                        return `
+                          <button type="button" data-dt-vid-tab="${vf.id}" class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors pressable"
+                            style="background:${isCur ? 'var(--action-bg)' : 'var(--bg-recessed)'}; color:${isCur ? 'var(--action-fg)' : 'var(--ink-secondary)'};">
+                            视频 ${vi + 1}
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+                <button type="button" id="dt-sprite-count-btn" class="h-7 px-2.5 rounded-full recessed text-[11.5px] font-medium ink-2 hover:ink flex items-center gap-1 pressable tnum">
+                  <span>${state.spriteFrameCount === 0 ? '全部' : state.spriteFrameCount + ' 张'}</span>
+                  <i data-lucide="chevron-down" class="w-3 h-3"></i>
+                </button>
+              </div>
+              <div class="mf-sprite-grid">
+                ${spriteFrames.map((fr, idx) => `
+                  <button type="button" data-dt-sprite-idx="${idx}" class="mf-sprite-cell aspect-[16/10] pressable">
+                    <img src="${fr.src}" alt="" class="w-full h-full object-cover ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" style="object-position:${fr.pos};" />
+                    <span class="absolute bottom-1 right-1 px-1 py-[0.5px] rounded text-[9px] font-medium bg-black/70 text-white tnum">${fr.time}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </section>
+          `;
+        })()}
 
         <div class="relative z-10 h-[0.5px] mx-5" style="background: var(--hairline);"></div>
 
@@ -2049,19 +2626,11 @@
               `;
             }).join('')}
           </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <button type="button" id="dt-dir-mode" title="${state.detailDirMode === 'grouped' ? '切换为文件夹层级' : '切换为展开列表'}" class="w-8 h-8 rounded-full flex items-center justify-center ${state.detailDirMode === 'tree' ? 'recessed ink' : 'ink-2 hover:ink'} pressable">
-              <i data-lucide="${state.detailDirMode === 'tree' ? 'folder-tree' : 'list-tree'}" class="w-4 h-4"></i>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="dt-layout-menu" title="排版布局" class="w-8 h-8 rounded-full recessed flex items-center justify-center ink-2 hover:ink pressable">
+              <i data-lucide="layout-grid" class="w-4 h-4"></i>
             </button>
-            ${state.detailViewMode === 'thumb' ? `
-              <button type="button" id="dt-thumb-size" title="切换缩略图尺寸" class="h-7 px-2 rounded-full recessed text-[11px] font-medium ink-2 hover:ink pressable">
-                ${state.detailThumbSize === 'sm' ? '小图' : state.detailThumbSize === 'lg' ? '大图' : '中图'}
-              </button>
-            ` : ''}
-            <button type="button" id="dt-view-mode" title="切换文件排版布局" class="w-8 h-8 rounded-full flex items-center justify-center ink-2 hover:ink pressable">
-              <i data-lucide="${state.detailViewMode === 'grid' ? 'layout-grid' : state.detailViewMode === 'thumb' ? 'rows-3' : 'list'}" class="w-4 h-4"></i>
-            </button>
-            <button type="button" id="dt-toggle-search" aria-label="筛选文件" class="w-8 h-8 -mr-[6px] rounded-full flex items-center justify-center ${state.detailSearchOpen ? 'recessed ink' : 'ink-3 hover:ink'}">
+            <button type="button" id="dt-toggle-search" aria-label="筛选文件" class="w-8 h-8 rounded-full flex items-center justify-center ${state.detailSearchOpen ? 'recessed ink' : 'ink-3 hover:ink'}">
               <i data-lucide="search" class="w-4 h-4"></i>
             </button>
             ${state.detailSelectMode ? `
@@ -2932,11 +3501,13 @@
 
   function renderLibrary() {
     const rootTotal = state.vfsNodes.filter(n => n.type === 'file').length;
+    const favEntries = Object.entries(state.favoritesMap);
     const libTabs = [
-      { id: 'favorites', label: `云盘 ${rootTotal}` },
-      { id: 'downloads', label: `下载 ${state.downloads.length}` },
-      { id: 'history', label: '历史' }
+      { id: 'favorites', label: state.experimentalCloudDrive ? '云盘' : '收藏', count: state.experimentalCloudDrive ? rootTotal : favEntries.length },
+      ...(state.experimentalDownload ? [{ id: 'downloads', label: '下载', count: state.downloads.length }] : []),
+      { id: 'history', label: '历史', count: state.browseHistory.length }
     ];
+    if (!libTabs.some(t => t.id === state.libraryTab)) state.libraryTab = 'favorites';
     const activeIdx = Math.max(0, libTabs.findIndex(t => t.id === state.libraryTab));
     const slideCls = state.tabSlideDir > 0 ? 'tab-slide-right' : state.tabSlideDir < 0 ? 'tab-slide-left' : '';
     state.tabSlideDir = 0;
@@ -2949,15 +3520,21 @@
     return `
       <div class="pb-6">
         <header class="px-5 safe-top pb-3">
-          <h1 class="text-[22px] font-bold ink">片库</h1>
-          <div class="mt-3 p-1 rounded-full recessed seg-track">
-            <div class="seg-thumb" style="transform: translateX(${activeIdx * 100}%);"></div>
+          <div class="flex items-center justify-between">
+            <h1 class="text-[22px] font-bold ink">片库</h1>
+            <button type="button" data-toggle-theme title="深浅色" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink-2 hover:ink pressable">
+              <i data-lucide="${resolveDarkMode() ? 'sun' : 'moon'}" class="w-[17px] h-[17px]"></i>
+            </button>
+          </div>
+          <div class="mt-3 p-1 rounded-full recessed seg-track" style="grid-template-columns: repeat(${libTabs.length}, minmax(0, 1fr));">
+            <div class="seg-thumb" style="width: calc((100% - 8px) / ${libTabs.length}); transform: translateX(${activeIdx * 100}%);"></div>
             ${libTabs.map(t => {
               const active = state.libraryTab === t.id;
               return `
-                <button type="button" data-lib-tab="${t.id}" class="relative z-10 py-1.5 rounded-full text-[12.5px] font-medium transition-colors"
+                <button type="button" data-lib-tab="${t.id}" class="relative z-10 py-1.5 rounded-full text-[12.5px] font-medium transition-colors flex items-center justify-center gap-1"
                   style="color:${active ? 'var(--ink)' : 'var(--ink-secondary)'};">
-                  ${t.label}
+                  <span>${t.label}</span>
+                  ${state.showLibraryTabCounts ? `<span class="px-1.5 py-[1px] rounded-full text-[10px] tnum leading-tight" style="background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-muted);">${t.count}</span>` : ''}
                 </button>
               `;
             }).join('')}
@@ -2965,7 +3542,89 @@
         </header>
 
         <div id="lib-swipe-area" class="px-5 pt-2 min-h-[380px] ${slideCls}" style="touch-action: pan-y;">
-          ${state.libraryTab === 'favorites' ? `
+          ${state.libraryTab === 'favorites' && !state.experimentalCloudDrive ? `
+            <!-- v16 Default 1.0 Favorites with Custom User Tag Tabs -->
+            <div class="pb-3 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1">
+                ${['全部', ...state.favTags].map(tag => {
+                  const active = state.activeFavTag === tag;
+                  return `
+                    <button type="button" data-fav-tag-filter="${escapeHtml(tag)}" class="px-3 py-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors pressable"
+                      style="background:${active ? 'var(--action-bg)' : 'var(--bg-recessed)'}; color:${active ? 'var(--action-fg)' : 'var(--ink-secondary)'};">
+                      ${escapeHtml(tag)}
+                    </button>
+                  `;
+                }).join('')}
+                <button type="button" id="fav-manage-tags" class="px-2.5 py-1 rounded-full text-[12px] font-medium whitespace-nowrap recessed ink-2 hover:ink pressable">管理</button>
+              </div>
+              <button type="button" id="fav-toggle-layout" class="w-7 h-7 rounded-full recessed flex items-center justify-center ink-2 hover:ink shrink-0 pressable">
+                <i data-lucide="${state.favViewMode === 'masonry' ? 'layout-grid' : 'list'}" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            ${(() => {
+              const items = favEntries
+                .map(([resId, meta]) => ({ res: RESOURCES.find(r => r.id === resId), meta }))
+                .filter(x => x.res && (state.activeFavTag === '全部' || x.meta.tags.includes(state.activeFavTag)));
+              if (!items.length) return '<div class="text-center py-14 text-[13px] ink-3">当前标签下暂无收藏</div>';
+              const clampCls = getTitleClampClass();
+              if (state.favViewMode === 'masonry') {
+                return `
+                  <div class="mf-masonry">
+                    ${items.map(({ res, meta }) => {
+                      const resBadge = getResolutionBadge(res);
+                      return `
+                        <div class="mf-masonry-item surface-group rounded-2xl overflow-hidden">
+                          <button type="button" data-open-detail="${res.id}" class="w-full text-left block pressable">
+                            <div class="relative w-full overflow-hidden" style="aspect-ratio:${getResourceAspect(res)}; background: var(--bg-recessed);">
+                              <img src="${res.cover}" alt="" class="w-full h-full object-cover ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                              ${resBadge ? `<span class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold bg-black/62 text-white tracking-wide">${resBadge}</span>` : ''}
+                              <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/62 text-white tnum">${res.size}</span>
+                            </div>
+                            <div class="px-2.5 pt-2.5 pb-1">
+                              <div class="text-[12.5px] font-medium ink leading-snug ${clampCls}">${escapeHtml(res.displayTitle)}</div>
+                            </div>
+                          </button>
+                          <div class="px-2.5 pb-2.5 flex items-center justify-between gap-1.5">
+                            <div class="min-w-0 flex-1">
+                              <div class="text-[10.5px] ink-3 tnum truncate">${formatMediaBreakdown(res)} · ${escapeHtml(res.source)}</div>
+                              ${meta.tags.length ? `<div class="flex flex-wrap gap-1 mt-1">${meta.tags.slice(0, 2).map(t => `<span class="px-1.5 py-0.5 rounded text-[9.5px] recessed ink-2">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+                            </div>
+                            <button type="button" data-edit-fav-tags="${res.id}" class="w-6 h-6 rounded-full recessed flex items-center justify-center ink-3 hover:ink shrink-0 pressable" aria-label="编辑标签">
+                              <i data-lucide="tag" class="w-3 h-3"></i>
+                            </button>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `;
+              }
+              return `
+                <div class="surface-group rounded-[20px] overflow-hidden">
+                  ${items.map(({ res, meta }, idx) => {
+                    const resBadge = getResolutionBadge(res);
+                    return `
+                      ${idx > 0 ? `<div class="h-[0.5px] ml-[84px]" style="background: var(--hairline);"></div>` : ''}
+                      <div class="p-3 flex items-center gap-3">
+                        <button type="button" data-open-detail="${res.id}" class="relative w-[64px] h-[46px] rounded-xl overflow-hidden shrink-0 pressable" style="background: var(--bg-recessed);">
+                          <img src="${res.cover}" alt="" class="w-full h-full object-cover ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                          ${resBadge ? `<span class="absolute top-1 left-1 px-1 py-0.5 rounded text-[8.5px] font-semibold bg-black/65 text-white leading-none">${resBadge}</span>` : ''}
+                        </button>
+                        <button type="button" data-open-detail="${res.id}" class="flex-1 min-w-0 text-left">
+                          <div class="text-[13.5px] font-medium ink truncate">${escapeHtml(res.displayTitle)}</div>
+                          <div class="text-[11px] ink-3 mt-0.5 tnum truncate">${res.size} · ${formatMediaBreakdown(res)} · ${escapeHtml(res.source)}</div>
+                          ${meta.tags.length ? `<div class="flex flex-wrap gap-1 mt-1">${meta.tags.slice(0, 3).map(t => `<span class="px-1.5 py-0.5 rounded text-[9.5px] recessed ink-2">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+                        </button>
+                        <button type="button" data-edit-fav-tags="${res.id}" class="w-8 h-8 rounded-full recessed flex items-center justify-center ink-3 hover:ink shrink-0 pressable" aria-label="编辑标签">
+                          <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `;
+            })()}
+          ` : state.libraryTab === 'favorites' ? `
             <!-- Cloud-Drive Breadcrumb + Layout Switcher & New Folder Toolbar -->
             <div class="pb-3 flex items-center justify-between gap-2">
               <div class="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 flex-1 text-[12.5px]">
@@ -3165,19 +3824,53 @@
                 }).join('')}
               </div>
             `;
-          })() : (
-            RESOURCES.slice(0, 2).map((r, i) => `
-              ${i > 0 ? `<div class="h-[0.5px] ml-[76px]" style="background: var(--hairline);"></div>` : ''}
-              <button type="button" data-play-direct="${r.id}" class="w-full py-3 flex items-center gap-3.5 text-left pressable">
-                <img src="${r.cover}" alt="" class="w-16 h-11 rounded-xl object-cover shrink-0" />
-                <div class="min-w-0 flex-1">
-                  <div class="text-[14px] font-medium ink truncate">${escapeHtml(r.displayTitle)}</div>
-                  <div class="text-[12px] ink-3 mt-0.5 tnum">看到 ${formatTime(r.lastWatchedSec || 0)}</div>
+          })() : (() => {
+            const histList = state.browseHistory
+              .map(h => ({ h, r: RESOURCES.find(x => x.id === h.resId) }))
+              .filter(x => x.r);
+            if (!histList.length) return '<div class="text-center py-14 text-[13px] ink-3">暂无浏览历史</div>';
+            return `
+              <div class="pb-3 flex items-center justify-between gap-2">
+                <span class="text-[12px] ink-3 tnum">共 ${histList.length} 条</span>
+                <div class="flex items-center gap-1.5">
+                  ${state.historyEditMode ? `
+                    <button type="button" id="hist-del-selected" class="h-7 px-3 rounded-full text-[12px] font-medium pressable" style="background: var(--bg-recessed); color: var(--sem-err);">删除 (${state.historySelected.size})</button>
+                    <button type="button" id="hist-clear-all" class="h-7 px-3 rounded-full recessed text-[12px] font-medium ink-2 pressable">清空</button>
+                    <button type="button" id="hist-edit-toggle" class="h-7 px-3 rounded-full btn-primary text-[12px] font-medium pressable">完成</button>
+                  ` : `
+                    <button type="button" id="hist-edit-toggle" class="h-7 px-3 rounded-full recessed text-[12px] font-medium ink-2 hover:ink pressable">管理</button>
+                  `}
                 </div>
-                <i data-lucide="play" class="w-4 h-4 ink-2 shrink-0"></i>
-              </button>
-            `).join('')
-          )}
+              </div>
+              <div class="surface-group rounded-[20px] overflow-hidden">
+                ${histList.map(({ h, r }, i) => {
+                  const checked = state.historySelected.has(r.id);
+                  return `
+                    ${i > 0 ? `<div class="h-[0.5px] ml-[84px]" style="background: var(--hairline);"></div>` : ''}
+                    <div class="p-3 flex items-center gap-3">
+                      ${state.historyEditMode ? `
+                        <button type="button" data-hist-check="${r.id}" class="mf-check ${checked ? 'checked' : ''} shrink-0">
+                          ${checked ? '<i data-lucide="check" class="w-3 h-3 stroke-[3]"></i>' : ''}
+                        </button>
+                      ` : ''}
+                      <button type="button" data-open-detail="${r.id}" class="w-[62px] h-[44px] rounded-xl overflow-hidden shrink-0 pressable" style="background: var(--bg-recessed);">
+                        <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                      </button>
+                      <button type="button" data-open-detail="${r.id}" class="flex-1 min-w-0 text-left">
+                        <div class="text-[13.5px] font-medium ink truncate">${escapeHtml(r.displayTitle)}</div>
+                        <div class="text-[11.5px] ink-3 mt-0.5 tnum">${r.size} · ${formatMediaBreakdown(r)} · ${h.visitedAt}</div>
+                      </button>
+                      ${!state.historyEditMode ? `
+                        <button type="button" data-hist-del-one="${r.id}" title="删除" class="w-7 h-7 rounded-full flex items-center justify-center ink-3 hover:ink shrink-0 pressable">
+                          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `;
+          })()}
         </div>
       </div>
     `;
@@ -3236,7 +3929,6 @@
                 ${ping.active ? `${SPINNER_SVG_SM}<span class="tnum">${ping.done}/${ping.total}</span>` : `<i data-lucide="gauge" class="w-3.5 h-3.5"></i><span>测速</span>`}
               </span>
             </button>
-            <button type="button" id="src-add-btn" class="h-8 px-3.5 rounded-full btn-primary text-[12px] font-semibold pressable">导入</button>
             <button type="button" id="src-more-btn" class="w-8 h-8 rounded-full recessed flex items-center justify-center ink-2 hover:ink pressable" title="更多操作">
               <i data-lucide="more-horizontal" class="w-4 h-4"></i>
             </button>
@@ -3528,20 +4220,25 @@
     if (!state.settingsSubPage) {
       return `
         <div class="pb-10">
-          <header class="px-5 safe-top pb-4">
+          <header class="px-5 safe-top pb-4 flex items-center justify-between">
             <h1 class="text-[22px] font-bold ink">设置</h1>
+            <button type="button" data-toggle-theme title="深浅色" class="w-9 h-9 rounded-full recessed flex items-center justify-center ink-2 hover:ink pressable">
+              <i data-lucide="${resolveDarkMode() ? 'sun' : 'moon'}" class="w-[17px] h-[17px]"></i>
+            </button>
           </header>
           <div class="px-4 space-y-4">
             <div class="surface-group rounded-[20px] overflow-hidden">
-              ${row({ id: 'set-cat-appearance', icon: 'palette', title: '外观与材质', sub: `${themeLabel} · ${skinObj.name} · ${navLabel}`, isFirst: true })}
-              ${row({ id: 'set-cat-navigation', icon: 'hand', title: '导航与手势', sub: `预测性返回${state.predictiveBack ? '已开' : '已关'} · 滑动切换` })}
-              ${row({ id: 'set-cat-player', icon: 'play-circle', title: '播放器设置', sub: `${engineLabel} · 长按 ${state.longPressSpeed}x · 双击 ${state.doubleTapSec}s` })}
-              ${row({ id: 'set-cat-search', icon: 'search', title: '搜索与隐私', sub: '剪贴板识别 · 延迟排序 · 广告过滤' })}
-              ${row({ id: 'set-cat-storage', icon: 'hard-drive', title: '存储与下载', sub: `${state.downloadPath.replace('/Download/', '')} · 缓存 ${state.streamCacheMB} MB` })}
+              ${row({ id: 'set-cat-preview', icon: 'images', title: '预览与排版', sub: `雪碧图 ${state.spriteFrameCount === 0 ? '全部' : state.spriteFrameCount + ' 帧'} · 标题${state.masonryTitleLines === 'full' ? '完整展示' : '限 ' + state.masonryTitleLines + ' 行'}`, isFirst: true })}
+              ${row({ id: 'set-cat-appearance', icon: 'palette', title: '外观与材质', sub: `${themeLabel} · ${skinObj.name} · ${navLabel}` })}
+              ${row({ id: 'set-cat-navigation', icon: 'hand', title: '导航与手势', sub: `侧滑返回 · 滑动切换` })}
+              ${row({ id: 'set-cat-search', icon: 'search', title: '搜索与打开', sub: `${state.defaultExternalApp ? getExternalAppName(state.defaultExternalApp) : '每次询问'} · 排序 · 剪贴板与过滤` })}
+              ${state.experimentalOnlinePlay ? row({ id: 'set-cat-player', icon: 'play-circle', title: '播放器设置', sub: `${engineLabel} · 长按 ${state.longPressSpeed}x · 双击 ${state.doubleTapSec}s` }) : ''}
+              ${row({ id: 'set-cat-storage', icon: 'hard-drive', title: '存储与缓存', sub: `预览图缓存 · ${state.downloadPath.replace('/Download/', '')}` })}
+              ${row({ id: 'set-cat-experimental', icon: 'flask-conical', title: '实验功能', sub: `${[state.experimentalOnlinePlay && '边下边播', state.experimentalCloudDrive && '虚拟云盘', state.experimentalDownload && '本地下载'].filter(Boolean).join(' · ') || '均已关闭'}` })}
             </div>
 
             <div class="surface-group rounded-[20px] overflow-hidden">
-              ${row({ id: 'set-check-update', icon: 'arrow-up-circle', title: '检查更新', value: 'v1.0.0-rc.2', badge: '新版本', isFirst: true })}
+              ${row({ id: 'set-check-update', icon: 'arrow-up-circle', title: '检查更新', value: 'v1.0.0-rc.4', badge: '1.0 正式版', isFirst: true })}
             </div>
           </div>
         </div>
@@ -3549,11 +4246,13 @@
     }
 
     const subTitles = {
+      preview: '预览与排版',
       appearance: '外观与材质',
       navigation: '导航与手势',
       player: '播放器设置',
-      search: '搜索与隐私',
-      storage: '存储与下载'
+      search: '搜索与打开',
+      storage: '存储与下载',
+      experimental: '实验功能'
     };
 
     const subHeader = `
@@ -3564,6 +4263,50 @@
         <h1 class="text-[19px] font-bold ink">${subTitles[state.settingsSubPage] || '设置'}</h1>
       </header>
     `;
+
+    if (state.settingsSubPage === 'preview') {
+      const kwStyleMap = { pill: '底色胶囊', text: '高亮文字', underline: '下划线' };
+      const kwColorMap = { accent: '跟随主题', amber: '琥珀金', emerald: '翠绿', sky: '天青', rose: '玫红' };
+      return `
+        <div class="pb-10">
+          ${subHeader}
+          <div class="px-4 space-y-4">
+            <div class="surface-group rounded-[20px] overflow-hidden">
+              ${row({ id: 'set-sprite-count', icon: 'grid-3x3', title: '雪碧图预览帧数', sub: '磁力详情页默认展示的多帧预览图数量', value: state.spriteFrameCount === 0 ? '全部' : state.spriteFrameCount + ' 帧', isFirst: true })}
+              ${row({ id: 'set-title-lines', icon: 'align-left', title: '无界网格标题行数', sub: '自适应卡片高度，可完整展示标题不截断', value: state.masonryTitleLines === 'full' ? '完整展示' : '最多 ' + state.masonryTitleLines + ' 行' })}
+              ${row({ id: 'set-default-view', icon: 'layout-grid', title: '搜索结果默认排版', sub: '无界网格支持按原图比例自由错落排版', value: state.resultView === 'masonry' ? '无界网格' : state.resultView === 'card' ? '精致卡片' : '紧凑列表' })}
+              ${row({ id: 'set-hide-empty-tabs', icon: 'filter', title: '仅展示有结果的搜索源标签', sub: '隐藏 0 结果与异常源标签，保持顶栏清爽', type: 'switch', checked: state.hideEmptySourceTabs })}
+              ${row({ id: 'set-lib-tab-counts', icon: 'hash', title: '片库标签显示数量', sub: '在收藏、历史等顶部分段标签旁显示数量角标', type: 'switch', checked: state.showLibraryTabCounts })}
+            </div>
+            <div class="surface-group rounded-[20px] overflow-hidden">
+              ${row({ id: 'set-kw-style', icon: 'highlighter', title: '搜索关键词高亮样式', sub: '搜索结果标题中匹配词的标注方式', value: kwStyleMap[state.kwHighlightStyle] || '底色胶囊', isFirst: true })}
+              ${row({ id: 'set-kw-color', icon: 'droplet', title: '搜索关键词高亮颜色', sub: '自动适配深浅模式对比度', value: kwColorMap[state.kwHighlightColor] || '跟随主题' })}
+            </div>
+            <div class="recessed rounded-2xl px-4 py-3 text-[12.5px] ink-2 leading-relaxed">
+              效果预览：星际穿越 <mark class="kw">4K</mark> <mark class="kw">REMUX</mark> 蓝光原盘
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (state.settingsSubPage === 'experimental') {
+      return `
+        <div class="pb-10">
+          ${subHeader}
+          <div class="px-4 space-y-4">
+            <div class="recessed rounded-2xl px-4 py-3 text-[12px] ink-2 leading-relaxed">
+              MagnetFlow 1.0 聚焦高速磁力搜索与原比例雪碧图视觉预览。以下实验功能默认关闭，开启后可恢复对应入口。
+            </div>
+            <div class="surface-group rounded-[20px] overflow-hidden">
+              ${row({ id: 'set-exp-online-play', icon: 'play-circle', title: '在线边下边播（实验）', sub: '关闭时点击视频展示雪碧图预览与外部应用打开', type: 'switch', checked: state.experimentalOnlinePlay, isFirst: true })}
+              ${row({ id: 'set-exp-cloud-drive', icon: 'hard-drive', title: '本地虚拟云盘（实验）', sub: '关闭时片库展示自定义标签收藏夹', type: 'switch', checked: state.experimentalCloudDrive })}
+              ${row({ id: 'set-exp-download', icon: 'download', title: '本地下载（实验）', sub: '关闭时隐藏详情页选择文件下载与片库下载页签', type: 'switch', checked: state.experimentalDownload })}
+            </div>
+          </div>
+        </div>
+      `;
+    }
 
     if (state.settingsSubPage === 'appearance') {
       const checkBadge = `<span class="choice-badge"><i data-lucide="check" class="w-2.5 h-2.5 stroke-[3]"></i></span>`;
@@ -3629,67 +4372,113 @@
               </div>
             </section>
 
-            <!-- Glass Blur Material Live Sample Cards -->
+            <!-- Realistic Monochrome Sheet Material Cards (Centered, Matching Dark/Light Mode Rhythm) -->
             <section>
-              <div class="px-1.5 mb-2 text-[12px] font-medium ink-3">玻璃模糊材质</div>
+              <div class="px-1.5 mb-2 text-[12px] font-medium ink-3">弹层背景材质</div>
               <div class="grid grid-cols-3 gap-2.5">
                 ${[
-                  { id: 'liquid', label: '液态玻璃', desc: '通透高光', blur: 'blur(10px)', bg: 'rgba(255,255,255,0.42)' },
-                  { id: 'soft', label: '柔和雾面', desc: '均衡流畅', blur: 'blur(4px)', bg: 'rgba(255,255,255,0.68)' },
-                  { id: 'solid', label: '纯色省电', desc: '零模糊耗电', blur: 'none', bg: 'var(--bg-surface)' }
+                  { id: 'liquid', label: '液态磨砂', blur: 'blur(8px)', bg: 'color-mix(in srgb, var(--bg-surface) 62%, transparent)' },
+                  { id: 'soft', label: '柔和雾面', blur: 'blur(3px)', bg: 'color-mix(in srgb, var(--bg-surface) 84%, transparent)' },
+                  { id: 'solid', label: '纯色', blur: 'none', bg: 'var(--bg-surface)' }
                 ].map(g => {
                   const active = state.glassStyle === g.id;
                   return `
-                    <button type="button" data-pick-glass="${g.id}" class="p-2.5 rounded-[18px] choice-card ${active ? 'choice-card-active' : ''} text-left space-y-2">
-                      ${active ? `<span class="absolute top-2 right-2 z-10">${checkBadge}</span>` : ''}
-                      <div class="h-9 rounded-xl relative overflow-hidden flex items-center justify-center" style="background: linear-gradient(135deg, #6366F1 0%, #EC4899 55%, #F59E0B 100%);">
-                        <div class="w-[80%] h-5 rounded-full" style="background: ${g.bg}; backdrop-filter: ${g.blur}; -webkit-backdrop-filter: ${g.blur}; border: 0.5px solid rgba(255,255,255,0.5);"></div>
+                    <button type="button" data-pick-glass="${g.id}" class="p-2 rounded-[18px] choice-card ${active ? 'choice-card-active' : ''} flex flex-col items-center gap-2">
+                      ${active ? `<span class="absolute top-1.5 right-1.5 z-10">${checkBadge}</span>` : ''}
+                      <div class="w-full h-14 rounded-xl relative overflow-hidden flex items-end justify-center p-1.5" style="background: var(--bg-recessed); border: 0.5px solid var(--hairline);">
+                        <div class="absolute inset-x-2 top-2 space-y-1.5 opacity-45">
+                          <div class="h-1.5 w-3/4 rounded-full" style="background: var(--ink);"></div>
+                          <div class="h-1.5 w-1/2 rounded-full" style="background: var(--ink-muted);"></div>
+                          <div class="h-2.5 w-full rounded-md opacity-60" style="background: var(--ink-muted);"></div>
+                        </div>
+                        <div class="relative z-10 w-full h-6 rounded-lg" style="background: ${g.bg}; backdrop-filter: ${g.blur}; -webkit-backdrop-filter: ${g.blur}; border: 0.5px solid var(--hairline-strong); box-shadow: inset 0 0.5px 0 rgba(255,255,255,0.35);"></div>
                       </div>
-                      <div>
-                        <div class="text-[12.5px] ${active ? 'font-semibold ink' : 'ink-2'}">${g.label}</div>
-                        <div class="text-[10px] ink-3 mt-0.5">${g.desc}</div>
-                      </div>
+                      <span class="text-[12px] ${active ? 'font-semibold ink' : 'ink-2'} text-center">${g.label}</span>
                     </button>
                   `;
                 }).join('')}
               </div>
+              ${state.glassStyle !== 'solid' ? (() => {
+                const isDarkNow = resolveDarkMode();
+                const defOp = state.glassStyle === 'soft' ? (isDarkNow ? 68 : 74) : (isDarkNow ? 48 : 56);
+                const defBl = state.glassStyle === 'soft' ? 14 : 28;
+                const curOp = state.glassOpacity !== null ? state.glassOpacity : defOp;
+                const curBl = state.glassBlur !== null ? state.glassBlur : defBl;
+                const isCustom = state.glassOpacity !== null || state.glassBlur !== null;
+                return `
+                  <div class="mt-3 surface-group rounded-[18px] p-3.5 space-y-3">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[12px] font-medium ink-2">自定义材质参数</span>
+                      <button type="button" id="set-glass-reset" class="text-[11.5px] font-medium ${isCustom ? 'ink' : 'ink-3 opacity-60'} pressable">恢复默认</button>
+                    </div>
+                    <div class="space-y-1.5">
+                      <div class="flex items-center justify-between text-[11.5px] ink-3 tnum">
+                        <span>不透明度</span>
+                        <span id="set-glass-op-val" class="ink-2 font-medium">${curOp}%</span>
+                      </div>
+                      <input id="set-glass-op" type="range" min="25" max="95" step="1" value="${curOp}" class="w-full accent-current ink h-1.5 rounded-full cursor-pointer" />
+                    </div>
+                    <div class="space-y-1.5">
+                      <div class="flex items-center justify-between text-[11.5px] ink-3 tnum">
+                        <span>模糊强度</span>
+                        <span id="set-glass-blur-val" class="ink-2 font-medium">${curBl}px</span>
+                      </div>
+                      <input id="set-glass-blur" type="range" min="4" max="36" step="1" value="${curBl}" class="w-full accent-current ink h-1.5 rounded-full cursor-pointer" />
+                    </div>
+                  </div>
+                `;
+              })() : ''}
             </section>
 
-            <!-- Bottom Navigation Bar Style Visual Cards -->
+            <!-- Bottom Navigation Bar Style Visual Cards (Live-Synced with Selected Sheet Material & Custom Params) -->
             <section>
               <div class="px-1.5 mb-2 text-[12px] font-medium ink-3">底部导航栏样式</div>
               <div class="grid grid-cols-2 gap-2.5">
-                ${[
-                  { id: 'floating', label: '独立悬浮药丸', sub: '默认 · 通透悬浮' },
-                  { id: 'classic', label: '传统底部一体', sub: '贴底全宽导航' }
-                ].map(n => {
-                  const active = state.navBarStyle === n.id;
-                  return `
-                    <button type="button" data-pick-nav="${n.id}" class="p-3 rounded-[18px] choice-card ${active ? 'choice-card-active' : ''} text-left space-y-2.5">
-                      ${active ? `<span class="absolute top-2.5 right-2.5 z-10">${checkBadge}</span>` : ''}
-                      <div class="h-12 rounded-xl recessed relative overflow-hidden flex items-end justify-center p-1.5">
-                        ${n.id === 'floating'
-                          ? `<div class="w-[84%] h-5 rounded-full flex items-center justify-around px-2 shadow-sm" style="background: var(--bg-surface); border: 0.5px solid var(--hairline-strong);">
-                               <span class="w-2.5 h-1.5 rounded-full" style="background: var(--ink);"></span>
-                               <span class="w-1.5 h-1.5 rounded-full opacity-30" style="background: var(--ink);"></span>
-                               <span class="w-1.5 h-1.5 rounded-full opacity-30" style="background: var(--ink);"></span>
-                               <span class="w-1.5 h-1.5 rounded-full opacity-30" style="background: var(--ink);"></span>
-                             </div>`
-                          : `<div class="absolute inset-x-0 bottom-0 h-5 flex items-center justify-around px-3" style="background: var(--bg-surface); border-top: 0.5px solid var(--hairline-strong);">
-                               <span class="w-2.5 h-1.5 rounded-full" style="background: var(--ink);"></span>
-                               <span class="w-1.5 h-1.5 rounded-full opacity-30" style="background: var(--ink);"></span>
-                               <span class="w-1.5 h-1.5 rounded-full opacity-30" style="background: var(--ink);"></span>
-                               <span class="w-1.5 h-1.5 rounded-full opacity-30" style="background: var(--ink);"></span>
-                             </div>`
-                        }
-                      </div>
-                      <div>
-                        <div class="text-[12.5px] ${active ? 'font-semibold ink' : 'ink-2'}">${n.label}</div>
-                        <div class="text-[10.5px] ink-3 mt-0.5">${n.sub}</div>
-                      </div>
-                    </button>
-                  `;
-                }).join('')}
+                ${(() => {
+                  const isDarkNow = resolveDarkMode();
+                  const defOp = state.glassStyle === 'soft' ? (isDarkNow ? 68 : 74) : (isDarkNow ? 48 : 56);
+                  const defBl = state.glassStyle === 'soft' ? 14 : 28;
+                  const pOp = state.glassStyle === 'solid' ? 100 : (state.glassOpacity !== null ? state.glassOpacity : defOp);
+                  const pBl = state.glassStyle === 'solid' ? 0 : Math.max(2, Math.round((state.glassBlur !== null ? state.glassBlur : defBl) / 3));
+                  const navMatStyle = state.glassStyle === 'solid'
+                    ? 'background: var(--bg-surface); backdrop-filter: none; -webkit-backdrop-filter: none;'
+                    : `background: color-mix(in srgb, var(--bg-surface) ${pOp}%, transparent); backdrop-filter: blur(${pBl}px) saturate(${state.glassStyle === 'soft' ? '130%' : '185%'}); -webkit-backdrop-filter: blur(${pBl}px) saturate(${state.glassStyle === 'soft' ? '130%' : '185%'}); box-shadow: 0 3px 10px rgba(0,0,0,0.12), inset 0 0.5px 0 rgba(255,255,255,0.48);`;
+                  return [
+                    { id: 'floating', label: '独立悬浮药丸', sub: '悬浮胶囊导航' },
+                    { id: 'classic', label: '传统底部一体', sub: '贴底全宽导航' }
+                  ].map(n => {
+                    const active = state.navBarStyle === n.id;
+                    return `
+                      <button type="button" data-pick-nav="${n.id}" class="p-2.5 rounded-[18px] choice-card ${active ? 'choice-card-active' : ''} flex flex-col items-center gap-2">
+                        ${active ? `<span class="absolute top-2 right-2 z-10">${checkBadge}</span>` : ''}
+                        <div class="w-full h-14 rounded-xl recessed relative overflow-hidden flex items-end justify-center p-1.5" style="border: 0.5px solid var(--hairline);">
+                          <div class="absolute inset-x-2 top-2 grid grid-cols-2 gap-1.5 opacity-35">
+                            <div class="h-8 rounded-md" style="background: var(--ink-muted);"></div>
+                            <div class="h-8 rounded-md" style="background: var(--ink);"></div>
+                          </div>
+                          ${n.id === 'floating'
+                            ? `<div class="relative z-10 w-[86%] h-5 rounded-full flex items-center justify-around px-2" style="${navMatStyle} border: 0.5px solid var(--hairline-strong);">
+                                 <span class="w-2.5 h-1.5 rounded-full" style="background: var(--ink);"></span>
+                                 <span class="w-1.5 h-1.5 rounded-full opacity-35" style="background: var(--ink);"></span>
+                                 <span class="w-1.5 h-1.5 rounded-full opacity-35" style="background: var(--ink);"></span>
+                                 <span class="w-1.5 h-1.5 rounded-full opacity-35" style="background: var(--ink);"></span>
+                               </div>`
+                            : `<div class="relative z-10 -mx-1.5 -mb-1.5 w-[calc(100%+12px)] h-5 flex items-center justify-around px-3" style="${navMatStyle} border-top: 0.5px solid var(--hairline-strong);">
+                                 <span class="w-2.5 h-1.5 rounded-full" style="background: var(--ink);"></span>
+                                 <span class="w-1.5 h-1.5 rounded-full opacity-35" style="background: var(--ink);"></span>
+                                 <span class="w-1.5 h-1.5 rounded-full opacity-35" style="background: var(--ink);"></span>
+                                 <span class="w-1.5 h-1.5 rounded-full opacity-35" style="background: var(--ink);"></span>
+                               </div>`
+                          }
+                        </div>
+                        <div class="text-center">
+                          <div class="text-[12.5px] ${active ? 'font-semibold ink' : 'ink-2'}">${n.label}</div>
+                          <div class="text-[10.5px] ink-3 mt-0.5">${n.sub}</div>
+                        </div>
+                      </button>
+                    `;
+                  }).join('');
+                })()}
               </div>
             </section>
 
@@ -3711,7 +4500,7 @@
           ${subHeader}
           <div class="px-4 space-y-4">
             <div class="surface-group rounded-[20px] overflow-hidden">
-              ${row({ id: 'set-predictive', icon: 'panel-left-close', title: '预测性返回手势动画', type: 'switch', checked: state.predictiveBack, isFirst: true })}
+              ${row({ id: 'set-predictive', icon: 'panel-left-close', title: '侧滑返回动画', type: 'switch', checked: state.predictiveBack, isFirst: true })}
               ${row({ id: 'set-swipe-tab', icon: 'move-horizontal', title: '片库与结果页左右滑动切换', type: 'switch', checked: state.swipeTabSwitch })}
               ${row({ id: 'set-haptic', icon: 'vibrate', title: '操作微震动触感反馈', type: 'switch', checked: state.hapticFeedback })}
             </div>
@@ -3740,10 +4529,15 @@
     }
 
     if (state.settingsSubPage === 'search') {
+      const sortMap = { relevance: '相关度', date: '最新收录', seeders: '热度', size_desc: '体积最大', size_asc: '体积最小', files_desc: '文件数' };
       return `
         <div class="pb-10">
           ${subHeader}
           <div class="px-4 space-y-4">
+            <div class="surface-group rounded-[20px] overflow-hidden">
+              ${row({ id: 'set-default-ext-app', icon: 'external-link', title: '默认打开方式', sub: '点击「打开磁力」时直接唤起的应用', value: state.defaultExternalApp ? getExternalAppName(state.defaultExternalApp) : '每次询问', isFirst: true })}
+              ${row({ id: 'set-default-sort', icon: 'arrow-up-down', title: '默认排序方式', sub: '搜索结果默认排序（部分站点按本地重排）', value: sortMap[state.resultSort] || '相关度' })}
+            </div>
             <div class="surface-group rounded-[20px] overflow-hidden">
               ${row({ id: 'set-clip', icon: 'clipboard', title: '自动识别剪贴板磁力', type: 'switch', checked: state.clipboardAutoDetect, isFirst: true })}
               ${row({ id: 'set-autosort', icon: 'arrow-down-narrow-wide', title: '测速后按延迟自动排序', type: 'switch', checked: state.autoSortLatencyDisplay })}
@@ -4129,30 +4923,91 @@
     renderUpd();
   }
 
+  function openSourceVerifySheet(src, onPassed) {
+    if (!src) return;
+    let stage = 'checking'; // 'checking' | 'passed'
+    let timer1 = null, timer2 = null;
+    const renderVerify = () => {
+      openSheet(`人机验证 · ${src.name}`, `
+        <div class="space-y-3.5 py-1">
+          <div class="recessed rounded-2xl p-4 text-center space-y-2.5" style="border: 0.5px solid var(--hairline);">
+            <div class="text-[11.5px] ink-3 font-mono truncate">${escapeHtml(src.domain)}</div>
+            ${stage === 'checking' ? `
+              <div class="py-4 flex flex-col items-center gap-2.5">
+                <div class="ink-2">${SPINNER_SVG_SM}</div>
+                <div class="text-[13.5px] font-medium ink">正在检测验证状态…</div>
+                <div class="text-[11.5px] ink-3">自动监测验证 Cookie 与页面就绪</div>
+              </div>
+            ` : `
+              <div class="py-4 flex flex-col items-center gap-2">
+                <span class="w-9 h-9 rounded-full flex items-center justify-center text-white" style="background: var(--sem-ok);">
+                  <i data-lucide="check" class="w-4 h-4 stroke-[2.6]"></i>
+                </span>
+                <div class="text-[13.5px] font-semibold ink">验证已通过 · 已同步会话</div>
+                <div class="text-[11.5px] ink-3 tnum">HTTP 200 · 278ms</div>
+              </div>
+            `}
+          </div>
+          <button type="button" id="sv-done-btn" class="w-full h-10 rounded-full ${stage === 'passed' ? 'btn-primary' : 'recessed ink-2'} text-[13px] font-semibold pressable">${stage === 'passed' ? '完成' : '手动完成校验'}</button>
+        </div>
+      `);
+      const finish = () => {
+        clearTimeout(timer1); clearTimeout(timer2);
+        src.status = 'ok';
+        src.latency = 278;
+        closeSheet();
+        showToast(`${src.name} 验证已通过 (278ms)`);
+        if (onPassed) onPassed(src);
+        render();
+      };
+      const doneBtn = $('sv-done-btn');
+      if (doneBtn) doneBtn.onclick = finish;
+    };
+    renderVerify();
+    timer1 = setTimeout(() => {
+      stage = 'passed';
+      renderVerify();
+      timer2 = setTimeout(() => {
+        src.status = 'ok';
+        src.latency = 278;
+        closeSheet();
+        showToast(`${src.name} 验证已通过 (278ms)`);
+        if (onPassed) onPassed(src);
+        render();
+      }, 950);
+    }, 950);
+  }
+
   function openDetailMoreSheet(res) {
     const html = `
-      <div class="py-1">
-        <button type="button" id="dm-select-dl" class="w-full py-3.5 px-2 flex items-center gap-3 text-[14px] ink pressable"><i data-lucide="download" class="w-[18px] h-[18px] ink-2"></i><span>${state.detailSelectMode ? '退出选择下载' : '选择文件下载'}</span></button>
-        <div class="h-[0.5px] ml-2" style="background: var(--hairline);"></div>
-        <button type="button" id="dm-copy" class="w-full py-3.5 px-2 flex items-center gap-3 text-[14px] ink pressable"><i data-lucide="copy" class="w-[18px] h-[18px] ink-2"></i><span>复制磁力链接</span></button>
-        <div class="h-[0.5px] ml-2" style="background: var(--hairline);"></div>
-        <button type="button" id="dm-ext" class="w-full py-3.5 px-2 flex items-center gap-3 text-[14px] ink pressable"><i data-lucide="external-link" class="w-[18px] h-[18px] ink-2"></i><span>用其他应用打开</span></button>
-        <div class="h-[0.5px] ml-2" style="background: var(--hairline);"></div>
-        <button type="button" id="dm-ad" class="w-full py-3.5 px-2 flex items-center justify-between text-[14px] ink pressable">
-          <span class="flex items-center gap-3"><i data-lucide="shield-check" class="w-[18px] h-[18px] ink-2"></i><span>自动隐藏广告文件</span></span>
-          <span class="mf-switch" data-checked="${state.filterAdFiles}"><span class="mf-switch-thumb"></span></span>
-        </button>
-        <div class="h-[0.5px] ml-2" style="background: var(--hairline);"></div>
-        <button type="button" id="dm-info" class="w-full py-3.5 px-2 flex items-center gap-3 text-[14px] ink pressable"><i data-lucide="info" class="w-[18px] h-[18px] ink-2"></i><span>查看种子信息</span></button>
+      <div class="space-y-3 py-1">
+        <div class="sheet-group">
+          ${state.experimentalDownload ? `
+            <button type="button" id="dm-select-dl" class="w-full py-3.5 px-3.5 flex items-center gap-3 text-[14px] ink pressable"><i data-lucide="download" class="w-[18px] h-[18px] ink-2"></i><span>${state.detailSelectMode ? '退出选择下载' : '选择文件下载'}</span></button>
+            <div class="h-[0.5px] mx-3.5" style="background: var(--hairline);"></div>
+          ` : ''}
+          <button type="button" id="dm-copy" class="w-full py-3.5 px-3.5 flex items-center gap-3 text-[14px] ink pressable"><i data-lucide="copy" class="w-[18px] h-[18px] ink-2"></i><span>复制磁力链接</span></button>
+          <div class="h-[0.5px] mx-3.5" style="background: var(--hairline);"></div>
+          <button type="button" id="dm-ext" class="w-full py-3.5 px-3.5 flex items-center gap-3 text-[14px] ink pressable"><i data-lucide="external-link" class="w-[18px] h-[18px] ink-2"></i><span>用其他应用打开</span></button>
+          <div class="h-[0.5px] mx-3.5" style="background: var(--hairline);"></div>
+          <button type="button" id="dm-info" class="w-full py-3.5 px-3.5 flex items-center gap-3 text-[14px] ink pressable"><i data-lucide="info" class="w-[18px] h-[18px] ink-2"></i><span>查看种子信息</span></button>
+        </div>
+        <div class="sheet-group">
+          <button type="button" id="dm-ad" class="w-full py-3.5 px-3.5 flex items-center justify-between text-[14px] ink pressable">
+            <span class="flex items-center gap-3"><i data-lucide="shield-check" class="w-[18px] h-[18px] ink-2"></i><span>自动隐藏广告文件</span></span>
+            <span class="mf-switch" data-checked="${state.filterAdFiles}"><span class="mf-switch-thumb"></span></span>
+          </button>
+        </div>
       </div>
     `;
     openSheet('更多操作', html);
-    $('dm-select-dl').onclick = () => { closeSheet(); state.detailSelectMode = !state.detailSelectMode; render(); };
+    const dlBtn = $('dm-select-dl');
+    if (dlBtn) dlBtn.onclick = () => { closeSheet(); state.detailSelectMode = !state.detailSelectMode; render(); };
     $('dm-copy').onclick = () => {
       closeSheet();
       state.selfCopiedHash = res.hash;
       state.clipboardDismissed = true;
-      copyText(`magnet:?xt=urn:btih:${res.hash}`, '已复制磁力链接（不触发剪贴板弹窗）');
+      copyText(`magnet:?xt=urn:btih:${res.hash}`, '已复制磁力链接');
     };
     $('dm-ext').onclick = () => {
       closeSheet();
@@ -4284,7 +5139,8 @@
 
     document.querySelectorAll('.nav-btn').forEach(btn => {
       const active = btn.getAttribute('data-tab') === route.screen;
-      btn.style.color = active ? 'var(--ink)' : 'var(--ink-muted)';
+      btn.classList.toggle('dock-active', active);
+      btn.style.color = active ? 'var(--ink)' : 'color-mix(in srgb, var(--ink) 74%, transparent)';
     });
 
     let html = '';
@@ -4341,7 +5197,7 @@
           state.sourceSearchState[s.name] = { status: 'cf', count: 0, ms: 520, error: '需要通过 Cloudflare 验证' };
           s.history = [{ kw: kwLabel, count: 0, ms: 520, status: 'cf', time: nowStr }, ...(s.history || [])].slice(0, 8);
         } else {
-          const cnt = RESOURCES.filter(r => r.source === s.name).length;
+          const cnt = getMatchedResourcesForSource(s.name, q).length;
           const ms = s.latency || (160 + Math.floor(Math.random() * 300));
           state.sourceSearchState[s.name] = { status: cnt > 0 ? 'ok' : 'empty', count: cnt, ms };
           state.searchProgress.found += cnt;
@@ -4410,14 +5266,21 @@
 
   function bindScreenEvents(screen) {
     const vp = $('app-viewport');
+    vp.querySelectorAll('[data-toggle-theme]').forEach(el => {
+      el.onclick = () => { state.themeMode = resolveDarkMode() ? 'light' : 'dark'; applyTheme(); render(); };
+    });
 
     if (screen === 'home') {
       $('home-search-trigger').onclick = () => navigateTo('search-entry', { anim: 'push' });
       $('home-add-magnet').onclick = openManualMagnetSheet;
       $('home-toggle-theme').onclick = () => { state.themeMode = resolveDarkMode() ? 'light' : 'dark'; applyTheme(); render(); };
-      $('home-hero-play').onclick = () => openPlayer('res-interstellar', 'f1');
-      $('home-hero-detail').onclick = () => openDetail('res-interstellar');
-      $('home-see-all').onclick = () => { state.query = ''; navigateTo('search-results', { anim: 'push' }); };
+      const hp = $('home-hero-play'); if (hp) hp.onclick = () => openPlayer('res-interstellar', 'f1');
+      const hd = $('home-hero-detail'); if (hd) hd.onclick = () => openDetail('res-interstellar');
+      const qaMagnet = $('home-qa-magnet'); if (qaMagnet) qaMagnet.onclick = openManualMagnetSheet;
+      const qaFav = $('home-qa-fav'); if (qaFav) qaFav.onclick = () => { state.libraryTab = 'favorites'; navigateTo('library', { root: true }); };
+      const qaHist = $('home-qa-history'); if (qaHist) qaHist.onclick = () => { state.libraryTab = 'history'; navigateTo('library', { root: true }); };
+      $('home-health-card').onclick = () => navigateTo('sources', { root: true });
+      $('home-see-all').onclick = () => { state.libraryTab = 'history'; navigateTo('library', { root: true }); };
       vp.querySelectorAll('[data-open-detail]').forEach(el => { el.onclick = () => openDetail(el.getAttribute('data-open-detail')); });
     }
 
@@ -4440,15 +5303,39 @@
     if (screen === 'search-results') {
       $('sr-back').onclick = goBack;
       $('sr-edit-query').onclick = () => navigateTo('search-entry', { replace: true, anim: 'fade' });
-      $('sr-toggle-view').onclick = () => { state.resultView = state.resultView === 'list' ? 'grid' : 'list'; render(); };
+      $('sr-toggle-view').onclick = () => {
+        const order = ['masonry', 'card', 'list'];
+        state.resultView = order[(order.indexOf(state.resultView) + 1) % order.length];
+        showToast(state.resultView === 'masonry' ? '无界网格（原图比例）' : state.resultView === 'card' ? '精致多图卡片' : '紧凑列表');
+        render();
+      };
+      const hideBtn = $('sr-toggle-hide-empty');
+      if (hideBtn) hideBtn.onclick = () => {
+        state.hideEmptySourceTabs = !state.hideEmptySourceTabs;
+        showToast(state.hideEmptySourceTabs ? '已仅展示有结果的搜索源标签' : '已显示全部搜索源标签');
+        render();
+      };
+      const loadMoreBtn = $('sr-load-more');
+      if (loadMoreBtn) loadMoreBtn.onclick = () => {
+        state.paginationStatus = 'loading';
+        render();
+        setTimeout(() => {
+          state.paginationPage += 1;
+          state.paginationStatus = state.paginationPage >= 2 ? 'end' : 'idle';
+          render();
+        }, 420);
+      };
       $('sr-sort-btn').onclick = () => {
         openOptionPicker({
           title: '排序方式',
           selectedValue: state.resultSort,
           options: [
+            { value: 'date', label: '最新收录', icon: 'clock' },
             { value: 'seeders', label: '热度优先', icon: 'flame' },
-            { value: 'size', label: '体积从大到小', icon: 'hard-drive' },
-            { value: 'date', label: '最新收录', icon: 'clock' }
+            { value: 'size_desc', label: '体积从大到小', icon: 'hard-drive' },
+            { value: 'size_asc', label: '体积从小到大', icon: 'minimize-2' },
+            { value: 'files_desc', label: '文件数最多', icon: 'files' },
+            { value: 'relevance', label: '相关度', icon: 'sparkles' }
           ],
           onSelect: (v) => { state.resultSort = v; render(); }
         });
@@ -4492,21 +5379,21 @@
           render();
           setTimeout(() => {
             s.status = 'ok'; s.latency = 245;
-            state.sourceSearchState[s.name] = { status: 'empty', count: 0, ms: 245 };
-            showToast(`${s.name} 已连通 (245ms)`);
+            const cnt = getMatchedResourcesForSource(s.name).length;
+            state.sourceSearchState[s.name] = { status: cnt > 0 ? 'ok' : 'empty', count: cnt, ms: 245 };
+            showToast(`${s.name} 重新搜索完成 (${cnt} 条 · 245ms)`);
             render();
-          }, 520);
+          }, 420);
         };
       });
       vp.querySelectorAll('[data-sr-cf-verify]').forEach(el => {
         el.onclick = () => {
           const s = state.sources.find(x => x.id === el.getAttribute('data-sr-cf-verify'));
           if (!s) return;
-          s.status = 'ok'; s.latency = 312;
-          const cnt = RESOURCES.filter(r => r.source === s.name).length;
-          state.sourceSearchState[s.name] = { status: cnt > 0 ? 'ok' : 'empty', count: cnt, ms: 312 };
-          showToast(`${s.name} 已通过验证`);
-          render();
+          openSourceVerifySheet(s, (src) => {
+            const cnt = getMatchedResourcesForSource(src.name).length;
+            state.sourceSearchState[src.name] = { status: cnt > 0 ? 'ok' : 'empty', count: cnt, ms: src.latency };
+          });
         };
       });
 
@@ -4527,25 +5414,98 @@
       const primaryImage = validFiles.find(f => f.kind === 'image' && f.img);
 
       $('dt-back').onclick = goBack;
-      $('dt-save').onclick = () => openSaveFolderSheet(res);
-      const dtViewBtn = $('dt-view-mode');
-      if (dtViewBtn) dtViewBtn.onclick = () => {
-        const order = ['thumb', 'grid', 'compact'];
-        state.detailViewMode = order[(order.indexOf(state.detailViewMode) + 1) % order.length];
-        render();
+      $('dt-save').onclick = () => { if (state.experimentalCloudDrive) openSaveFolderSheet(res); else openFavoriteTagSheet(res); };
+      const extBtn = $('dt-ext-open');
+      if (extBtn) extBtn.onclick = () => triggerOpenExternal(res, null);
+      const spBtn = $('dt-sprite-count-btn');
+      if (spBtn) spBtn.onclick = () => {
+        openOptionPicker({
+          title: '雪碧图展示帧数',
+          selectedValue: String(state.spriteFrameCount),
+          options: [
+            { value: '4', label: '4 帧（轻量）' },
+            { value: '6', label: '6 帧' },
+            { value: '9', label: '9 帧' },
+            { value: '12', label: '12 帧' },
+            { value: '16', label: '16 帧' },
+            { value: '0', label: '全部帧' }
+          ],
+          onSelect: (v) => { state.spriteFrameCount = Number(v); render(); }
+        });
       };
-      const dtSizeBtn = $('dt-thumb-size');
-      if (dtSizeBtn) dtSizeBtn.onclick = () => {
-        const sizes = ['sm', 'md', 'lg'];
-        state.detailThumbSize = sizes[(sizes.indexOf(state.detailThumbSize) + 1) % sizes.length];
-        render();
+      vp.querySelectorAll('[data-dt-vid-tab]').forEach(el => {
+        el.onclick = () => { state.detailActiveVideoId = el.getAttribute('data-dt-vid-tab'); render(); };
+      });
+      vp.querySelectorAll('[data-dt-sprite-idx]').forEach(el => {
+        el.onclick = () => {
+          const videoFiles = validFiles.filter(f => f.kind === 'video');
+          const activeVid = videoFiles.find(v => v.id === state.detailActiveVideoId) || videoFiles[0] || null;
+          openSpriteLightbox(res, getSpriteFramesForResource(res, activeVid), Number(el.getAttribute('data-dt-sprite-idx')));
+        };
+      });
+      const dtLayoutBtn = $('dt-layout-menu');
+      if (dtLayoutBtn) dtLayoutBtn.onclick = () => {
+        const renderLayoutMenu = () => {
+          openSheet('文件列表布局', `
+            <div class="space-y-4">
+              <div>
+                <div class="text-[12px] ink-3 mb-2">展示样式</div>
+                <div class="grid grid-cols-3 gap-2">
+                  ${[
+                    { id: 'thumb', label: '详细列表' },
+                    { id: 'grid', label: '网格卡片' },
+                    { id: 'compact', label: '紧凑列表' }
+                  ].map(m => `
+                    <button type="button" data-dt-pick-view="${m.id}" class="h-9 rounded-xl text-[12.5px] font-medium pressable"
+                      style="background:${state.detailViewMode === m.id ? 'var(--action-bg)' : 'var(--bg-recessed)'}; color:${state.detailViewMode === m.id ? 'var(--action-fg)' : 'var(--ink-secondary)'};">${m.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div>
+                <div class="text-[12px] ink-3 mb-2">目录结构</div>
+                <div class="grid grid-cols-2 gap-2">
+                  ${[
+                    { id: 'grouped', label: '展开列表' },
+                    { id: 'tree', label: '文件夹层级' }
+                  ].map(m => `
+                    <button type="button" data-dt-pick-dir="${m.id}" class="h-9 rounded-xl text-[12.5px] font-medium pressable"
+                      style="background:${state.detailDirMode === m.id ? 'var(--action-bg)' : 'var(--bg-recessed)'}; color:${state.detailDirMode === m.id ? 'var(--action-fg)' : 'var(--ink-secondary)'};">${m.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+              ${state.detailViewMode === 'thumb' ? `
+                <div>
+                  <div class="text-[12px] ink-3 mb-2">缩略图尺寸</div>
+                  <div class="grid grid-cols-3 gap-2">
+                    ${[
+                      { id: 'sm', label: '小图' },
+                      { id: 'md', label: '中图' },
+                      { id: 'lg', label: '大图' }
+                    ].map(sz => `
+                      <button type="button" data-dt-pick-sz="${sz.id}" class="h-9 rounded-xl text-[12.5px] font-medium pressable"
+                        style="background:${state.detailThumbSize === sz.id ? 'var(--action-bg)' : 'var(--bg-recessed)'}; color:${state.detailThumbSize === sz.id ? 'var(--action-fg)' : 'var(--ink-secondary)'};">${sz.label}</button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          `);
+          document.querySelectorAll('[data-dt-pick-view]').forEach(el => { el.onclick = () => { state.detailViewMode = el.getAttribute('data-dt-pick-view'); render(); renderLayoutMenu(); }; });
+          document.querySelectorAll('[data-dt-pick-dir]').forEach(el => { el.onclick = () => { state.detailDirMode = el.getAttribute('data-dt-pick-dir'); state.detailTreePath = ''; render(); renderLayoutMenu(); }; });
+          document.querySelectorAll('[data-dt-pick-sz]').forEach(el => { el.onclick = () => { state.detailThumbSize = el.getAttribute('data-dt-pick-sz'); render(); renderLayoutMenu(); }; });
+        };
+        renderLayoutMenu();
       };
       $('dt-more').onclick = () => openDetailMoreSheet(res);
-      $('dt-cover-tap').onclick = () => { if (primaryImage) openImageViewer(res.id, primaryImage.id); else if (primaryVideo) openPlayer(res.id, primaryVideo.id); };
+      $('dt-cover-tap').onclick = () => {
+        const videoFiles = validFiles.filter(f => f.kind === 'video');
+        const activeVid = videoFiles.find(v => v.id === state.detailActiveVideoId) || videoFiles[0] || null;
+        openSpriteLightbox(res, getSpriteFramesForResource(res, activeVid), 0);
+      };
       $('dt-copy-main').onclick = () => {
         state.selfCopiedHash = res.hash;
         state.clipboardDismissed = true;
-        copyText(`magnet:?xt=urn:btih:${res.hash}`, '已复制磁力链接（不触发剪贴板弹窗）');
+        copyText(`magnet:?xt=urn:btih:${res.hash}`, '已复制磁力链接');
       };
       const dtHdr = $('dt-header');
       vp.onscroll = () => { if (dtHdr) dtHdr.classList.toggle('scrolled', vp.scrollTop > 18); };
@@ -4573,7 +5533,7 @@
           const fid = el.getAttribute('data-file-action');
           if (state.detailSelectMode) { if (state.detailSelectedFiles.has(fid)) state.detailSelectedFiles.delete(fid); else state.detailSelectedFiles.add(fid); render(); return; }
           const file = res.files.find(f => f.id === fid); if (!file) return;
-          if (file.kind === 'video') openPlayer(res.id, file.id);
+          if (file.kind === 'video') { if (state.experimentalOnlinePlay) openPlayer(res.id, file.id); else openVideoPreviewInfoSheet(res, file); }
           else if (file.kind === 'image' && file.img) openImageViewer(res.id, file.id);
           else showToast(`已选中 ${file.name}`);
         };
@@ -4728,6 +5688,100 @@
     }
 
     if (screen === 'library') {
+      vp.querySelectorAll('[data-fav-tag-filter]').forEach(el => {
+        el.onclick = () => { state.activeFavTag = el.getAttribute('data-fav-tag-filter'); render(); };
+      });
+      const favLayBtn = $('fav-toggle-layout');
+      if (favLayBtn) favLayBtn.onclick = () => {
+        state.favViewMode = state.favViewMode === 'masonry' ? 'list' : 'masonry';
+        render();
+      };
+      vp.querySelectorAll('[data-edit-fav-tags]').forEach(el => {
+        el.onclick = () => {
+          const r = RESOURCES.find(x => x.id === el.getAttribute('data-edit-fav-tags'));
+          if (r) openFavoriteTagSheet(r);
+        };
+      });
+      const manageTagsBtn = $('fav-manage-tags');
+      if (manageTagsBtn) manageTagsBtn.onclick = () => {
+        const renderTagMgr = () => {
+          openSheet('管理标签', `
+            <div class="space-y-3">
+              <div class="flex items-center gap-2">
+                <input id="mgr-new-tag-input" type="text" placeholder="新建标签，如：纪录片、待下载" class="flex-1 h-10 px-3.5 rounded-xl recessed text-[13.5px] ink outline-none" />
+                <button type="button" id="mgr-new-tag-add" class="h-10 px-4 rounded-xl btn-primary text-[13px] font-semibold shrink-0 pressable">添加</button>
+              </div>
+              ${state.favTags.length ? `<div class="sheet-group">${state.favTags.map((t, i) => `
+                ${i > 0 ? `<div class="h-[0.5px] mx-3.5" style="background: var(--hairline);"></div>` : ''}
+                <div class="px-3.5 py-2.5 flex items-center justify-between">
+                  <span class="text-[14px] ink">${escapeHtml(t)}</span>
+                  <button type="button" data-mgr-del-tag="${escapeHtml(t)}" class="px-2.5 py-1 rounded-full recessed text-[12px] pressable" style="color: var(--sem-err);">删除</button>
+                </div>
+              `).join('')}</div>` : `<div class="text-center py-4 text-[12.5px] ink-3">暂无自定义标签，可在上方新建</div>`}
+            </div>
+          `);
+          const addBtn = $('mgr-new-tag-add');
+          const addInput = $('mgr-new-tag-input');
+          const doAdd = () => {
+            const val = (addInput.value || '').trim();
+            if (!val) return;
+            if (!state.favTags.includes(val)) state.favTags.push(val);
+            showToast(`已创建标签「${val}」`);
+            render();
+            renderTagMgr();
+          };
+          if (addBtn) addBtn.onclick = doAdd;
+          if (addInput) addInput.onkeydown = (e) => { if (e.key === 'Enter') doAdd(); };
+          document.querySelectorAll('[data-mgr-del-tag]').forEach(el => {
+            el.onclick = () => {
+              const t = el.getAttribute('data-mgr-del-tag');
+              state.favTags = state.favTags.filter(x => x !== t);
+              Object.values(state.favoritesMap).forEach(m => { m.tags = m.tags.filter(x => x !== t); });
+              if (state.activeFavTag === t) state.activeFavTag = '全部';
+              render();
+              renderTagMgr();
+            };
+          });
+        };
+        renderTagMgr();
+      };
+      const histEditBtn = $('hist-edit-toggle');
+      if (histEditBtn) histEditBtn.onclick = () => {
+        state.historyEditMode = !state.historyEditMode;
+        if (!state.historyEditMode) state.historySelected.clear();
+        render();
+      };
+      const histClearBtn = $('hist-clear-all');
+      if (histClearBtn) histClearBtn.onclick = () => {
+        state.browseHistory = [];
+        state.historySelected.clear();
+        state.historyEditMode = false;
+        showToast('已清空浏览历史');
+        render();
+      };
+      const histDelSelBtn = $('hist-del-selected');
+      if (histDelSelBtn) histDelSelBtn.onclick = () => {
+        if (!state.historySelected.size) return;
+        state.browseHistory = state.browseHistory.filter(h => !state.historySelected.has(h.resId));
+        state.historySelected.clear();
+        state.historyEditMode = false;
+        showToast('已删除选中记录');
+        render();
+      };
+      vp.querySelectorAll('[data-hist-check]').forEach(el => {
+        el.onclick = () => {
+          const id = el.getAttribute('data-hist-check');
+          if (state.historySelected.has(id)) state.historySelected.delete(id); else state.historySelected.add(id);
+          render();
+        };
+      });
+      vp.querySelectorAll('[data-hist-del-one]').forEach(el => {
+        el.onclick = () => {
+          const id = el.getAttribute('data-hist-del-one');
+          state.browseHistory = state.browseHistory.filter(h => h.resId !== id);
+          render();
+        };
+      });
       const libOrder = ['favorites', 'downloads', 'history'];
       vp.querySelectorAll('[data-lib-tab]').forEach(el => {
         el.onclick = () => {
@@ -4953,7 +6007,7 @@
     }
 
     if (screen === 'sources') {
-      $('src-add-btn').onclick = openImportSourcesWizard;
+      
       $('src-guide-btn').onclick = openSourcesGuideSheet;
       $('src-toggle-reorder').onclick = () => { state.sourceReorderMode = !state.sourceReorderMode; render(); };
       $('src-more-btn').onclick = () => {
@@ -4966,13 +6020,20 @@
                     <span class="sheet-icon-box"><i data-lucide="arrow-down-narrow-wide" class="w-[16px] h-[16px] ink"></i></span>
                     <div class="min-w-0">
                       <div class="text-[14px] font-medium ink leading-snug">测速后按延迟自动排序</div>
-                      <div class="text-[11.5px] ink-3 mt-0.5 leading-snug">仅用于列表延迟展示，不影响搜索优先级</div>
+                      
                     </div>
                   </div>
-                  <button type="button" id="src-mng-autosort" role="switch" aria-checked="${state.autoSortLatencyDisplay}" class="mf-switch shrink-0 ${state.autoSortLatencyDisplay ? 'on' : ''}"></button>
+                  <button type="button" id="src-mng-autosort" role="switch" aria-checked="${state.autoSortLatencyDisplay}" data-checked="${state.autoSortLatencyDisplay}" class="mf-switch shrink-0"><span class="mf-switch-thumb"></span></button>
                 </div>
               </div>
               <div class="sheet-group">
+                <button type="button" id="src-mng-import" class="w-full px-3.5 py-3 flex items-center gap-3 text-left pressable">
+                  <span class="sheet-icon-box"><i data-lucide="download" class="w-[16px] h-[16px] ink"></i></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[14px] font-medium ink leading-snug">导入搜索源</div>
+                  </div>
+                </button>
+                <div class="h-[0.5px] mx-3.5" style="background: var(--hairline);"></div>
                 <button type="button" id="src-mng-disable-timeout" class="w-full px-3.5 py-3 flex items-center gap-3 text-left pressable">
                   <span class="sheet-icon-box"><i data-lucide="wifi-off" class="w-[16px] h-[16px] ink-2"></i></span>
                   <div class="min-w-0 flex-1">
@@ -5001,10 +6062,11 @@
           $('src-mng-autosort').onclick = () => {
             state.autoSortLatencyDisplay = !state.autoSortLatencyDisplay;
             const sw = $('src-mng-autosort');
-            if (sw) { sw.classList.toggle('on', state.autoSortLatencyDisplay); sw.setAttribute('aria-checked', String(state.autoSortLatencyDisplay)); }
+            if (sw) { sw.setAttribute('data-checked', String(state.autoSortLatencyDisplay)); sw.setAttribute('aria-checked', String(state.autoSortLatencyDisplay)); }
             showToast(state.autoSortLatencyDisplay ? '已开启延迟展示排序' : '已恢复默认配置顺序');
             render();
           };
+          $('src-mng-import').onclick = () => { closeSheet(); openImportSourcesWizard(); };
           $('src-mng-disable-timeout').onclick = () => {
             let c = 0;
             state.sources.forEach(s => { if (s.enabled && (s.status === 'timeout' || s.status === 'error')) { s.enabled = false; c++; } });
@@ -5095,7 +6157,10 @@
         el.onclick = () => { const src = state.sources.find(s => s.id === el.getAttribute('data-toggle-src')); if (src) { src.enabled = !src.enabled; render(); } };
       });
       vp.querySelectorAll('[data-cf-unlock]').forEach(el => {
-        el.onclick = () => { const src = state.sources.find(s => s.id === el.getAttribute('data-cf-unlock')); if (src) { src.status = 'ok'; src.latency = 278; showToast(`${src.name} 已通过验证`); render(); } };
+        el.onclick = () => {
+          const src = state.sources.find(s => s.id === el.getAttribute('data-cf-unlock'));
+          if (src) openSourceVerifySheet(src);
+        };
       });
       vp.querySelectorAll('[data-open-src-detail]').forEach(el => {
         el.onclick = () => openSourceDetail(el.getAttribute('data-open-src-detail'));
@@ -5182,11 +6247,14 @@
     if (screen === 'settings') {
       if (!state.settingsSubPage) {
         const goSub = (k) => { state.settingsSubPage = k; state.navAnim = 'push'; render(); };
-        $('set-cat-appearance').onclick = () => goSub('appearance');
-        $('set-cat-navigation').onclick = () => goSub('navigation');
-        $('set-cat-player').onclick = () => goSub('player');
-        $('set-cat-search').onclick = () => goSub('search');
-        $('set-cat-storage').onclick = () => goSub('storage');
+        const bCat = (id, k) => { const el = $(id); if (el) el.onclick = () => goSub(k); };
+        bCat('set-cat-preview', 'preview');
+        bCat('set-cat-appearance', 'appearance');
+        bCat('set-cat-navigation', 'navigation');
+        bCat('set-cat-player', 'player');
+        bCat('set-cat-search', 'search');
+        bCat('set-cat-storage', 'storage');
+        bCat('set-cat-experimental', 'experimental');
         $('set-check-update').onclick = () => openUpdateSheet();
         return;
       }
@@ -5201,8 +6269,38 @@
         b.onclick = () => { state.skin = b.getAttribute('data-pick-skin'); applyTheme(); renderFloatingSkinMenu(); render(); };
       });
       vp.querySelectorAll('[data-pick-glass]').forEach(b => {
-        b.onclick = () => { state.glassStyle = b.getAttribute('data-pick-glass'); applyTheme(); render(); };
+        b.onclick = () => {
+          state.glassStyle = b.getAttribute('data-pick-glass');
+          state.glassOpacity = null;
+          state.glassBlur = null;
+          applyTheme();
+          render();
+        };
       });
+      const opSlider = $('set-glass-op');
+      if (opSlider) opSlider.oninput = () => {
+        state.glassOpacity = Number(opSlider.value);
+        const valEl = $('set-glass-op-val');
+        if (valEl) valEl.textContent = `${state.glassOpacity}%`;
+        applyTheme();
+      };
+      if (opSlider) opSlider.onchange = () => { render(); };
+      const blSlider = $('set-glass-blur');
+      if (blSlider) blSlider.oninput = () => {
+        state.glassBlur = Number(blSlider.value);
+        const valEl = $('set-glass-blur-val');
+        if (valEl) valEl.textContent = `${state.glassBlur}px`;
+        applyTheme();
+      };
+      if (blSlider) blSlider.onchange = () => { render(); };
+      const resetGlass = $('set-glass-reset');
+      if (resetGlass) resetGlass.onclick = () => {
+        state.glassOpacity = null;
+        state.glassBlur = null;
+        applyTheme();
+        showToast('已恢复材质默认参数');
+        render();
+      };
       vp.querySelectorAll('[data-pick-nav]').forEach(b => {
         b.onclick = () => {
           state.navBarStyle = b.getAttribute('data-pick-nav');
@@ -5217,6 +6315,119 @@
       bindClick('set-player-ambient', () => { state.playerAmbientGlow = !state.playerAmbientGlow; render(); });
       bindClick('set-motion', () => { state.reduceMotion = !state.reduceMotion; applyTheme(); render(); });
       bindClick('set-predictive', () => { state.predictiveBack = !state.predictiveBack; showToast(state.predictiveBack ? '已开启预测性返回手势动画' : '已关闭预测性返回手势动画'); render(); });
+
+      bindClick('set-sprite-count', () => {
+        openOptionPicker({
+          title: '雪碧图预览帧数',
+          selectedValue: String(state.spriteFrameCount),
+          options: [
+            { value: '4', label: '4 帧' },
+            { value: '6', label: '6 帧' },
+            { value: '9', label: '9 帧' },
+            { value: '12', label: '12 帧' },
+            { value: '16', label: '16 帧' },
+            { value: '0', label: '全部帧' }
+          ],
+          onSelect: (v) => { state.spriteFrameCount = Number(v); render(); }
+        });
+      });
+      bindClick('set-title-lines', () => {
+        openOptionPicker({
+          title: '无界网格标题行数',
+          selectedValue: state.masonryTitleLines,
+          options: [
+            { value: 'full', label: '完整展示', desc: '自适应卡片高度，不截断标题' },
+            { value: '1', label: '最多 1 行' },
+            { value: '2', label: '最多 2 行' },
+            { value: '3', label: '最多 3 行' }
+          ],
+          onSelect: (v) => { state.masonryTitleLines = v; render(); }
+        });
+      });
+      bindClick('set-default-view', () => {
+        openOptionPicker({
+          title: '搜索结果默认排版',
+          selectedValue: state.resultView,
+          options: [
+            { value: 'masonry', label: '无界网格', desc: '双列原图比例瀑布流' },
+            { value: 'card', label: '精致卡片', desc: '三联雪碧图预览卡片' },
+            { value: 'list', label: '紧凑列表', desc: '高信息密度单行列表' }
+          ],
+          onSelect: (v) => { state.resultView = v; render(); }
+        });
+      });
+      bindClick('set-hide-empty-tabs', () => { state.hideEmptySourceTabs = !state.hideEmptySourceTabs; render(); });
+      bindClick('set-lib-tab-counts', () => { state.showLibraryTabCounts = !state.showLibraryTabCounts; render(); });
+      bindClick('set-kw-style', () => {
+        openOptionPicker({
+          title: '搜索关键词高亮样式',
+          selectedValue: state.kwHighlightStyle,
+          options: [
+            { value: 'text', label: '高亮文字', desc: '醒目主题色标注，清晰克制' },
+            { value: 'pill', label: '底色胶囊', desc: '柔和胶囊底色与加粗文字' },
+            { value: 'underline', label: '下划线', desc: '底部高亮线条标注' }
+          ],
+          onSelect: (v) => { state.kwHighlightStyle = v; applyTheme(); render(); }
+        });
+      });
+      bindClick('set-kw-color', () => {
+        openOptionPicker({
+          title: '搜索关键词高亮颜色',
+          selectedValue: state.kwHighlightColor,
+          options: [
+            { value: 'accent', label: '跟随主题' },
+            { value: 'amber', label: '琥珀金' },
+            { value: 'emerald', label: '翠绿' },
+            { value: 'sky', label: '天青' },
+            { value: 'rose', label: '玫红' }
+          ],
+          onSelect: (v) => { state.kwHighlightColor = v; applyTheme(); render(); }
+        });
+      });
+      bindClick('set-default-ext-app', () => {
+        openOptionPicker({
+          title: '默认打开方式',
+          selectedValue: state.defaultExternalApp,
+          options: [
+            { value: '', label: '每次询问' },
+            { value: 'thunder', label: '迅雷' },
+            { value: '115', label: '115 网盘' },
+            { value: 'pikpak', label: 'PikPak' },
+            { value: 'system', label: '系统默认' }
+          ],
+          onSelect: (v) => { state.defaultExternalApp = v; render(); }
+        });
+      });
+      bindClick('set-default-sort', () => {
+        openOptionPicker({
+          title: '默认排序方式',
+          selectedValue: state.resultSort,
+          options: [
+            { value: 'relevance', label: '相关度' },
+            { value: 'date', label: '最新收录' },
+            { value: 'seeders', label: '热度优先' },
+            { value: 'size_desc', label: '体积最大' },
+            { value: 'size_asc', label: '体积最小' },
+            { value: 'files_desc', label: '文件数最多' }
+          ],
+          onSelect: (v) => { state.resultSort = v; render(); }
+        });
+      });
+      bindClick('set-exp-online-play', () => {
+        state.experimentalOnlinePlay = !state.experimentalOnlinePlay;
+        showToast(state.experimentalOnlinePlay ? '已开启在线边下边播（实验）' : '已关闭在线边下边播，回归雪碧图预览');
+        render();
+      });
+      bindClick('set-exp-cloud-drive', () => {
+        state.experimentalCloudDrive = !state.experimentalCloudDrive;
+        showToast(state.experimentalCloudDrive ? '已开启本地虚拟云盘（实验）' : '已关闭虚拟云盘，片库回归标签收藏');
+        render();
+      });
+      bindClick('set-exp-download', () => {
+        state.experimentalDownload = !state.experimentalDownload;
+        showToast(state.experimentalDownload ? '已开启本地下载（实验）' : '已关闭本地下载');
+        render();
+      });
       bindClick('set-swipe-tab', () => { state.swipeTabSwitch = !state.swipeTabSwitch; render(); });
       bindClick('set-haptic', () => { state.hapticFeedback = !state.hapticFeedback; render(); });
       bindClick('set-remember', () => { state.rememberProgress = !state.rememberProgress; render(); });
@@ -5244,7 +6455,7 @@
           options: [
             { value: '2', label: '2.0x' },
             { value: '2.5', label: '2.5x' },
-            { value: '3', label: '3.0x（默认）' },
+            { value: '3', label: '3.0x' },
             { value: '4', label: '4.0x' }
           ],
           onSelect: (v) => { state.longPressSpeed = Number(v); render(); }
@@ -5256,7 +6467,7 @@
           selectedValue: String(state.doubleTapSec),
           options: [
             { value: '5', label: '5 秒' },
-            { value: '10', label: '10 秒（默认）' },
+            { value: '10', label: '10 秒' },
             { value: '15', label: '15 秒' },
             { value: '30', label: '30 秒' }
           ],
@@ -5269,7 +6480,7 @@
           selectedValue: String(state.controlsHideSec),
           options: [
             { value: '3', label: '3 秒' },
-            { value: '5', label: '5 秒（默认）' },
+            { value: '5', label: '5 秒' },
             { value: '8', label: '8 秒' },
             { value: '10', label: '10 秒' }
           ],
@@ -5282,7 +6493,7 @@
           selectedValue: String(state.lockHideSec),
           options: [
             { value: '2', label: '2 秒' },
-            { value: '3', label: '3 秒（默认）' },
+            { value: '3', label: '3 秒' },
             { value: '5', label: '5 秒' }
           ],
           onSelect: (v) => { state.lockHideSec = Number(v); render(); }
@@ -5305,7 +6516,7 @@
           selectedValue: String(state.streamCacheMB),
           options: [
             { value: '256', label: '256 MB' },
-            { value: '512', label: '512 MB（默认）' },
+            { value: '512', label: '512 MB' },
             { value: '1024', label: '1 GB' },
             { value: '2048', label: '2 GB' }
           ],

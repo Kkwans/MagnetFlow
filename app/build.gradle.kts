@@ -65,8 +65,8 @@ android {
         applicationId = "com.magnetflow.app"
         minSdk = 34
         targetSdk = 36
-        versionCode = 10004
-        versionName = "1.0.0-rc.4"
+        versionCode = 10005
+        versionName = "1.0.0-rc.5"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -111,6 +111,14 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.all { test ->
+            listOf("https.proxyHost", "https.proxyPort", "http.proxyHost", "http.proxyPort", "audit.query").forEach { key ->
+                System.getProperty(key)?.let { test.systemProperty(key, it) }
+            }
+        }
     }
 
     packaging {

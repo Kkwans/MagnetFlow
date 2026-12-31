@@ -11,8 +11,11 @@ import com.magnetflow.core.model.AppPreferences
 import com.magnetflow.core.model.DetailBrowseMode
 import com.magnetflow.core.model.FileLayoutMode
 import com.magnetflow.core.model.GlassStyle
+import com.magnetflow.core.model.KeywordHighlightColor
+import com.magnetflow.core.model.KeywordHighlightStyle
 import com.magnetflow.core.model.NavBarStyle
 import com.magnetflow.core.model.PlayerEngineType
+import com.magnetflow.core.model.SearchResultLayout
 import com.magnetflow.core.model.ThemeMode
 import com.magnetflow.core.model.ThumbnailSize
 import com.magnetflow.core.model.TorrentEngineType
@@ -29,6 +32,8 @@ class AppPreferencesRepository @Inject constructor(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SKIN_ID = stringPreferencesKey("skin_id")
         val GLASS_STYLE = stringPreferencesKey("glass_style")
+        val GLASS_CUSTOM_OPACITY = intPreferencesKey("glass_custom_opacity")
+        val GLASS_CUSTOM_BLUR = intPreferencesKey("glass_custom_blur")
         val NAV_BAR_STYLE = stringPreferencesKey("nav_bar_style")
         val AMBIENT_GLOW = booleanPreferencesKey("ambient_glow")
         val PLAYER_AMBIENT_GLOW = booleanPreferencesKey("player_ambient_glow")
@@ -41,6 +46,22 @@ class AppPreferencesRepository @Inject constructor(
         val NSFW_BLUR = booleanPreferencesKey("nsfw_blur")
         val AUTO_SORT_SOURCES_BY_LATENCY_DISPLAY = booleanPreferencesKey("auto_sort_sources_by_latency_display")
         val AUTO_SORT_ON_SEARCH_COMPLETE = booleanPreferencesKey("auto_sort_on_search_complete")
+        // v20 Experimental gates
+        val EXPERIMENTAL_ONLINE_PLAY = booleanPreferencesKey("experimental_online_play")
+        val EXPERIMENTAL_CLOUD_DRIVE = booleanPreferencesKey("experimental_cloud_drive")
+        val EXPERIMENTAL_DOWNLOAD = booleanPreferencesKey("experimental_download")
+        // v20 Preview & Layout
+        val SPRITE_FRAME_COUNT = intPreferencesKey("sprite_frame_count")
+        val SEARCH_RESULT_LAYOUT = stringPreferencesKey("search_result_layout")
+        val MASONRY_TITLE_LINES = intPreferencesKey("masonry_title_lines")
+        val HIDE_EMPTY_SOURCE_TABS = booleanPreferencesKey("hide_empty_source_tabs")
+        val SHOW_LIBRARY_TAB_COUNTS = booleanPreferencesKey("show_library_tab_counts")
+        val KW_HIGHLIGHT_STYLE = stringPreferencesKey("kw_highlight_style")
+        val KW_HIGHLIGHT_COLOR = stringPreferencesKey("kw_highlight_color")
+        // v20 Search & Open
+        val DEFAULT_EXTERNAL_APP = stringPreferencesKey("default_external_app")
+        val SEARCH_DEFAULT_SORT = stringPreferencesKey("search_default_sort")
+
         val DETAIL_BROWSE_MODE = stringPreferencesKey("detail_browse_mode")
         val FILE_LAYOUT_MODE = stringPreferencesKey("file_layout_mode")
         val THUMBNAIL_SIZE = stringPreferencesKey("thumbnail_size")
@@ -70,6 +91,8 @@ class AppPreferencesRepository @Inject constructor(
             themeMode = prefs[Keys.THEME_MODE]?.let { enumOrDefault(it, defaults.themeMode) } ?: defaults.themeMode,
             skinId = prefs[Keys.SKIN_ID] ?: defaults.skinId,
             glassStyle = prefs[Keys.GLASS_STYLE]?.let { enumOrDefault(it, defaults.glassStyle) } ?: defaults.glassStyle,
+            glassCustomOpacity = prefs[Keys.GLASS_CUSTOM_OPACITY] ?: defaults.glassCustomOpacity,
+            glassCustomBlur = prefs[Keys.GLASS_CUSTOM_BLUR] ?: defaults.glassCustomBlur,
             navBarStyle = prefs[Keys.NAV_BAR_STYLE]?.let { enumOrDefault(it, defaults.navBarStyle) } ?: defaults.navBarStyle,
             ambientGlow = prefs[Keys.AMBIENT_GLOW] ?: defaults.ambientGlow,
             playerAmbientGlow = prefs[Keys.PLAYER_AMBIENT_GLOW] ?: defaults.playerAmbientGlow,
@@ -84,6 +107,21 @@ class AppPreferencesRepository @Inject constructor(
                 ?: defaults.autoSortSourcesByLatencyDisplay,
             autoSortOnSearchComplete = prefs[Keys.AUTO_SORT_ON_SEARCH_COMPLETE]
                 ?: defaults.autoSortOnSearchComplete,
+            experimentalOnlinePlay = prefs[Keys.EXPERIMENTAL_ONLINE_PLAY] ?: defaults.experimentalOnlinePlay,
+            experimentalCloudDrive = prefs[Keys.EXPERIMENTAL_CLOUD_DRIVE] ?: defaults.experimentalCloudDrive,
+            experimentalDownload = prefs[Keys.EXPERIMENTAL_DOWNLOAD] ?: defaults.experimentalDownload,
+            spriteFrameCount = prefs[Keys.SPRITE_FRAME_COUNT] ?: defaults.spriteFrameCount,
+            searchResultLayout = prefs[Keys.SEARCH_RESULT_LAYOUT]?.let { enumOrDefault(it, defaults.searchResultLayout) }
+                ?: defaults.searchResultLayout,
+            masonryTitleLines = prefs[Keys.MASONRY_TITLE_LINES] ?: defaults.masonryTitleLines,
+            hideEmptySourceTabs = prefs[Keys.HIDE_EMPTY_SOURCE_TABS] ?: defaults.hideEmptySourceTabs,
+            showLibraryTabCounts = prefs[Keys.SHOW_LIBRARY_TAB_COUNTS] ?: defaults.showLibraryTabCounts,
+            kwHighlightStyle = prefs[Keys.KW_HIGHLIGHT_STYLE]?.let { enumOrDefault(it, defaults.kwHighlightStyle) }
+                ?: defaults.kwHighlightStyle,
+            kwHighlightColor = prefs[Keys.KW_HIGHLIGHT_COLOR]?.let { enumOrDefault(it, defaults.kwHighlightColor) }
+                ?: defaults.kwHighlightColor,
+            defaultExternalApp = prefs[Keys.DEFAULT_EXTERNAL_APP] ?: defaults.defaultExternalApp,
+            searchDefaultSort = prefs[Keys.SEARCH_DEFAULT_SORT] ?: defaults.searchDefaultSort,
             detailBrowseMode = prefs[Keys.DETAIL_BROWSE_MODE]?.let { enumOrDefault(it, defaults.detailBrowseMode) }
                 ?: defaults.detailBrowseMode,
             fileLayoutMode = prefs[Keys.FILE_LAYOUT_MODE]?.let { enumOrDefault(it, defaults.fileLayoutMode) }
@@ -113,6 +151,8 @@ class AppPreferencesRepository @Inject constructor(
     suspend fun setThemeMode(value: ThemeMode) = edit { it[Keys.THEME_MODE] = value.name }
     suspend fun setSkinId(value: String) = edit { it[Keys.SKIN_ID] = value }
     suspend fun setGlassStyle(value: GlassStyle) = edit { it[Keys.GLASS_STYLE] = value.name }
+    suspend fun setGlassCustomOpacity(value: Int) = edit { it[Keys.GLASS_CUSTOM_OPACITY] = value }
+    suspend fun setGlassCustomBlur(value: Int) = edit { it[Keys.GLASS_CUSTOM_BLUR] = value }
     suspend fun setNavBarStyle(value: NavBarStyle) = edit { it[Keys.NAV_BAR_STYLE] = value.name }
     suspend fun setAmbientGlow(value: Boolean) = edit { it[Keys.AMBIENT_GLOW] = value }
     suspend fun setPlayerAmbientGlow(value: Boolean) = edit { it[Keys.PLAYER_AMBIENT_GLOW] = value }
@@ -129,6 +169,18 @@ class AppPreferencesRepository @Inject constructor(
     suspend fun setAutoSortOnSearchComplete(value: Boolean) = edit {
         it[Keys.AUTO_SORT_ON_SEARCH_COMPLETE] = value
     }
+    suspend fun setExperimentalOnlinePlay(value: Boolean) = edit { it[Keys.EXPERIMENTAL_ONLINE_PLAY] = value }
+    suspend fun setExperimentalCloudDrive(value: Boolean) = edit { it[Keys.EXPERIMENTAL_CLOUD_DRIVE] = value }
+    suspend fun setExperimentalDownload(value: Boolean) = edit { it[Keys.EXPERIMENTAL_DOWNLOAD] = value }
+    suspend fun setSpriteFrameCount(value: Int) = edit { it[Keys.SPRITE_FRAME_COUNT] = value }
+    suspend fun setSearchResultLayout(value: SearchResultLayout) = edit { it[Keys.SEARCH_RESULT_LAYOUT] = value.name }
+    suspend fun setMasonryTitleLines(value: Int) = edit { it[Keys.MASONRY_TITLE_LINES] = value }
+    suspend fun setHideEmptySourceTabs(value: Boolean) = edit { it[Keys.HIDE_EMPTY_SOURCE_TABS] = value }
+    suspend fun setShowLibraryTabCounts(value: Boolean) = edit { it[Keys.SHOW_LIBRARY_TAB_COUNTS] = value }
+    suspend fun setKwHighlightStyle(value: KeywordHighlightStyle) = edit { it[Keys.KW_HIGHLIGHT_STYLE] = value.name }
+    suspend fun setKwHighlightColor(value: KeywordHighlightColor) = edit { it[Keys.KW_HIGHLIGHT_COLOR] = value.name }
+    suspend fun setDefaultExternalApp(value: String) = edit { it[Keys.DEFAULT_EXTERNAL_APP] = value }
+    suspend fun setSearchDefaultSort(value: String) = edit { it[Keys.SEARCH_DEFAULT_SORT] = value }
     suspend fun setDetailBrowseMode(value: DetailBrowseMode) = edit { it[Keys.DETAIL_BROWSE_MODE] = value.name }
     suspend fun setFileLayoutMode(value: FileLayoutMode) = edit { it[Keys.FILE_LAYOUT_MODE] = value.name }
     suspend fun setThumbnailSize(value: ThumbnailSize) = edit { it[Keys.THUMBNAIL_SIZE] = value.name }

@@ -107,6 +107,8 @@ class MainActivity : ComponentActivity() {
                     themeMode = prefs.themeMode,
                     skinId = prefs.skinId,
                     glassStyle = prefs.glassStyle,
+                    glassCustomOpacity = prefs.glassCustomOpacity,
+                    glassCustomBlur = prefs.glassCustomBlur,
                     ambientGlow = prefs.ambientGlow,
                     reducedMotion = prefs.reducedMotion,
                     hazeState = null,

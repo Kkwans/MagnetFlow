@@ -70,6 +70,7 @@ import com.magnetflow.feature.search.SearchEntryScreen
 import com.magnetflow.feature.search.SearchResultsScreen
 import com.magnetflow.feature.settings.SettingsScreen
 import com.magnetflow.feature.sources.SourceDetailScreen
+import com.magnetflow.feature.sources.SourceVerifyScreen
 import com.magnetflow.feature.sources.SourcesScreen
 import com.magnetflow.feature.viewer.ImageViewerScreen
 import dev.chrisbanes.haze.hazeSource
@@ -97,7 +98,8 @@ fun MagnetFlowNavHost(
     val scope = rememberCoroutineScope()
 
     val isImmersiveFullRoute = destination?.hasRoute<VideoPlayerRoute>() == true ||
-        destination?.hasRoute<ImageViewerRoute>() == true
+        destination?.hasRoute<ImageViewerRoute>() == true ||
+        destination?.hasRoute<SourceVerifyRoute>() == true
 
     val activeTopTab = when {
         destination?.hasRoute<HomeRoute>() == true -> MagnetTopTab.HOME
@@ -153,47 +155,45 @@ fun MagnetFlowNavHost(
         navController.navigate(MagnetDetailRoute(infoHash = infoHash.trim().lowercase()))
     }
 
+    val isCurrentlyDark = MagnetTheme.colors.isDark
     fun cycleThemeMode() {
-        val next = when (currentThemeMode) {
-            ThemeMode.FOLLOW_SYSTEM -> ThemeMode.LIGHT
-            ThemeMode.LIGHT -> ThemeMode.DARK
-            ThemeMode.DARK -> ThemeMode.FOLLOW_SYSTEM
-        }
+        val next = if (isCurrentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
         scope.launch { onSetThemeMode(next) }
     }
 
+    // 0dp full-screen flat slide: top page stays alpha=1f (ZERO fadeOut), underlying page parallaxes -25%
     val slideEnter = if (predictiveBackEnabled) {
-        slideInHorizontally(tween(260, easing = PredictiveEasing)) { it } + fadeIn(tween(180))
+        slideInHorizontally(tween(260, easing = PredictiveEasing)) { it }
     } else {
-        fadeIn(tween(140))
+        fadeIn(tween(120))
     }
     val slideExit = if (predictiveBackEnabled) {
-        slideOutHorizontally(tween(260, easing = PredictiveEasing)) { -it / 4 } + fadeOut(tween(180))
+        slideOutHorizontally(tween(260, easing = PredictiveEasing)) { (-it * 0.25f).toInt() }
     } else {
-        fadeOut(tween(120))
+        fadeOut(tween(100))
     }
     val popEnter = if (predictiveBackEnabled) {
-        slideInHorizontally(tween(240, easing = PredictiveEasing)) { -it / 4 } + fadeIn(tween(160))
+        slideInHorizontally(tween(240, easing = PredictiveEasing)) { (-it * 0.25f).toInt() }
     } else {
-        fadeIn(tween(140))
+        fadeIn(tween(120))
     }
     val popExit = if (predictiveBackEnabled) {
-        slideOutHorizontally(tween(240, easing = PredictiveEasing)) { it } + fadeOut(tween(180))
+        slideOutHorizontally(tween(240, easing = PredictiveEasing)) { it }
     } else {
-        fadeOut(tween(120))
+        fadeOut(tween(100))
     }
     val predictiveEnter: AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.(Int) -> androidx.compose.animation.EnterTransition = { swipeEdge ->
         if (predictiveBackEnabled) {
-            slideInHorizontally(tween(240, easing = PredictiveEasing)) { if (swipeEdge == 0) -it / 4 else it / 4 } + fadeIn(tween(160))
+            slideInHorizontally(tween(240, easing = PredictiveEasing)) { if (swipeEdge == 0) (-it * 0.25f).toInt() else (it * 0.25f).toInt() }
         } else {
-            fadeIn(tween(120))
+            fadeIn(tween(100))
         }
     }
     val predictiveExit: AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.(Int) -> androidx.compose.animation.ExitTransition = { swipeEdge ->
         if (predictiveBackEnabled) {
-            slideOutHorizontally(tween(240, easing = PredictiveEasing)) { if (swipeEdge == 0) it else -it } + fadeOut(tween(160))
+            slideOutHorizontally(tween(240, easing = PredictiveEasing)) { if (swipeEdge == 0) it else -it }
         } else {
-            fadeOut(tween(120))
+            fadeOut(tween(100))
         }
     }
 
@@ -287,6 +287,15 @@ fun MagnetFlowNavHost(
                                         navController.navigate(VideoPlayerRoute(infoHash = infoHash, fileIndex = fileIndex))
                                     },
                                     onOpenLibrary = { navigateTopTab(MagnetTopTab.LIBRARY) },
+                                    onOpenLibraryHistory = {
+                                        navController.navigate(LibraryRoute(initialTab = 2)) {
+                                            popUpTo<HomeRoute> { saveState = true }
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onOpenSources = { navigateTopTab(MagnetTopTab.SOURCES) },
+                                    onToggleTheme = ::cycleThemeMode,
+                                    isDarkTheme = MagnetTheme.colors.isDark,
                                 )
                             }
                             composable<LibraryRoute> { entry ->
@@ -309,6 +318,7 @@ fun MagnetFlowNavHost(
                                                 onOpenPlayer = { hash, idx ->
                                                     navController.navigate(VideoPlayerRoute(infoHash = hash, fileIndex = idx))
                                                 },
+                                                onToggleTheme = ::cycleThemeMode,
                                             )
                                         },
                                         detailPane = {
@@ -343,6 +353,7 @@ fun MagnetFlowNavHost(
                                         onOpenPlayer = { infoHash, fileIndex ->
                                             navController.navigate(VideoPlayerRoute(infoHash = infoHash, fileIndex = fileIndex))
                                         },
+                                        onToggleTheme = ::cycleThemeMode,
                                     )
                                 }
                             }
@@ -350,6 +361,9 @@ fun MagnetFlowNavHost(
                                 SourcesScreen(
                                     onOpenSourceDetail = { sourceId ->
                                         navController.navigate(SourceDetailRoute(sourceId = sourceId))
+                                    },
+                                    onOpenSourceVerify = { sourceId ->
+                                        navController.navigate(SourceVerifyRoute(sourceId = sourceId))
                                     },
                                 )
                             }
@@ -366,6 +380,22 @@ fun MagnetFlowNavHost(
                                     onRerunSearch = { query ->
                                         navController.navigate(SearchResultsRoute.create(query))
                                     },
+                                    onOpenVerify = { sourceId ->
+                                        navController.navigate(SourceVerifyRoute(sourceId = sourceId))
+                                    },
+                                )
+                            }
+                            composable<SourceVerifyRoute>(
+                                enterTransition = { slideEnter },
+                                exitTransition = { slideExit },
+                                popEnterTransition = { popEnter },
+                                popExitTransition = { popExit },
+                            ) { entry ->
+                                val route = entry.toRoute<SourceVerifyRoute>()
+                                SourceVerifyScreen(
+                                    sourceId = route.sourceId,
+                                    onBack = { navController.popBackStack() },
+                                    onVerified = { navController.popBackStack() },
                                 )
                             }
                             composable<SettingsRoute> {
@@ -373,6 +403,7 @@ fun MagnetFlowNavHost(
                                     onNavigateSubSection = { section ->
                                         navController.navigate(SettingsSubRoute(section = section))
                                     },
+                                    onToggleTheme = ::cycleThemeMode,
                                 )
                             }
                             composable<SettingsSubRoute>(
@@ -435,6 +466,9 @@ fun MagnetFlowNavHost(
                                                 onOpenSourceDetail = { sid ->
                                                     navController.navigate(SourceDetailRoute(sourceId = sid))
                                                 },
+                                                onOpenSourceVerify = { sid ->
+                                                    navController.navigate(SourceVerifyRoute(sourceId = sid))
+                                                },
                                             )
                                         },
                                         detailPane = {
@@ -475,6 +509,9 @@ fun MagnetFlowNavHost(
                                         onOpenDetail = ::navigateToDetail,
                                         onOpenSourceDetail = { sid ->
                                             navController.navigate(SourceDetailRoute(sourceId = sid))
+                                        },
+                                        onOpenSourceVerify = { sid ->
+                                            navController.navigate(SourceVerifyRoute(sourceId = sid))
                                         },
                                     )
                                 }

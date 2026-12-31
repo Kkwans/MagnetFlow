@@ -26,5 +26,12 @@ data class MagnetColorTokens(
     val glassBar: Color,
     val glassSheet: Color,
     val sheetRim: Color,
+    val sheetCardBg: Color,
+    val folderBack: Color,
+    val folderFront: Color,
+    val folderRim: Color,
+    val kwAccentFg: Color,
+    val kwAccentBg: Color,
+    val kwAccentLine: Color,
     val isDark: Boolean,
 )

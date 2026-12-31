@@ -35,8 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,33 +70,56 @@ fun MagnetBottomNavBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = MagnetTheme.colors
+    val labelShadow = if (colors.isDark) {
+        Shadow(color = Color.Black.copy(alpha = 0.68f), offset = Offset(0f, 1.5f), blurRadius = 4f)
+    } else {
+        Shadow(color = Color.White.copy(alpha = 0.72f), offset = Offset(0f, 1f), blurRadius = 3f)
+    }
+
     if (navBarStyle == NavBarStyle.FLOATING_PILL) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 10.dp),
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 14.dp),
         ) {
             MagnetGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(62.dp)
                     .shadow(
-                        elevation = 12.dp,
+                        elevation = 16.dp,
                         shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.48f else 0.16f),
-                        spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.56f else 0.18f),
+                        ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.56f else 0.14f),
+                        spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.64f else 0.18f),
                     ),
                 shape = CircleShape,
                 role = GlassRole.BAR,
                 hazeState = hazeState,
                 showBorder = true,
             ) {
+                // Top specular highlight line (luminous liquid glass rim)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.72f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(5.dp),
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
                 ) {
                     val tabCount = MagnetTopTab.entries.size
                     val activeIndex = MagnetTopTab.entries.indexOf(activeTab).coerceAtLeast(0)
@@ -116,7 +144,7 @@ fun MagnetBottomNavBar(
                                 if (colors.isDark) {
                                     Color.White.copy(alpha = 0.14f)
                                 } else {
-                                    Color.Black.copy(alpha = 0.08f)
+                                    colors.inkPrimary.copy(alpha = 0.11f)
                                 },
                             ),
                     )
@@ -127,7 +155,8 @@ fun MagnetBottomNavBar(
                     ) {
                         MagnetTopTab.entries.forEach { tab ->
                             val active = tab == activeTab
-                            val tint = if (active) colors.inkPrimary else colors.inkMuted
+                            // High-contrast 74% ink for unselected items so text stays sharp over bright covers
+                            val tint = if (active) colors.inkPrimary else colors.inkPrimary.copy(alpha = 0.74f)
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -150,11 +179,12 @@ fun MagnetBottomNavBar(
                                 Text(
                                     text = tab.label,
                                     color = tint,
-                                    style = androidx.compose.ui.text.TextStyle(
+                                    style = TextStyle(
                                         fontSize = 10.5.sp,
                                         lineHeight = 12.sp,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                        shadow = labelShadow,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
                                     ),
                                     modifier = Modifier.padding(top = 3.dp),
                                 )
@@ -176,7 +206,7 @@ fun MagnetBottomNavBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(0.5.dp)
-                        .background(colors.hairline),
+                        .background(colors.hairlineStrong),
                 )
                 Row(
                     modifier = Modifier
@@ -187,7 +217,7 @@ fun MagnetBottomNavBar(
                 ) {
                     MagnetTopTab.entries.forEach { tab ->
                         val active = tab == activeTab
-                        val tint = if (active) colors.inkPrimary else colors.inkMuted
+                        val tint = if (active) colors.inkPrimary else colors.inkPrimary.copy(alpha = 0.74f)
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -198,7 +228,7 @@ fun MagnetBottomNavBar(
                                 )
                                 .padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             Icon(
                                 imageVector = tab.icon,
@@ -209,11 +239,11 @@ fun MagnetBottomNavBar(
                             Text(
                                 text = tab.label,
                                 color = tint,
-                                style = androidx.compose.ui.text.TextStyle(
+                                style = TextStyle(
                                     fontSize = 11.sp,
                                     lineHeight = 13.sp,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
                                 ),
                             )
                         }

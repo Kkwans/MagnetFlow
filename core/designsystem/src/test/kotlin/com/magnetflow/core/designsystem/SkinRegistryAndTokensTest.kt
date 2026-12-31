@@ -52,12 +52,15 @@ class SkinRegistryAndTokensTest {
     }
 
     @Test
-    fun glassStyleSpecsMatchV10LiquidThresholds() {
-        val liquid = MagnetGlassConfig.specFor(GlassStyle.LIQUID, DarkroomSkin.dark, GlassRole.BAR, apiLevel = 34)
-        assertTrue(liquid.blurEnabled)
-        assertEquals(28.dp, liquid.blurRadius)
-        assertEquals(0.04f, liquid.noiseFactor)
-        assertEquals(0.52f, liquid.tintColor.alpha, 0.005f)
+    fun glassStyleSpecsMatchV20LiquidThresholds() {
+        val liquidDark = MagnetGlassConfig.specFor(GlassStyle.LIQUID, DarkroomSkin.dark, GlassRole.BAR, apiLevel = 34)
+        assertTrue(liquidDark.blurEnabled)
+        assertEquals(28.dp, liquidDark.blurRadius)
+        assertEquals(0.035f, liquidDark.noiseFactor)
+        assertEquals(0.48f, liquidDark.tintColor.alpha, 0.005f)
+
+        val liquidLight = MagnetGlassConfig.specFor(GlassStyle.LIQUID, DarkroomSkin.light, GlassRole.BAR, apiLevel = 34)
+        assertEquals(0.56f, liquidLight.tintColor.alpha, 0.005f)
 
         val playerDockLight = MagnetGlassConfig.specFor(GlassStyle.LIQUID, DarkroomSkin.light, GlassRole.PLAYER_DOCK, apiLevel = 34)
         assertTrue(playerDockLight.blurEnabled)
@@ -65,8 +68,13 @@ class SkinRegistryAndTokensTest {
 
         val soft = MagnetGlassConfig.specFor(GlassStyle.SOFT, DarkroomSkin.dark, GlassRole.BAR, apiLevel = 34)
         assertTrue(soft.blurEnabled)
-        assertEquals(18.dp, soft.blurRadius)
+        assertEquals(14.dp, soft.blurRadius)
         assertEquals(0f, soft.noiseFactor)
+        assertEquals(0.68f, soft.tintColor.alpha, 0.005f)
+
+        val custom = MagnetGlassConfig.specFor(GlassStyle.LIQUID, DarkroomSkin.dark, GlassRole.BAR, customOpacity = 35, customBlur = 18, apiLevel = 34)
+        assertEquals(0.35f, custom.tintColor.alpha, 0.005f)
+        assertEquals(18.dp, custom.blurRadius)
 
         val solid = MagnetGlassConfig.specFor(GlassStyle.SOLID, DarkroomSkin.dark, GlassRole.BAR, apiLevel = 34)
         assertFalse(solid.blurEnabled)

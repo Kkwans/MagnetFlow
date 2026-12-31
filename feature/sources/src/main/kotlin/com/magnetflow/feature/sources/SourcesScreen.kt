@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Description
@@ -93,6 +94,7 @@ import com.magnetflow.core.model.SourceStatus
 @Composable
 fun SourcesScreen(
     onOpenSourceDetail: (sourceId: String) -> Unit = {},
+    onOpenSourceVerify: (sourceId: String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SourcesViewModel = hiltViewModel(),
 ) {
@@ -150,15 +152,7 @@ fun SourcesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("搜索源", color = colors.inkPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "已启用 ${state.enabledCount}/${state.allSources.size} · 直连 ${state.cnCount} · 代理 ${state.proxyCount}",
-                            color = colors.inkMuted,
-                            style = MaterialTheme.typography.bodySmall.tnum(),
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
+                    Text("搜索源", color = colors.inkPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(
                             modifier = Modifier
@@ -185,17 +179,6 @@ fun SourcesScreen(
                                 Icon(Icons.Rounded.Speed, null, tint = colors.inkSecondary, modifier = Modifier.size(14.dp))
                                 Text("测速", color = colors.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .clip(CircleShape)
-                                .background(colors.actionBg)
-                                .clickable { showImportSheet = true }
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("导入", color = colors.actionFg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Box(
                             modifier = Modifier
@@ -350,7 +333,7 @@ fun SourcesScreen(
                                     isReorderMode = state.isReorderMode,
                                     onOpenDetail = { onOpenSourceDetail(source.id) },
                                     onToggle = { enabled -> viewModel.toggleSource(source.id, enabled) },
-                                    onUnlock = { cfUnlockTarget = source },
+                                    onUnlock = { onOpenSourceVerify(source.id) },
                                     onMoveUp = { viewModel.moveSource(source.id, -1) },
                                     onMoveDown = { viewModel.moveSource(source.id, 1) },
                                     onPinTop = { viewModel.pinToTop(source.id) },
@@ -400,7 +383,7 @@ fun SourcesScreen(
                             isReorderMode = state.isReorderMode,
                             onOpenDetail = { onOpenSourceDetail(source.id) },
                             onToggle = { enabled -> viewModel.toggleSource(source.id, enabled) },
-                            onUnlock = { cfUnlockTarget = source },
+                            onUnlock = { onOpenSourceVerify(source.id) },
                             onMoveUp = { viewModel.moveSource(source.id, -1) },
                             onMoveDown = { viewModel.moveSource(source.id, 1) },
                             onPinTop = { viewModel.pinToTop(source.id) },
@@ -437,6 +420,10 @@ fun SourcesScreen(
                     )
                 }
                 Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(0.5.dp).background(colors.hairline))
+                MoreActionRow(Icons.Rounded.Add, "导入搜索源") {
+                    showMoreSheet = false
+                    showImportSheet = true
+                }
                 MoreActionRow(Icons.Rounded.Sort, "按测速延迟永久重排优先级") {
                     showMoreSheet = false
                     viewModel.sortByLatency {

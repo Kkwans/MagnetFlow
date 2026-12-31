@@ -25,9 +25,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
@@ -36,43 +33,38 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.VideoFile
-import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,21 +73,25 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.magnetflow.core.database.entity.BookmarkEntity
+import com.magnetflow.core.database.entity.BrowseHistoryEntity
 import com.magnetflow.core.database.entity.DownloadTaskEntity
-import com.magnetflow.core.database.entity.VfsNodeEntity
+import com.magnetflow.core.designsystem.adaptive.LocalMagnetWindowLayout
 import com.magnetflow.core.designsystem.component.MagnetFolderIcon
 import com.magnetflow.core.designsystem.component.MagnetFolderIconSize
-import com.magnetflow.core.designsystem.component.OpticalChevronRight
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.theme.MagnetSemanticColors
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.model.DownloadStatus
-import com.magnetflow.core.model.FileLayoutMode
-import com.magnetflow.core.model.MediaCategory
-import com.magnetflow.core.model.ThumbnailSize
 import com.magnetflow.core.search.InfoHashNormalizer
 import kotlinx.coroutines.launch
+
+private data class LibTabSpec(
+    val id: String,
+    val label: String,
+    val count: Int,
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -103,363 +99,510 @@ fun LibraryScreen(
     initialTab: Int = 0,
     onOpenDetail: (infoHash: String, magnetUri: String) -> Unit,
     onOpenPlayer: (infoHash: String, fileIndex: Int) -> Unit,
+    onToggleTheme: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = MagnetTheme.colors
+    val windowLayout = LocalMagnetWindowLayout.current
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(initialPage = initialTab.coerceIn(0, 2), pageCount = { 3 })
 
-    var actionTask by remember { mutableStateOf<DownloadTaskEntity?>(null) }
-    var actionNode by remember { mutableStateOf<VfsNodeEntity?>(null) }
-    var showCreateFolderSheet by remember { mutableStateOf(false) }
-    var renameTarget by remember { mutableStateOf<VfsNodeEntity?>(null) }
-    var moveTarget by remember { mutableStateOf<VfsNodeEntity?>(null) }
-    var showLayoutSheet by remember { mutableStateOf(false) }
-    var folderNameDraft by remember { mutableStateOf("") }
-
-    BackHandler(enabled = pagerState.currentPage == 0 && state.currentFolderId != null) {
-        viewModel.navigateUp()
+    // 2-char symmetric tab labels (v20: 收藏 / [下载] / 历史; or 云盘 when experimentalCloudDrive=true)
+    val tabs = remember(state.experimentalCloudDrive, state.experimentalDownload, state.favorites.size, state.rootItemCount, state.downloads.size, state.browseHistory.size) {
+        buildList {
+            add(
+                LibTabSpec(
+                    id = "favorites",
+                    label = if (state.experimentalCloudDrive) "云盘" else "收藏",
+                    count = if (state.experimentalCloudDrive) state.rootItemCount else state.favorites.size,
+                ),
+            )
+            if (state.experimentalDownload) {
+                add(LibTabSpec(id = "downloads", label = "下载", count = state.downloads.size))
+            }
+            add(LibTabSpec(id = "history", label = "历史", count = state.browseHistory.size))
+        }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Header + Sliding Segmented Capsule synced with HorizontalPager
-            Column(
+    val safeInitial = remember(initialTab, tabs.size) {
+        when {
+            initialTab == 2 -> tabs.indexOfFirst { it.id == "history" }.coerceAtLeast(0)
+            initialTab == 1 -> tabs.indexOfFirst { it.id == "downloads" }.takeIf { it >= 0 } ?: 0
+            else -> 0
+        }
+    }
+    val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { tabs.size })
+
+    LaunchedEffect(safeInitial, tabs.size) {
+        if (pagerState.currentPage != safeInitial) {
+            pagerState.animateScrollToPage(safeInitial)
+        }
+    }
+
+    var activeFavTag by remember { mutableStateOf("全部") }
+    var favMasonryMode by remember { mutableStateOf(true) }
+    var showManageTagsSheet by remember { mutableStateOf(false) }
+    var editTagsTarget by remember { mutableStateOf<BookmarkEntity?>(null) }
+    var newTagDraft by remember { mutableStateOf("") }
+
+    var historyMultiSelect by remember { mutableStateOf(false) }
+    val selectedHistoryHashes = remember { mutableStateListOf<String>() }
+
+    BackHandler(enabled = historyMultiSelect) {
+        historyMultiSelect = false
+        selectedHistoryHashes.clear()
+    }
+
+    LaunchedEffect(state.favoriteTags) {
+        if (activeFavTag != "全部" && state.favoriteTags.none { it.name == activeFavTag }) {
+            activeFavTag = "全部"
+        }
+    }
+
+    val bottomPad = if (windowLayout.useNavigationRail) 36.dp else 108.dp
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas),
+    ) {
+        // Header with 1st-level page symmetry theme toggle
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(top = 12.dp, bottom = 10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "片库",
+                    color = colors.inkPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(colors.bgRecessed)
+                        .clickable(onClick = onToggleTheme),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (colors.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = "深浅色切换",
+                        tint = colors.inkSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            // Segmented Tab Bar (2-char symmetric labels, optional miniature count pills)
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 12.dp, bottom = 10.dp),
+                    .padding(top = 12.dp)
+                    .height(40.dp)
+                    .clip(CircleShape)
+                    .background(colors.bgRecessed)
+                    .padding(4.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "片库",
-                        color = colors.inkPrimary,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (pagerState.currentPage == 0) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.bgRecessed)
-                                    .clickable { showLayoutSheet = true },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val icon = when (state.fileLayoutMode) {
-                                    FileLayoutMode.GRID -> Icons.Rounded.GridView
-                                    FileLayoutMode.COMPACT -> Icons.AutoMirrored.Rounded.ViewList
-                                    FileLayoutMode.THUMBNAIL -> Icons.Rounded.ViewAgenda
+                val segWidth = maxWidth / tabs.size.coerceAtLeast(1)
+                val indicatorOffset = segWidth * (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                    .coerceIn(0f, (tabs.size - 1).coerceAtLeast(0).toFloat())
+                Box(
+                    modifier = Modifier
+                        .width(segWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer { translationX = indicatorOffset.toPx() }
+                        .shadow(2.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.08f))
+                        .clip(CircleShape)
+                        .background(colors.bgSurface),
+                )
+                Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    tabs.forEachIndexed { idx, tab ->
+                        val active = pagerState.currentPage == idx
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .clickable { scope.launch { pagerState.animateScrollToPage(idx) } },
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = tab.label,
+                                color = if (active) colors.inkPrimary else colors.inkSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            )
+                            if (state.showLibraryTabCounts) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.inkPrimary.copy(alpha = 0.08f))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                                ) {
+                                    Text(
+                                        text = "${tab.count}",
+                                        color = colors.inkMuted,
+                                        style = MaterialTheme.typography.labelSmall.tnum(),
+                                        fontSize = 10.sp,
+                                    )
                                 }
-                                Icon(icon, "排版模式", tint = colors.inkSecondary, modifier = Modifier.size(16.dp))
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .height(32.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.actionBg)
-                                    .clickable {
-                                        folderNameDraft = ""
-                                        showCreateFolderSheet = true
-                                    }
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(Icons.Rounded.Add, null, tint = colors.actionFg, modifier = Modifier.size(15.dp))
-                                Text("新建", color = colors.actionFg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                        .clip(CircleShape)
-                        .background(colors.bgRecessed)
-                        .padding(4.dp),
-                ) {
-                    val segmentWidth = maxWidth / 3f
-                    val progress = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
+            }
+        }
 
-                    Box(
-                        modifier = Modifier
-                            .width(segmentWidth)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                translationX = segmentWidth.toPx() * progress
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { page ->
+            val tabId = tabs.getOrNull(page)?.id ?: "favorites"
+            when (tabId) {
+                "favorites" -> {
+                    if (state.experimentalCloudDrive) {
+                        // Cloud drive VFS mode (only when enabled in Experimental settings)
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = bottomPad),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (state.vfsChildren.isEmpty()) {
+                                item {
+                                    EmptyLibPlaceholder("当前文件夹为空")
+                                }
+                            } else {
+                                val pairs = state.vfsChildren.chunked(2)
+                                items(pairs) { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        pair.forEach { node ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(colors.bgSurface)
+                                                    .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
+                                                    .clickable {
+                                                        if (node.isFolder) viewModel.enterFolder(node.id)
+                                                        else onOpenDetail(node.infoHash, node.magnetUri)
+                                                    },
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .aspectRatio(16f / 10f)
+                                                        .background(colors.bgRecessed),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    if (node.isFolder) {
+                                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                            MagnetFolderIcon(size = MagnetFolderIconSize.LG)
+                                                            Text(
+                                                                "${state.vfsChildCounts[node.id] ?: 0} 项",
+                                                                color = colors.inkMuted,
+                                                                style = MaterialTheme.typography.labelSmall.tnum(),
+                                                            )
+                                                        }
+                                                    } else if (!node.thumbnailUrl.isNullOrBlank()) {
+                                                        AsyncImage(node.thumbnailUrl, node.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                                    }
+                                                }
+                                                Text(
+                                                    text = node.name,
+                                                    color = colors.inkPrimary,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    textAlign = if (node.isFolder) TextAlign.Center else TextAlign.Start,
+                                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
                             }
-                            .shadow(elevation = 1.dp, shape = CircleShape, clip = false)
-                            .clip(CircleShape)
-                            .background(colors.bgSurface),
-                    )
+                        }
+                    } else {
+                        // Default v20 Favorites with ZERO built-in preset tags
+                        val filteredFavs = remember(state.favorites, activeFavTag) {
+                            if (activeFavTag == "全部") state.favorites
+                            else state.favorites.filter { activeFavTag in viewModel.parseTags(it.tagsJson) }
+                        }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = bottomPad),
+                        ) {
+                            // Tag Bar: 全部 + custom user tags + single 管理 button
+                            item {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp)
+                                        .padding(bottom = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    LazyRow(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        val allTags = listOf("全部") + state.favoriteTags.map { it.name }
+                                        items(allTags, key = { it }) { tag ->
+                                            val active = activeFavTag == tag
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(if (active) colors.actionBg else colors.bgRecessed)
+                                                    .clickable { activeFavTag = tag }
+                                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                            ) {
+                                                Text(
+                                                    text = tag,
+                                                    color = if (active) colors.actionFg else colors.inkSecondary,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                                )
+                                            }
+                                        }
+                                        item(key = "manage_tags") {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(colors.bgRecessed)
+                                                    .clickable { showManageTagsSheet = true }
+                                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                            ) {
+                                                Text("管理", color = colors.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                            }
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.bgRecessed)
+                                            .clickable { favMasonryMode = !favMasonryMode },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (favMasonryMode) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList,
+                                            contentDescription = "切换排版",
+                                            tint = colors.inkSecondary,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                }
+                            }
 
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        val labels = listOf(
-                            "云盘 ${state.rootItemCount}",
-                            "下载 ${state.downloads.size}",
-                            "历史",
-                        )
-                        labels.forEachIndexed { idx, label ->
-                            val selected = pagerState.currentPage == idx
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .clickable { scope.launch { pagerState.animateScrollToPage(idx) } },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (selected) colors.inkPrimary else colors.inkMuted,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    ).tnum(),
+                            if (filteredFavs.isEmpty()) {
+                                item {
+                                    EmptyLibPlaceholder(
+                                        if (activeFavTag == "全部") "暂无收藏内容" else "当前标签下暂无收藏",
+                                    )
+                                }
+                            } else if (favMasonryMode) {
+                                val leftCol = filteredFavs.filterIndexed { i, _ -> i % 2 == 0 }
+                                val rightCol = filteredFavs.filterIndexed { i, _ -> i % 2 == 1 }
+                                item {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            leftCol.forEach { bm ->
+                                                FavoriteMasonryCard(
+                                                    bm = bm,
+                                                    tags = viewModel.parseTags(bm.tagsJson),
+                                                    nsfwBlur = state.nsfwBlur,
+                                                    maxTitleLines = state.masonryTitleLines,
+                                                    onClick = { onOpenDetail(bm.infoHash, bm.magnetUri) },
+                                                    onEditTags = { editTagsTarget = bm },
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            rightCol.forEach { bm ->
+                                                FavoriteMasonryCard(
+                                                    bm = bm,
+                                                    tags = viewModel.parseTags(bm.tagsJson),
+                                                    nsfwBlur = state.nsfwBlur,
+                                                    maxTitleLines = state.masonryTitleLines,
+                                                    onClick = { onOpenDetail(bm.infoHash, bm.magnetUri) },
+                                                    onEditTags = { editTagsTarget = bm },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                item {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp)
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(colors.bgSurface)
+                                            .border(0.5.dp, colors.hairline, RoundedCornerShape(20.dp)),
+                                    ) {
+                                        filteredFavs.forEachIndexed { idx, bm ->
+                                            if (idx > 0) {
+                                                Box(
+                                                    Modifier.fillMaxWidth().padding(start = 88.dp).height(0.5.dp).background(colors.hairline),
+                                                )
+                                            }
+                                            FavoriteListRow(
+                                                bm = bm,
+                                                tags = viewModel.parseTags(bm.tagsJson),
+                                                nsfwBlur = state.nsfwBlur,
+                                                onClick = { onOpenDetail(bm.infoHash, bm.magnetUri) },
+                                                onEditTags = { editTagsTarget = bm },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "downloads" -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = bottomPad),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (state.downloads.isEmpty()) {
+                            item { EmptyLibPlaceholder("暂无下载任务") }
+                        } else {
+                            items(state.downloads, key = { it.id }) { task ->
+                                DownloadRow(
+                                    task = task,
+                                    speedBytes = state.liveSpeeds[task.id] ?: 0L,
+                                    onToggle = { viewModel.toggleDownloadTask(task) },
+                                    onOpen = { onOpenDetail(task.infoHash, task.magnetUri) },
+                                    onDelete = { viewModel.deleteDownloadTask(task.id) },
                                 )
                             }
                         }
                     }
                 }
-            }
 
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) { page ->
-                when (page) {
-                    0 -> {
-                        // Cloud-Drive VFS Tab
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            // Breadcrumb bar
-                            LazyRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                item {
+                else -> {
+                    // Browse History Tab (0ms local cache, NO fake xx:xx playback progress!)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomPad),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (state.browseHistory.isNotEmpty()) {
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Text(
-                                        text = "云盘",
-                                        color = if (state.breadcrumbs.isEmpty()) colors.inkPrimary else colors.inkMuted,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (state.breadcrumbs.isEmpty()) FontWeight.SemiBold else FontWeight.Medium,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable { viewModel.enterFolder(null) }
-                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                        text = if (historyMultiSelect) "已选 ${selectedHistoryHashes.size} 项" else "共 ${state.browseHistory.size} 条浏览记录",
+                                        color = colors.inkMuted,
+                                        style = MaterialTheme.typography.bodySmall.tnum(),
                                     )
-                                }
-                                itemsIndexed(state.breadcrumbs, key = { _, b -> b.id }) { idx, crumb ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            Icons.Rounded.ChevronRight,
-                                            null,
-                                            tint = colors.inkMuted,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        val isCurrent = idx == state.breadcrumbs.lastIndex
-                                        Text(
-                                            text = crumb.name,
-                                            color = if (isCurrent) colors.inkPrimary else colors.inkMuted,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .clickable { viewModel.enterFolder(crumb.id) }
-                                                .padding(horizontal = 6.dp, vertical = 3.dp),
-                                        )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (historyMultiSelect) {
+                                            Text(
+                                                text = "删除",
+                                                color = MagnetSemanticColors.error(colors.isDark),
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.clickable {
+                                                    viewModel.deleteHistoryBatch(selectedHistoryHashes.toList())
+                                                    selectedHistoryHashes.clear()
+                                                    historyMultiSelect = false
+                                                },
+                                            )
+                                            Text(
+                                                text = "取消",
+                                                color = colors.inkSecondary,
+                                                fontSize = 12.5.sp,
+                                                modifier = Modifier.clickable {
+                                                    selectedHistoryHashes.clear()
+                                                    historyMultiSelect = false
+                                                },
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "管理",
+                                                color = colors.inkSecondary,
+                                                fontSize = 12.5.sp,
+                                                modifier = Modifier.clickable { historyMultiSelect = true },
+                                            )
+                                            Text(
+                                                text = "清空",
+                                                color = colors.inkMuted,
+                                                fontSize = 12.5.sp,
+                                                modifier = Modifier.clickable {
+                                                    viewModel.clearAllHistory()
+                                                    Toast.makeText(context, "已清空浏览历史", Toast.LENGTH_SHORT).show()
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
 
-                            val children = state.vfsChildren
-                            if (children.isEmpty()) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize().padding(bottom = 100.dp),
-                                    contentAlignment = Alignment.Center,
+                        if (state.browseHistory.isEmpty()) {
+                            item { EmptyLibPlaceholder("暂无浏览历史") }
+                        } else {
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(colors.bgSurface)
+                                        .border(0.5.dp, colors.hairline, RoundedCornerShape(20.dp)),
                                 ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        MagnetFolderIcon(size = MagnetFolderIconSize.LG)
-                                        Spacer(Modifier.height(12.dp))
-                                        Text("文件夹为空", color = colors.inkMuted, fontSize = 13.5.sp)
-                                        Text(
-                                            "可在磁力详情页点击「保存到云盘」",
-                                            color = colors.inkMuted,
-                                            fontSize = 11.5.sp,
-                                            modifier = Modifier.padding(top = 4.dp),
-                                        )
-                                    }
-                                }
-                            } else if (state.fileLayoutMode == FileLayoutMode.GRID) {
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(2),
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 116.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                                ) {
-                                    items(children, key = { it.id }) { node ->
-                                        val childCount = state.vfsChildCounts[node.id] ?: 0
-                                        VfsGridCard(
-                                            node = node,
-                                            childCount = childCount,
+                                    state.browseHistory.forEachIndexed { idx, entry ->
+                                        if (idx > 0) {
+                                            Box(Modifier.fillMaxWidth().padding(start = 88.dp).height(0.5.dp).background(colors.hairline))
+                                        }
+                                        val checked = entry.infoHash in selectedHistoryHashes
+                                        BrowseHistoryRow(
+                                            entry = entry,
+                                            nsfwBlur = state.nsfwBlur,
+                                            multiSelect = historyMultiSelect,
+                                            checked = checked,
                                             onClick = {
-                                                handleVfsNodeClick(node, viewModel, onOpenPlayer, onOpenDetail)
+                                                if (historyMultiSelect) {
+                                                    if (checked) selectedHistoryHashes.remove(entry.infoHash)
+                                                    else selectedHistoryHashes.add(entry.infoHash)
+                                                } else {
+                                                    onOpenDetail(entry.infoHash, entry.magnetUri)
+                                                }
                                             },
                                             onLongClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                actionNode = node
+                                                historyMultiSelect = true
+                                                if (!checked) selectedHistoryHashes.add(entry.infoHash)
                                             },
+                                            onDelete = { viewModel.deleteHistoryItem(entry.infoHash) },
                                         )
-                                    }
-                                }
-                            } else {
-                                val isCompact = state.fileLayoutMode == FileLayoutMode.COMPACT
-                                val thumbHeight = when (state.thumbnailSize) {
-                                    ThumbnailSize.SMALL -> 44.dp
-                                    ThumbnailSize.MEDIUM -> 58.dp
-                                    ThumbnailSize.LARGE -> 76.dp
-                                }
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 116.dp),
-                                ) {
-                                    itemsIndexed(children, key = { _, n -> n.id }) { idx, node ->
-                                        val childCount = state.vfsChildCounts[node.id] ?: 0
-                                        if (idx > 0) {
-                                            Box(
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(start = if (isCompact) 48.dp else 92.dp)
-                                                    .height(0.5.dp)
-                                                    .background(colors.hairline),
-                                            )
-                                        }
-                                        VfsListRow(
-                                            node = node,
-                                            childCount = childCount,
-                                            isCompact = isCompact,
-                                            thumbHeight = thumbHeight,
-                                            onClick = {
-                                                handleVfsNodeClick(node, viewModel, onOpenPlayer, onOpenDetail)
-                                            },
-                                            onMoreClick = { actionNode = node },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    1 -> {
-                        // Downloads Tab
-                        val downloads = state.downloads
-                        if (downloads.isEmpty()) {
-                            EmptyLibraryHint("暂无下载任务")
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 116.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                item {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                        horizontalArrangement = Arrangement.End,
-                                    ) {
-                                        val hasActive = downloads.any { it.status == DownloadStatus.DOWNLOADING.name }
-                                        Text(
-                                            text = if (hasActive) "全部暂停" else "全部继续",
-                                            color = colors.inkSecondary,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .clickable(onClick = viewModel::toggleAllDownloads)
-                                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                                        )
-                                    }
-                                }
-                                items(downloads, key = { it.id }) { task ->
-                                    DownloadTaskCard(
-                                        task = task,
-                                        speedBytesPerSec = state.liveSpeeds[task.id] ?: 0L,
-                                        onToggle = { viewModel.toggleDownloadTask(task) },
-                                        onOpenDetail = {
-                                            onOpenDetail(task.infoHash, task.magnetUri)
-                                        },
-                                        onMoreClick = { actionTask = task },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    2 -> {
-                        // Playback History Tab
-                        val history = state.history
-                        if (history.isEmpty()) {
-                            EmptyLibraryHint("暂无播放记录")
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 116.dp),
-                            ) {
-                                itemsIndexed(history, key = { _, h -> h.infoHash }) { idx, pb ->
-                                    if (idx > 0) {
-                                        Box(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 16.dp)
-                                                .height(0.5.dp)
-                                                .background(colors.hairline),
-                                        )
-                                    }
-                                    val pct = if (pb.durationMs > 0L) {
-                                        ((pb.positionMs * 100L) / pb.durationMs).toInt().coerceIn(0, 100)
-                                    } else 0
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onOpenPlayer(pb.infoHash, pb.fileIndex) }
-                                            .padding(horizontal = 4.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                            Text(
-                                                text = pb.fileName.ifBlank { pb.infoHash },
-                                                color = colors.inkPrimary,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = "已看 $pct%",
-                                                color = colors.inkMuted,
-                                                style = MaterialTheme.typography.labelMedium.tnum(),
-                                                modifier = Modifier.padding(top = 3.dp),
-                                            )
-                                        }
-                                        OpticalChevronRight(tint = colors.inkMuted)
                                     }
                                 }
                             }
@@ -468,204 +611,116 @@ fun LibraryScreen(
                 }
             }
         }
+    }
 
-        // VFS Node Action Sheet (long-press on grid / more on list)
-        MagnetGlassBottomSheet(visible = actionNode != null, onDismissRequest = { actionNode = null }) {
-            val node = actionNode
-            if (node != null) {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-                    Text(
-                        text = node.name,
-                        color = colors.inkPrimary,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(bottom = 10.dp),
+    // Manage Tags Sheet (Add + Delete)
+    MagnetGlassBottomSheet(visible = showManageTagsSheet, onDismissRequest = { showManageTagsSheet = false }) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("管理标签", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.bgRecessed)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (newTagDraft.isEmpty()) {
+                        Text("输入新标签名称", color = colors.inkMuted, fontSize = 13.sp)
+                    }
+                    BasicTextField(
+                        value = newTagDraft,
+                        onValueChange = { newTagDraft = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.inkPrimary),
+                        cursorBrush = SolidColor(colors.inkPrimary),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    SheetActionItem(Icons.Rounded.Edit, "重命名") {
-                        actionNode = null
-                        folderNameDraft = node.name
-                        renameTarget = node
-                    }
-                    SheetActionItem(Icons.AutoMirrored.Rounded.DriveFileMove, "移动到…") {
-                        actionNode = null
-                        moveTarget = node
-                    }
-                    if (!node.isFolder && node.infoHash.isNotBlank()) {
-                        SheetActionItem(Icons.Rounded.Info, "查看磁力详情") {
-                            actionNode = null
-                            onOpenDetail(node.infoHash, node.magnetUri)
+                }
+                Box(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.actionBg)
+                        .clickable {
+                            if (newTagDraft.isNotBlank()) {
+                                viewModel.addFavoriteTag(newTagDraft)
+                                newTagDraft = ""
+                            }
                         }
-                    }
-                    SheetActionItem(
-                        icon = Icons.Rounded.DeleteOutline,
-                        label = "删除",
-                        tint = MagnetSemanticColors.error(colors.isDark),
-                    ) {
-                        actionNode = null
-                        viewModel.deleteNodeRecursive(node)
-                        Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("添加", color = colors.actionFg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (state.favoriteTags.isEmpty()) {
+                Text("暂无自定义标签", color = colors.inkMuted, fontSize = 12.5.sp, modifier = Modifier.padding(vertical = 10.dp))
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.sheetCardBg),
+                ) {
+                    state.favoriteTags.forEachIndexed { i, tag ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.hairline))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(tag.name, color = colors.inkPrimary, fontSize = 14.sp)
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "删除标签",
+                                tint = MagnetSemanticColors.error(colors.isDark),
+                                modifier = Modifier.size(18.dp).clickable { viewModel.deleteFavoriteTag(tag.name) },
+                            )
+                        }
                     }
                 }
             }
         }
+    }
 
-        // Create Folder Sheet
-        MagnetGlassBottomSheet(visible = showCreateFolderSheet, onDismissRequest = { showCreateFolderSheet = false }) {
-            FolderNameSheetContent(
-                title = "新建文件夹",
-                initialValue = folderNameDraft,
-                onValueChange = { folderNameDraft = it },
-                confirmLabel = "创建",
-                onConfirm = {
-                    viewModel.createFolder(folderNameDraft)
-                    showCreateFolderSheet = false
-                },
-                onCancel = { showCreateFolderSheet = false },
-            )
-        }
-
-        // Rename Sheet
-        MagnetGlassBottomSheet(visible = renameTarget != null, onDismissRequest = { renameTarget = null }) {
-            val target = renameTarget
-            if (target != null) {
-                FolderNameSheetContent(
-                    title = "重命名",
-                    initialValue = folderNameDraft,
-                    onValueChange = { folderNameDraft = it },
-                    confirmLabel = "保存",
-                    onConfirm = {
-                        viewModel.renameNode(target.id, folderNameDraft)
-                        renameTarget = null
-                    },
-                    onCancel = { renameTarget = null },
-                )
-            }
-        }
-
-        // Move Target Sheet
-        MagnetGlassBottomSheet(visible = moveTarget != null, onDismissRequest = { moveTarget = null }) {
-            val target = moveTarget
-            if (target != null) {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-                    Text(
-                        text = "移动到…",
-                        color = colors.inkPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(bottom = 10.dp),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                viewModel.moveNode(target.id, null)
-                                moveTarget = null
-                                Toast.makeText(context, "已移动到根目录", Toast.LENGTH_SHORT).show()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    // Edit Bookmark Tags Sheet
+    val targetBm = editTagsTarget
+    MagnetGlassBottomSheet(visible = targetBm != null, onDismissRequest = { editTagsTarget = null }) {
+        if (targetBm != null) {
+            val latestBm = state.favorites.firstOrNull { it.infoHash == targetBm.infoHash } ?: targetBm
+            val assigned = viewModel.parseTags(latestBm.tagsJson)
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("编辑标签", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (state.favoriteTags.isEmpty()) {
+                    Text("尚未创建标签，请先点击标签栏「管理」新建。", color = colors.inkMuted, fontSize = 13.sp)
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.sheetCardBg),
                     ) {
-                        MagnetFolderIcon(size = MagnetFolderIconSize.SM)
-                        Text("云盘根目录", color = colors.inkPrimary, fontSize = 14.sp)
-                    }
-                    state.vfsFolders
-                        .filter { it.id != target.id }
-                        .forEach { folder ->
+                        state.favoriteTags.forEachIndexed { i, tag ->
+                            if (i > 0) Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.hairline))
+                            val selected = tag.name in assigned
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        viewModel.moveNode(target.id, folder.id)
-                                        moveTarget = null
-                                        Toast.makeText(context, "已移动到 ${folder.name}", Toast.LENGTH_SHORT).show()
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                                    .clickable { viewModel.toggleBookmarkTag(latestBm.infoHash, tag.name) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                MagnetFolderIcon(size = MagnetFolderIconSize.SM)
-                                Text(folder.name, color = colors.inkPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(tag.name, color = colors.inkPrimary, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                                if (selected) Icon(Icons.Rounded.Check, null, tint = colors.inkPrimary, modifier = Modifier.size(17.dp))
                             }
                         }
-                }
-            }
-        }
-
-        // Layout Mode Switcher Sheet
-        MagnetGlassBottomSheet(visible = showLayoutSheet, onDismissRequest = { showLayoutSheet = false }) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text("文件排版", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        FileLayoutMode.THUMBNAIL to "详细列表",
-                        FileLayoutMode.GRID to "双列网格",
-                        FileLayoutMode.COMPACT to "紧凑列表",
-                    ).forEach { (mode, label) ->
-                        val active = state.fileLayoutMode == mode
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) colors.actionBg else colors.bgRecessed)
-                                .clickable { viewModel.setFileLayoutMode(mode) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(label, color = if (active) colors.actionFg else colors.inkPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-                if (state.fileLayoutMode == FileLayoutMode.THUMBNAIL) {
-                    Text("缩略图尺寸", color = colors.inkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            ThumbnailSize.SMALL to "小图",
-                            ThumbnailSize.MEDIUM to "中图",
-                            ThumbnailSize.LARGE to "大图",
-                        ).forEach { (size, label) ->
-                            val active = state.thumbnailSize == size
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (active) colors.actionBg else colors.bgRecessed)
-                                    .clickable { viewModel.setThumbnailSize(size) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(label, color = if (active) colors.actionFg else colors.inkPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Download Task Action Sheet
-        MagnetGlassBottomSheet(visible = actionTask != null, onDismissRequest = { actionTask = null }) {
-            val task = actionTask
-            if (task != null) {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-                    Text(task.title, color = colors.inkPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
-                    SheetActionItem(Icons.Rounded.Info, "查看磁力详情") {
-                        actionTask = null
-                        onOpenDetail(task.infoHash, task.magnetUri)
-                    }
-                    SheetActionItem(
-                        icon = Icons.Rounded.DeleteOutline,
-                        label = "删除任务",
-                        tint = MagnetSemanticColors.error(colors.isDark),
-                    ) {
-                        actionTask = null
-                        viewModel.deleteDownloadTask(task.id)
                     }
                 }
             }
@@ -673,377 +728,298 @@ fun LibraryScreen(
     }
 }
 
-private fun handleVfsNodeClick(
-    node: VfsNodeEntity,
-    viewModel: LibraryViewModel,
-    onOpenPlayer: (String, Int) -> Unit,
-    onOpenDetail: (String, String) -> Unit,
-) {
-    if (node.isFolder) {
-        viewModel.enterFolder(node.id)
-    } else if (node.mediaCategory == MediaCategory.VIDEO.name && node.infoHash.isNotBlank()) {
-        onOpenPlayer(node.infoHash, node.fileIndex.coerceAtLeast(0))
-    } else if (node.infoHash.isNotBlank()) {
-        onOpenDetail(node.infoHash, node.magnetUri)
-    }
-}
-
-/**
- * Grid card strictly obeying v15 spec + USER FEEDBACK:
- * - Folder: large redesigned 3D MagnetFolderIcon + "X 项" inside the top preview box;
- *   bottom area shows ONLY the centered folder name (NO duplicate "X 项", NO "···" row).
- * - File: thumbnail OR equal-size unified non-media placeholder box;
- *   bottom area shows centered filename + compact centered size.
- * - More actions triggered via long-press with haptic feedback.
- */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun VfsGridCard(
-    node: VfsNodeEntity,
-    childCount: Int,
+private fun FavoriteMasonryCard(
+    bm: BookmarkEntity,
+    tags: List<String>,
+    nsfwBlur: Boolean,
+    maxTitleLines: Int,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onEditTags: () -> Unit,
 ) {
     val colors = MagnetTheme.colors
+    val displaySize = InfoHashNormalizer.formatCleanSize("", bm.sizeBytes)
+    val meta = buildList {
+        if (bm.videoCount > 0) add("${bm.videoCount} 视频")
+        if (bm.imageCount > 0) add("${bm.imageCount} 图片")
+        if (isEmpty() && bm.fileCount > 0) add("${bm.fileCount} 文件")
+        if (bm.sourceName.isNotBlank()) add(bm.sourceName)
+    }.joinToString(" · ")
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .background(colors.bgSurface)
+            .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(4f / 3f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.bgSurface)
-                .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp)),
-            contentAlignment = Alignment.Center,
+                .aspectRatio(16f / 10f)
+                .background(colors.bgRecessed),
         ) {
-            if (node.isFolder) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MagnetFolderIcon(size = MagnetFolderIconSize.LG)
-                    Text(
-                        text = "$childCount 项",
-                        color = colors.inkMuted,
-                        style = MaterialTheme.typography.labelMedium.tnum(),
-                    )
-                }
-            } else if (!node.thumbnailUrl.isNullOrBlank() &&
-                (node.mediaCategory == MediaCategory.VIDEO.name || node.mediaCategory == MediaCategory.IMAGE.name)
-            ) {
+            if (!bm.coverUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = node.thumbnailUrl,
-                    contentDescription = node.name,
+                    model = bm.coverUrl,
+                    contentDescription = bm.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(18.dp) else Modifier),
                 )
-            } else {
-                // Equal-size unified placeholder box for non-media / thumbnail-less files
-                val ext = node.name.substringAfterLast('.', "").uppercase().take(5).ifBlank { "FILE" }
-                val icon = when (node.mediaCategory) {
-                    MediaCategory.VIDEO.name -> Icons.Rounded.VideoFile
-                    MediaCategory.IMAGE.name -> Icons.Rounded.Image
-                    MediaCategory.AUDIO.name -> Icons.Rounded.AudioFile
-                    MediaCategory.ARCHIVE.name -> Icons.Rounded.Archive
-                    else -> Icons.Rounded.Description
-                }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+            }
+            if (bm.resolution.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
-                    Icon(icon, null, tint = colors.inkMuted, modifier = Modifier.size(30.dp))
-                    Text(
-                        text = ext,
-                        color = colors.inkSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.6.sp,
-                    )
+                    Text(bm.resolution, color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (displaySize.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(displaySize, color = Color.White, style = MaterialTheme.typography.labelSmall.tnum(), fontSize = 10.sp)
                 }
             }
         }
-
-        // Centered name (USER FEEDBACK) — ZERO duplicate "X 项", ZERO "···" button
-        Text(
-            text = node.name,
-            color = colors.inkPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, start = 4.dp, end = 4.dp),
-        )
-        if (!node.isFolder && node.sizeBytes > 0L) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(
-                text = formatVfsBytes(node.sizeBytes),
-                color = colors.inkMuted,
-                style = MaterialTheme.typography.labelMedium.tnum(),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                text = bm.title,
+                color = colors.inkPrimary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 17.sp,
+                maxLines = if (maxTitleLines > 0) maxTitleLines else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
             )
+            // Inline tag edit button at the right end of meta row (zero wasted bottom row!)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (meta.isNotBlank()) {
+                        Text(meta, color = colors.inkMuted, style = MaterialTheme.typography.labelSmall.tnum(), fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (tags.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 3.dp)) {
+                            tags.take(2).forEach { t ->
+                                Box(modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(colors.bgRecessed).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                                    Text(t, color = colors.inkSecondary, fontSize = 9.5.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(colors.bgRecessed)
+                        .clickable(onClick = onEditTags),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.LocalOffer, "编辑标签", tint = colors.inkMuted, modifier = Modifier.size(12.dp))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun VfsListRow(
-    node: VfsNodeEntity,
-    childCount: Int,
-    isCompact: Boolean,
-    thumbHeight: androidx.compose.ui.unit.Dp,
+private fun FavoriteListRow(
+    bm: BookmarkEntity,
+    tags: List<String>,
+    nsfwBlur: Boolean,
     onClick: () -> Unit,
-    onMoreClick: () -> Unit,
+    onEditTags: () -> Unit,
 ) {
     val colors = MagnetTheme.colors
+    val displaySize = InfoHashNormalizer.formatCleanSize("", bm.sizeBytes)
+    val meta = buildList {
+        if (displaySize.isNotBlank()) add(displaySize)
+        if (bm.videoCount > 0) add("${bm.videoCount} 视频")
+        if (bm.imageCount > 0) add("${bm.imageCount} 图片")
+        if (bm.sourceName.isNotBlank()) add(bm.sourceName)
+    }.joinToString(" · ")
+
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = if (isCompact) 10.dp else 10.dp, horizontal = 4.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (isCompact) {
-            if (node.isFolder) {
-                MagnetFolderIcon(size = MagnetFolderIconSize.SM)
-            } else {
-                Icon(
-                    imageVector = when (node.mediaCategory) {
-                        MediaCategory.VIDEO.name -> Icons.Rounded.VideoFile
-                        MediaCategory.IMAGE.name -> Icons.Rounded.Image
-                        MediaCategory.AUDIO.name -> Icons.Rounded.AudioFile
-                        else -> Icons.Rounded.Description
-                    },
-                    contentDescription = null,
-                    tint = colors.inkMuted,
-                    modifier = Modifier.size(22.dp),
+        Box(modifier = Modifier.size(width = 64.dp, height = 46.dp).clip(RoundedCornerShape(10.dp)).background(colors.bgRecessed)) {
+            if (!bm.coverUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = bm.coverUrl,
+                    contentDescription = bm.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(14.dp) else Modifier),
                 )
             }
-        } else {
-            val thumbWidth = thumbHeight * 4f / 3f
-            Box(
-                modifier = Modifier
-                    .size(width = thumbWidth, height = thumbHeight)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.bgSurface)
-                    .border(0.5.dp, colors.hairline, RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (node.isFolder) {
-                    MagnetFolderIcon(size = MagnetFolderIconSize.MD)
-                } else if (!node.thumbnailUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = node.thumbnailUrl,
-                        contentDescription = node.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    val ext = node.name.substringAfterLast('.', "").uppercase().take(4).ifBlank { "FILE" }
-                    Text(ext, color = colors.inkMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+            if (bm.resolution.isNotBlank()) {
+                Box(
+                    modifier = Modifier.align(Alignment.TopStart).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 4.dp, vertical = 1.dp),
+                ) {
+                    Text(bm.resolution, color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = node.name,
-                color = colors.inkPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = if (isCompact) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = if (node.isFolder) {
-                "$childCount 项"
-            } else {
-                formatVfsBytes(node.sizeBytes)
+            Text(bm.title, color = colors.inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotBlank()) {
+                Text(meta, color = colors.inkMuted, style = MaterialTheme.typography.labelSmall.tnum(), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
-            Text(
-                text = meta,
-                color = colors.inkMuted,
-                style = MaterialTheme.typography.labelMedium.tnum(),
-                modifier = Modifier.padding(top = 2.dp),
-            )
+            if (tags.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 3.dp)) {
+                    tags.take(3).forEach { t ->
+                        Box(modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(colors.bgRecessed).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                            Text(t, color = colors.inkSecondary, fontSize = 9.5.sp)
+                        }
+                    }
+                }
+            }
         }
-
         Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onMoreClick),
+            modifier = Modifier.size(30.dp).clip(CircleShape).background(colors.bgRecessed).clickable(onClick = onEditTags),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.MoreVert, "更多", tint = colors.inkMuted, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.LocalOffer, "编辑标签", tint = colors.inkMuted, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BrowseHistoryRow(
+    entry: BrowseHistoryEntity,
+    nsfwBlur: Boolean,
+    multiSelect: Boolean,
+    checked: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    val size = entry.sizeText.ifBlank { InfoHashNormalizer.formatCleanSize("", entry.sizeBytes) }
+    val meta = buildList {
+        if (size.isNotBlank()) add(size)
+        if (entry.videoCount > 0) add("${entry.videoCount} 视频")
+        if (entry.imageCount > 0) add("${entry.imageCount} 图片")
+        if (entry.sourceName.isNotBlank()) add(entry.sourceName)
+    }.joinToString(" · ")
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (multiSelect) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(if (checked) colors.actionBg else Color.Transparent)
+                    .border(1.2.dp, if (checked) colors.actionBg else colors.inkMuted, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) Icon(Icons.Rounded.Check, null, tint = colors.actionFg, modifier = Modifier.size(13.dp))
+            }
+        }
+        Box(modifier = Modifier.size(width = 64.dp, height = 46.dp).clip(RoundedCornerShape(10.dp)).background(colors.bgRecessed)) {
+            if (!entry.coverUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = entry.coverUrl,
+                    contentDescription = entry.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(14.dp) else Modifier),
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(entry.title, color = colors.inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotBlank()) {
+                Text(meta, color = colors.inkMuted, style = MaterialTheme.typography.labelSmall.tnum(), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        if (!multiSelect) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "删除",
+                tint = colors.inkMuted,
+                modifier = Modifier.size(17.dp).clickable(onClick = onDelete),
+            )
         }
     }
 }
 
 @Composable
-private fun DownloadTaskCard(
+private fun DownloadRow(
     task: DownloadTaskEntity,
-    speedBytesPerSec: Long,
+    speedBytes: Long,
     onToggle: () -> Unit,
-    onOpenDetail: () -> Unit,
-    onMoreClick: () -> Unit,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val colors = MagnetTheme.colors
-    val progress = if (task.totalBytes > 0L) (task.downloadedBytes.toFloat() / task.totalBytes).coerceIn(0f, 1f) else 0f
-    val isDownloading = task.status == DownloadStatus.DOWNLOADING.name
+    val pct = if (task.totalBytes > 0L) (task.downloadedBytes.toFloat() / task.totalBytes).coerceIn(0f, 1f) else 0f
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(colors.bgSurface)
-            .border(0.5.dp, colors.hairline, RoundedCornerShape(18.dp))
-            .clickable(onClick = onOpenDetail)
+            .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpen)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(task.title, color = colors.inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${(pct * 100).toInt()}% · ${speedBytes / 1024} KB/s",
+                color = colors.inkMuted,
+                style = MaterialTheme.typography.labelSmall.tnum(),
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
         Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(colors.bgRecessed)
-                .clickable(onClick = onToggle),
+            modifier = Modifier.size(32.dp).clip(CircleShape).background(colors.bgRecessed).clickable(onClick = onToggle),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (isDownloading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (isDownloading) "暂停" else "继续",
+                if (task.status == DownloadStatus.DOWNLOADING.name) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                null,
                 tint = colors.inkPrimary,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(task.title, color = colors.inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(colors.bgRecessed)) {
-                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(colors.inkPrimary))
-            }
-            Text(
-                text = if (isDownloading && speedBytesPerSec > 0L) {
-                    "${formatVfsBytes(speedBytesPerSec)}/s · ${(progress * 100).toInt()}%"
-                } else {
-                    "${formatVfsBytes(task.downloadedBytes)} / ${formatVfsBytes(task.totalBytes)}"
-                },
-                color = colors.inkMuted,
-                style = MaterialTheme.typography.labelMedium.tnum(),
-            )
-        }
-        Icon(Icons.Rounded.MoreVert, "更多", tint = colors.inkMuted, modifier = Modifier.size(18.dp).clickable(onClick = onMoreClick))
+        Icon(Icons.Rounded.DeleteOutline, "删除", tint = colors.inkMuted, modifier = Modifier.size(18.dp).clickable(onClick = onDelete))
     }
 }
 
 @Composable
-private fun EmptyLibraryHint(text: String) {
-    Box(Modifier.fillMaxSize().padding(bottom = 100.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = MagnetTheme.colors.inkMuted, fontSize = 13.5.sp)
-    }
-}
-
-@Composable
-private fun SheetActionItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    tint: Color = MagnetTheme.colors.inkSecondary,
-    onClick: () -> Unit,
-) {
-    val isError = tint == MagnetSemanticColors.error(MagnetTheme.colors.isDark)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
-        Text(label, color = if (isError) tint else MagnetTheme.colors.inkPrimary, fontSize = 14.sp)
-    }
-}
-
-@Composable
-private fun FolderNameSheetContent(
-    title: String,
-    initialValue: String,
-    onValueChange: (String) -> Unit,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit,
-) {
+private fun EmptyLibPlaceholder(text: String) {
     val colors = MagnetTheme.colors
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 56.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(title, color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(42.dp)
-                .clip(CircleShape)
-                .background(colors.bgRecessed)
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (initialValue.isEmpty()) {
-                Text("输入文件夹名称", color = colors.inkMuted, fontSize = 13.5.sp)
-            }
-            BasicTextField(
-                value = initialValue,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.inkPrimary, fontSize = 13.5.sp),
-                cursorBrush = SolidColor(colors.inkPrimary),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(40.dp)
-                    .clip(CircleShape)
-                    .background(colors.bgRecessed)
-                    .clickable(onClick = onCancel),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("取消", color = colors.inkSecondary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(40.dp)
-                    .clip(CircleShape)
-                    .background(colors.actionBg)
-                    .clickable(enabled = initialValue.isNotBlank(), onClick = onConfirm),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(confirmLabel, color = colors.actionFg, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
-private fun formatVfsBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val kb = 1024.0
-    val mb = kb * 1024.0
-    val gb = mb * 1024.0
-    return when {
-        bytes >= gb -> "%.2f GB".format(bytes / gb)
-        bytes >= mb -> "%.1f MB".format(bytes / mb)
-        bytes >= kb -> "%.0f KB".format(bytes / kb)
-        else -> "$bytes B"
+        Text(text, color = colors.inkMuted, fontSize = 13.5.sp)
     }
 }

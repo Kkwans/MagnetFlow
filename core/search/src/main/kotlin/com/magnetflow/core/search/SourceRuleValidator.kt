@@ -18,22 +18,26 @@ object SourceRuleValidator {
         pattern = """^[A-Za-z0-9\s]{2,20}\s*>\s*[A-Za-z0-9\s]{2,24}$""",
     )
 
-    fun isValidSource(source: SearchSourceV2): Boolean {
-        val template = source.request.searchUrlTemplate.trim()
-        if (template.isEmpty()) return false
-        val hasKeywordPlaceholder = template.contains("[keyword]") || template.contains("{keyword}")
-        if (!hasKeywordPlaceholder) return false
-        val hasValidScheme = template.startsWith("http://", ignoreCase = true) ||
-            template.startsWith("https://", ignoreCase = true)
-        if (!hasValidScheme) return false
-        if (source.parser.list.item.isBlank()) return false
-        return true
-    }
+    fun isValidSource(source: SearchSourceV2): Boolean = validationError(source) == null
 
     fun validationError(source: SearchSourceV2): String? {
         val template = source.request.searchUrlTemplate.trim()
         if (template.isEmpty()) return "搜索 URL 模板为空"
-        if (!template.contains("[keyword]") && !template.contains("{keyword}")) {
+        val body = source.request.jsonBodyTemplate
+        val formValues = source.request.formBodyTemplate.values
+        val hasPlaceholder = listOf(
+            "[keyword]",
+            "{keyword}",
+            "{kw}",
+            "{kw_pct20}",
+            "{kw_b64}",
+            "[keyword_b64]",
+        ).any { ph ->
+            template.contains(ph) || body.contains(ph) || formValues.any { it.contains(ph) }
+        }
+        val isFeedApi = source.id == "api_eztv" ||
+            (source.protocol == com.magnetflow.core.model.ProtocolType.JSON_API && template.contains("get-torrents"))
+        if (!hasPlaceholder && !isFeedApi) {
             return "URL 模板缺少 [keyword] 占位符"
         }
         if (!template.startsWith("http://", ignoreCase = true) &&
@@ -41,7 +45,9 @@ object SourceRuleValidator {
         ) {
             return "URL 模板缺少 http/https 协议头"
         }
-        if (source.parser.list.item.isBlank()) return "列表解析规则为空"
+        if (source.protocol == com.magnetflow.core.model.ProtocolType.HTML_DECLARATIVE && source.parser.list.item.isBlank()) {
+            return "列表解析规则为空"
+        }
         return null
     }
 

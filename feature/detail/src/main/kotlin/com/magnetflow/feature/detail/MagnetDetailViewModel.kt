@@ -3,10 +3,14 @@ package com.magnetflow.feature.detail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.magnetflow.core.database.dao.BookmarkDao
+import com.magnetflow.core.database.dao.BrowseHistoryDao
 import com.magnetflow.core.database.dao.PlaybackHistoryDao
 import com.magnetflow.core.database.dao.VfsNodeDao
 import com.magnetflow.core.database.entity.BookmarkEntity
+import com.magnetflow.core.database.entity.BrowseHistoryEntity
 import com.magnetflow.core.database.entity.VfsNodeEntity
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.metadata.AdFileFilterEngine
 import com.magnetflow.core.metadata.DetailFileBucket
@@ -44,6 +48,12 @@ data class MagnetDetailUiState(
     val isBookmarked: Boolean = false,
     val adFilterEnabled: Boolean = true,
     val nsfwBlur: Boolean = false,
+    val experimentalOnlinePlay: Boolean = false,
+    val experimentalDownload: Boolean = false,
+    val experimentalCloudDrive: Boolean = false,
+    val defaultExternalApp: String = "",
+    val spriteFrameCount: Int = 9,
+    val sourceName: String = "",
     val detailBrowseMode: DetailBrowseMode = DetailBrowseMode.FOLDER_TREE,
     val fileLayoutMode: FileLayoutMode = FileLayoutMode.THUMBNAIL,
     val thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM,
@@ -85,6 +95,7 @@ private data class DetailLocalState(
     val restoredFileIndices: Set<Int> = emptySet(),
     val showHiddenJunkDrawer: Boolean = false,
     val isBookmarked: Boolean = false,
+    val sourceName: String = "",
     val watchedPctByFile: Map<Int, Int> = emptyMap(),
 )
 
@@ -92,6 +103,7 @@ private data class DetailLocalState(
 class MagnetDetailViewModel @Inject constructor(
     private val metadataOrchestrator: MetadataOrchestrator,
     private val bookmarkDao: BookmarkDao,
+    private val browseHistoryDao: BrowseHistoryDao,
     private val vfsNodeDao: VfsNodeDao,
     private val playbackHistoryDao: PlaybackHistoryDao,
     private val preferencesRepository: AppPreferencesRepository,
@@ -99,6 +111,7 @@ class MagnetDetailViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(DetailLocalState())
+    private val json = Json { ignoreUnknownKeys = true }
     private var loadedHash: String? = null
 
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
@@ -188,6 +201,12 @@ class MagnetDetailViewModel @Inject constructor(
             isBookmarked = local.isBookmarked,
             adFilterEnabled = prefs.adFilterEnabled,
             nsfwBlur = prefs.nsfwBlur,
+            experimentalOnlinePlay = prefs.experimentalOnlinePlay,
+            experimentalDownload = prefs.experimentalDownload,
+            experimentalCloudDrive = prefs.experimentalCloudDrive,
+            defaultExternalApp = prefs.defaultExternalApp,
+            spriteFrameCount = prefs.spriteFrameCount,
+            sourceName = local.sourceName,
             detailBrowseMode = prefs.detailBrowseMode,
             fileLayoutMode = prefs.fileLayoutMode,
             thumbnailSize = prefs.thumbnailSize,
@@ -214,6 +233,18 @@ class MagnetDetailViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = MagnetDetailUiState(),
     )
+
+    fun setDefaultExternalApp(appId: String) {
+        viewModelScope.launch(exceptionHandler) {
+            preferencesRepository.setDefaultExternalApp(appId)
+        }
+    }
+
+    fun setSpriteFrameCount(count: Int) {
+        viewModelScope.launch(exceptionHandler) {
+            preferencesRepository.setSpriteFrameCount(count)
+        }
+    }
 
     fun recordInternalCopy() {
         val state = localState.value
@@ -372,6 +403,7 @@ class MagnetDetailViewModel @Inject constructor(
             it.copy(
                 infoHash = hash,
                 magnetUri = uri,
+                sourceName = payload?.sourceName.orEmpty().ifBlank { it.sourceName },
                 metadata = it.metadata ?: seedMeta,
                 isLoading = it.metadata == null && seedMeta == null,
                 isLoadingFileTree = true,
@@ -379,6 +411,10 @@ class MagnetDetailViewModel @Inject constructor(
                 fileTreeError = null,
                 errorMessage = null,
             )
+        }
+
+        if (seedMeta != null) {
+            recordBrowseHistory(hash, uri, seedMeta, payload.sourceName)
         }
 
         viewModelScope.launch(exceptionHandler) {
@@ -395,21 +431,51 @@ class MagnetDetailViewModel @Inject constructor(
         }
         viewModelScope.launch(exceptionHandler) {
             metadataOrchestrator.resolveProgressive(hash, uri, requireFileTree = true).collect { progress ->
+                val latestMeta = progress.metadata ?: localState.value.metadata
                 localState.update {
                     it.copy(
-                        metadata = progress.metadata ?: it.metadata,
-                        isLoading = progress.metadata == null && progress.isLoadingFileTree,
+                        metadata = latestMeta,
+                        isLoading = latestMeta == null && progress.isLoadingFileTree,
                         isLoadingFileTree = progress.isLoadingFileTree,
                         stageMessage = progress.stageMessage,
                         fileTreeError = progress.fileTreeError,
-                        errorMessage = if (progress.metadata == null && !progress.isLoadingFileTree) {
+                        errorMessage = if (latestMeta == null && !progress.isLoadingFileTree) {
                             progress.fileTreeError ?: "无法解析种子元数据（可能暂无做种节点）"
                         } else {
                             null
                         },
                     )
                 }
+                if (progress.metadata != null) {
+                    recordBrowseHistory(hash, uri, progress.metadata!!, localState.value.sourceName)
+                }
             }
+        }
+    }
+
+    private fun recordBrowseHistory(hash: String, uri: String, meta: TorrentMetadata, sourceName: String) {
+        viewModelScope.launch(exceptionHandler) {
+            val vCount = meta.files.count { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.VIDEO }
+            val iCount = meta.files.count { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.IMAGE }
+            val res = Regex("""(2160p|4k|1080p|720p)""", RegexOption.IGNORE_CASE)
+                .find(meta.title)?.value?.uppercase()?.replace("2160P", "4K").orEmpty()
+            browseHistoryDao.upsert(
+                BrowseHistoryEntity(
+                    infoHash = hash,
+                    title = meta.title.ifBlank { hash },
+                    magnetUri = uri,
+                    sizeBytes = meta.totalSizeBytes,
+                    sizeText = formatFileSize(meta.totalSizeBytes),
+                    sourceName = sourceName.ifBlank { "磁力资源" },
+                    coverUrl = meta.previewUrls.firstOrNull(),
+                    previewUrlsJson = json.encodeToString(meta.previewUrls),
+                    fileCount = meta.fileCount.takeIf { it > 0 } ?: meta.files.size,
+                    videoCount = vCount,
+                    imageCount = iCount,
+                    resolution = res,
+                    viewedAt = System.currentTimeMillis(),
+                ),
+            )
         }
     }
 
@@ -421,15 +487,24 @@ class MagnetDetailViewModel @Inject constructor(
             if (state.isBookmarked) {
                 bookmarkDao.deleteByHash(hash)
             } else {
+                val meta = state.metadata
+                val vCount = meta?.files?.count { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.VIDEO } ?: 0
+                val iCount = meta?.files?.count { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.IMAGE } ?: 0
+                val res = Regex("""(2160p|4k|1080p|720p)""", RegexOption.IGNORE_CASE)
+                    .find(meta?.title.orEmpty())?.value?.uppercase()?.replace("2160P", "4K").orEmpty()
                 bookmarkDao.upsert(
                     BookmarkEntity(
                         infoHash = hash,
                         collectionId = null,
-                        title = state.metadata?.title ?: hash,
+                        title = meta?.title ?: hash,
                         magnetUri = state.magnetUri,
-                        sizeBytes = state.metadata?.totalSizeBytes ?: 0L,
-                        sourceName = "磁力详情",
-                        coverUrl = state.metadata?.previewUrls?.firstOrNull(),
+                        sizeBytes = meta?.totalSizeBytes ?: 0L,
+                        sourceName = state.sourceName.ifBlank { "磁力详情" },
+                        coverUrl = meta?.previewUrls?.firstOrNull(),
+                        videoCount = vCount,
+                        imageCount = iCount,
+                        fileCount = meta?.fileCount?.takeIf { it > 0 } ?: (meta?.files?.size ?: 0),
+                        resolution = res,
                         createdAt = System.currentTimeMillis(),
                     ),
                 )

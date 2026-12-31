@@ -10,6 +10,11 @@ data class RawParsedItem(
     val dateText: String = "",
     val detailUrl: String? = null,
     val magnetOrHash: String? = null,
+    val seeders: Int = 0,
+    val leechers: Int = 0,
+    val previewUrl: String? = null,
+    val fileCount: Int? = null,
+    val subSource: String = "",
 )
 
 interface RuleParser {
@@ -22,10 +27,12 @@ class RuleParserFactory @Inject constructor(
     private val xpathRuleParser: XPathRuleParser,
     private val cssRuleParser: CssRuleParser,
     private val jsonRuleParser: JsonRuleParser,
+    private val rssXmlRuleParser: RssXmlRuleParser,
 ) {
     fun forEngine(engine: String): RuleParser = when (engine.trim().lowercase()) {
         "css" -> cssRuleParser
         "json" -> jsonRuleParser
+        "rss", "xml", "rss_xml" -> rssXmlRuleParser
         else -> xpathRuleParser
     }
 }

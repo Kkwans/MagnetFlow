@@ -3,12 +3,14 @@ package com.magnetflow.feature.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.magnetflow.core.database.dao.BookmarkDao
+import com.magnetflow.core.database.dao.BrowseHistoryDao
 import com.magnetflow.core.database.dao.DownloadTaskDao
-import com.magnetflow.core.database.dao.PlaybackHistoryDao
+import com.magnetflow.core.database.dao.FavoriteTagDao
 import com.magnetflow.core.database.dao.VfsNodeDao
 import com.magnetflow.core.database.entity.BookmarkEntity
+import com.magnetflow.core.database.entity.BrowseHistoryEntity
 import com.magnetflow.core.database.entity.DownloadTaskEntity
-import com.magnetflow.core.database.entity.PlaybackHistoryEntity
+import com.magnetflow.core.database.entity.FavoriteTagEntity
 import com.magnetflow.core.database.entity.VfsNodeEntity
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.model.DownloadStatus
@@ -22,9 +24,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 
 data class LibraryUiState(
+    val experimentalCloudDrive: Boolean = false,
+    val experimentalDownload: Boolean = false,
+    val showLibraryTabCounts: Boolean = false,
+    val nsfwBlur: Boolean = false,
+    val masonryTitleLines: Int = 0,
     val vfsAllNodes: List<VfsNodeEntity> = emptyList(),
     val vfsChildren: List<VfsNodeEntity> = emptyList(),
     val vfsChildCounts: Map<Long, Int> = emptyMap(),
@@ -35,30 +44,33 @@ data class LibraryUiState(
     val fileLayoutMode: FileLayoutMode = FileLayoutMode.THUMBNAIL,
     val thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM,
     val favorites: List<BookmarkEntity> = emptyList(),
+    val favoriteTags: List<FavoriteTagEntity> = emptyList(),
     val downloads: List<DownloadTaskEntity> = emptyList(),
     val liveSpeeds: Map<String, Long> = emptyMap(),
-    val history: List<PlaybackHistoryEntity> = emptyList(),
+    val browseHistory: List<BrowseHistoryEntity> = emptyList(),
 )
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val vfsNodeDao: VfsNodeDao,
     private val bookmarkDao: BookmarkDao,
+    private val favoriteTagDao: FavoriteTagDao,
+    private val browseHistoryDao: BrowseHistoryDao,
     private val downloadTaskDao: DownloadTaskDao,
-    private val playbackHistoryDao: PlaybackHistoryDao,
     private val preferencesRepository: AppPreferencesRepository,
     private val torrentEngine: TorrentEngine,
 ) : ViewModel() {
 
+    private val json = Json { ignoreUnknownKeys = true }
     private val currentFolderIdFlow = MutableStateFlow<Long?>(null)
 
     val uiState: StateFlow<LibraryUiState> = combine(
         combine(vfsNodeDao.observeAll(), currentFolderIdFlow) { all, fid -> all to fid },
         preferencesRepository.preferences,
-        bookmarkDao.observeAll(),
+        combine(bookmarkDao.observeAll(), favoriteTagDao.observeAll()) { favs, tags -> favs to tags },
         combine(downloadTaskDao.observeAll(), torrentEngine.observeLiveSpeeds()) { d, s -> d to s },
-        playbackHistoryDao.observeRecent(limit = 30),
-    ) { (allNodes, folderId), prefs, favs, (dls, speeds), hist ->
+        browseHistoryDao.observeAll(),
+    ) { (allNodes, folderId), prefs, (favs, tags), (dls, speeds), hist ->
         val byId = allNodes.associateBy { it.id }
         val validFolderId = folderId?.takeIf { byId.containsKey(it) }
         val children = allNodes.filter { it.parentId == validFolderId }
@@ -80,6 +92,11 @@ class LibraryViewModel @Inject constructor(
         }
 
         LibraryUiState(
+            experimentalCloudDrive = prefs.experimentalCloudDrive,
+            experimentalDownload = prefs.experimentalDownload,
+            showLibraryTabCounts = prefs.showLibraryTabCounts,
+            nsfwBlur = prefs.nsfwBlur,
+            masonryTitleLines = prefs.masonryTitleLines,
             vfsAllNodes = allNodes,
             vfsChildren = children,
             vfsChildCounts = counts,
@@ -90,15 +107,70 @@ class LibraryViewModel @Inject constructor(
             fileLayoutMode = prefs.fileLayoutMode,
             thumbnailSize = prefs.thumbnailSize,
             favorites = favs,
+            favoriteTags = tags,
             downloads = dls,
             liveSpeeds = speeds,
-            history = hist,
+            browseHistory = hist,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = LibraryUiState(),
     )
+
+    fun parseTags(tagsJson: String): List<String> =
+        runCatching { json.decodeFromString<List<String>>(tagsJson) }.getOrDefault(emptyList())
+
+    fun addFavoriteTag(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty() || clean == "全部") return
+        viewModelScope.launch {
+            favoriteTagDao.upsert(
+                FavoriteTagEntity(
+                    name = clean,
+                    sortOrder = uiState.value.favoriteTags.size,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    fun deleteFavoriteTag(name: String) {
+        viewModelScope.launch {
+            favoriteTagDao.deleteByName(name)
+            // Detach tag from all bookmarks
+            val all = bookmarkDao.getAllSync()
+            for (bm in all) {
+                val current = parseTags(bm.tagsJson)
+                if (name in current) {
+                    val updated = current.filterNot { it == name }
+                    bookmarkDao.updateTags(bm.infoHash, json.encodeToString(updated))
+                }
+            }
+        }
+    }
+
+    fun toggleBookmarkTag(infoHash: String, tagName: String) {
+        viewModelScope.launch {
+            val bm = bookmarkDao.getByHash(infoHash) ?: return@launch
+            val current = parseTags(bm.tagsJson).toMutableList()
+            if (tagName in current) current.remove(tagName) else current.add(tagName)
+            bookmarkDao.updateTags(infoHash, json.encodeToString(current))
+        }
+    }
+
+    fun deleteHistoryItem(infoHash: String) {
+        viewModelScope.launch { browseHistoryDao.deleteByHash(infoHash) }
+    }
+
+    fun deleteHistoryBatch(hashes: List<String>) {
+        if (hashes.isEmpty()) return
+        viewModelScope.launch { browseHistoryDao.deleteByHashes(hashes) }
+    }
+
+    fun clearAllHistory() {
+        viewModelScope.launch { browseHistoryDao.clearAll() }
+    }
 
     fun enterFolder(folderId: Long?) {
         currentFolderIdFlow.value = folderId
@@ -151,33 +223,24 @@ class LibraryViewModel @Inject constructor(
 
     fun deleteNodeRecursive(node: VfsNodeEntity) {
         viewModelScope.launch {
-            if (node.isFolder) {
-                deleteFolderChildren(node.id)
-            }
+            if (node.isFolder) deleteFolderChildren(node.id)
             vfsNodeDao.deleteById(node.id)
-            if (currentFolderIdFlow.value == node.id) {
-                currentFolderIdFlow.value = node.parentId
-            }
+            if (currentFolderIdFlow.value == node.id) currentFolderIdFlow.value = node.parentId
         }
     }
 
     private suspend fun deleteFolderChildren(folderId: Long) {
         val children = vfsNodeDao.getChildrenSync(folderId)
         for (child in children) {
-            if (child.isFolder) {
-                deleteFolderChildren(child.id)
-            }
+            if (child.isFolder) deleteFolderChildren(child.id)
             vfsNodeDao.deleteById(child.id)
         }
     }
 
     fun toggleDownloadTask(task: DownloadTaskEntity) {
         viewModelScope.launch {
-            if (task.status == DownloadStatus.DOWNLOADING.name) {
-                torrentEngine.pauseTask(task.id)
-            } else {
-                torrentEngine.resumeTask(task.id)
-            }
+            if (task.status == DownloadStatus.DOWNLOADING.name) torrentEngine.pauseTask(task.id)
+            else torrentEngine.resumeTask(task.id)
         }
     }
 
@@ -189,9 +252,7 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun deleteDownloadTask(taskId: String, deleteFiles: Boolean = false) {
-        viewModelScope.launch {
-            torrentEngine.deleteTask(taskId, deleteFiles)
-        }
+        viewModelScope.launch { torrentEngine.deleteTask(taskId, deleteFiles) }
     }
 
     fun removeBookmark(infoHash: String) {

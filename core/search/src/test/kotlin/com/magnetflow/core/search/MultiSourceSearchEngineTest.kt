@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class MultiSourceSearchEngineTest {
 
-    private val parserFactory = RuleParserFactory(XPathRuleParser(), CssRuleParser(), JsonRuleParser())
+    private val parserFactory = RuleParserFactory(XPathRuleParser(), CssRuleParser(), JsonRuleParser(), RssXmlRuleParser())
 
     private fun cssSource(
         id: String,
@@ -98,7 +98,7 @@ class MultiSourceSearchEngineTest {
                     request.url.contains("down.test") -> HttpResponse(503, "Service Unavailable", request.url, 10L)
                     request.url.contains("ok.test") -> HttpResponse(
                         200,
-                        """<div class="r"><a class="t" href="/1">Mirror Hit</a><span class="s">2 GB</span><span class="d">2024-01-01</span><a class="m" href="magnet:?xt=urn:btih:cccccccccccccccccccccccccccccccccccccccc">m</a></div>""",
+                        """<div class="r"><a class="t" href="/1">Test Mirror Hit</a><span class="s">2 GB</span><span class="d">2024-01-01</span><a class="m" href="magnet:?xt=urn:btih:cccccccccccccccccccccccccccccccccccccccc">m</a></div>""",
                         request.url,
                         25L,
                     )
@@ -151,5 +151,92 @@ class MultiSourceSearchEngineTest {
         assertTrue(fetched.usedNetwork)
         assertEquals(1, networkCalls.get())
         assertEquals("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", fetched.infoHash)
+    }
+
+    @Test
+    fun urlTemplateEncodesBase64KeywordAndBuildsFormBody() {
+        val b64Source = SearchSourceV2(
+            id = "b64_src",
+            name = "B64",
+            request = SourceRequestV2(
+                searchUrlTemplate = "https://sobt.test/q/{kw_b64}.html?page={page}",
+                formBodyTemplate = mapOf("key" to "{kw}", "from" to "{page}", "b64" to "{kw_b64}"),
+            ),
+            parser = SourceParserV2(
+                list = SourceListRuleV2(item = "div.search-item"),
+            ),
+        )
+        assertTrue(SourceRuleValidator.isValidSource(b64Source))
+        val url = UrlTemplateBuilder.buildSearchUrl(b64Source, "music", pageIndex = 1)
+        assertEquals("https://sobt.test/q/bXVzaWM.html?page=2", url)
+
+        val form = UrlTemplateBuilder.buildFormBody(b64Source, "music", pageIndex = 0)
+        assertEquals(mapOf("key" to "music", "from" to "1", "b64" to "bXVzaWM"), form)
+    }
+
+    @Test
+    fun jsonRuleParserSupportsPipeFallbackPathsAndStripsHighlightTags() {
+        val source = SearchSourceV2(
+            id = "json_pipe",
+            name = "PipeJson",
+            protocol = com.magnetflow.core.model.ProtocolType.JSON_API,
+            request = SourceRequestV2(searchUrlTemplate = "https://api.test/q={kw}"),
+            parser = SourceParserV2(
+                engine = "json",
+                list = SourceListRuleV2(
+                    item = "data.movies",
+                    title = "title_long|title",
+                    size = "torrents.0.size_bytes|torrents.0.size",
+                    date = "torrents.0.date_uploaded_unix|date_uploaded_unix",
+                    magnet = "torrents.0.hash",
+                ),
+            ),
+        )
+        val payload = """
+            {"data":{"movies":[{"title":"<b>Music</b> Film","torrents":[{"hash":"ffffffffffffffffffffffffffffffffffffffff","size":"1.2 GB","date_uploaded_unix":"1700000000"}]}]}}
+        """.trimIndent()
+        val items = JsonRuleParser().parseList(payload, source, "https://api.test")
+        assertEquals(1, items.size)
+        assertEquals("Music Film", items[0].title)
+        assertEquals("1.2 GB", items[0].sizeText)
+        assertEquals("ffffffffffffffffffffffffffffffffffffffff", items[0].magnetOrHash)
+    }
+
+    @Test
+    fun visitorTestAutoHandshakeRetriesOnceAndParsesResults() = runTest {
+        val calls = mutableListOf<HttpRequest>()
+        val hash = "1234567890abcdef1234567890abcdef12345678"
+        val fetcher = object : HttpFetcher {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                calls.add(request)
+                return when (calls.size) {
+                    1 -> HttpResponse(
+                        200,
+                        """<form action="/addon.php?r=document/view&page=visitor-test" method="post"><input name="visitor_test" value="human"></form>""",
+                        request.url,
+                        20L,
+                    )
+                    2 -> HttpResponse(200, "ok", request.url, 15L)
+                    else -> HttpResponse(
+                        200,
+                        """<div class="r"><a class="t" href="/show-$hash.html">Music Pack</a><span class="s">1.5 GB</span><span class="d">2026-01-01</span></div>""",
+                        request.url,
+                        25L,
+                    )
+                }
+            }
+        }
+        val engine = MultiSourceSearchEngine(fetcher, parserFactory)
+        val events = engine.search(
+            query = "music",
+            sources = listOf(cssSource("kiss", "爱恋动漫", "http://kisssub.test/search.php?keyword=[keyword]")),
+        ).toList()
+
+        val ok = events.filterIsInstance<SearchEvent.SourceSucceeded>().single()
+        assertEquals(1, ok.items.size)
+        assertEquals(hash, ok.items[0].infoHash)
+        assertEquals(3, calls.size)
+        assertEquals("POST", calls[1].method)
+        assertEquals(mapOf("visitor_test" to "human"), calls[1].formBody)
     }
 }

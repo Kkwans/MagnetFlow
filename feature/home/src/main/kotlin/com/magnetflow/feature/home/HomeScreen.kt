@@ -13,18 +13,18 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -44,9 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,15 +53,14 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.magnetflow.core.database.entity.BrowseHistoryEntity
 import com.magnetflow.core.designsystem.adaptive.LocalMagnetWindowLayout
-import com.magnetflow.core.designsystem.glass.GlassRole
+import com.magnetflow.core.designsystem.component.OpticalChevronRight
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
-import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
+import com.magnetflow.core.designsystem.theme.MagnetSemanticColors
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.search.InfoHashNormalizer
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 
 @Composable
 fun HomeScreen(
@@ -70,12 +68,17 @@ fun HomeScreen(
     onOpenDetail: (infoHash: String, magnetUri: String) -> Unit,
     onOpenPlayer: (infoHash: String, fileIndex: Int) -> Unit,
     onOpenLibrary: () -> Unit,
+    onOpenLibraryHistory: () -> Unit = onOpenLibrary,
+    onOpenSources: () -> Unit = {},
+    onToggleTheme: () -> Unit = {},
+    isDarkTheme: Boolean? = null,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = MagnetTheme.colors
     val windowLayout = LocalMagnetWindowLayout.current
+    val dark = isDarkTheme ?: colors.isDark
     var showManualMagnetSheet by remember { mutableStateOf(false) }
 
     Box(
@@ -86,9 +89,9 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (!windowLayout.isCompact) Modifier.widthIn(max = 1040.dp) else Modifier),
-            contentPadding = PaddingValues(bottom = if (windowLayout.useNavigationRail) 36.dp else 104.dp),
+            contentPadding = PaddingValues(bottom = if (windowLayout.useNavigationRail) 36.dp else 108.dp),
         ) {
-            // Header — 1:1 with prototype renderHome()
+            // 1. Header — 1:1 v20 prototype renderHome()
             item {
                 Row(
                     modifier = Modifier
@@ -108,303 +111,263 @@ fun HomeScreen(
                         ),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HeaderIconButton(
+                        HomeHeaderCircleButton(
                             onClick = { showManualMagnetSheet = true },
-                            contentDescription = "粘贴磁力链接",
+                            contentDescription = "打开磁力",
+                        ) {
+                            Icon(Icons.Rounded.Link, null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
+                        }
+                        HomeHeaderCircleButton(
+                            onClick = {
+                                if (isDarkTheme != null) onToggleTheme() else viewModel.toggleDarkLight(dark)
+                            },
+                            contentDescription = "深浅色切换",
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Link,
+                                imageVector = if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                                 contentDescription = null,
                                 tint = colors.inkSecondary,
                                 modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        HeaderIconButton(
-                            onClick = { viewModel.toggleDarkLight(colors.isDark) },
-                            contentDescription = "切换深浅色",
-                        ) {
-                            Icon(
-                                imageVector = if (colors.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                contentDescription = null,
-                                tint = colors.inkSecondary,
-                                modifier = Modifier.size(17.dp),
                             )
                         }
                     }
                 }
             }
 
-            // Read-only Search Trigger Capsule
+            // 2. Prominent Search Bar (NO search history row!)
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .padding(bottom = 24.dp)
-                        .height(44.dp)
+                        .height(48.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(colors.bgRecessed)
+                        .border(0.5.dp, colors.hairlineStrong, RoundedCornerShape(16.dp))
                         .clickable(onClick = onOpenSearchEntry)
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = colors.inkMuted,
-                        modifier = Modifier.size(17.dp),
-                    )
+                    Icon(Icons.Rounded.Search, null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
                     Text(
                         text = "搜索影片、动漫、图集或磁力链",
                         color = colors.inkMuted,
-                        fontSize = 13.5.sp,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            // Continue Watching Section
+            // 3. Full-Width 3-Col Horizontal Quick Entries (v20: 打开磁力 / 收藏夹 / 浏览历史)
             item {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .padding(bottom = 24.dp),
+                        .padding(top = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    QuickEntryCard(
+                        icon = Icons.Rounded.Link,
+                        label = "打开磁力",
+                        modifier = Modifier.weight(1f),
+                        onClick = { showManualMagnetSheet = true },
+                    )
+                    QuickEntryCard(
+                        icon = Icons.Rounded.Bookmark,
+                        label = "收藏夹",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenLibrary,
+                    )
+                    QuickEntryCard(
+                        icon = Icons.Rounded.History,
+                        label = "浏览历史",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenLibraryHistory,
+                    )
+                }
+            }
+
+            // 4. Compact Source Health Pill
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 14.dp, bottom = 22.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.bgSurface)
+                        .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenSources)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Text(
-                            text = "继续观看",
-                            color = colors.inkSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (state.okSourcesCount > 0) MagnetSemanticColors.ok(colors.isDark)
+                                    else MagnetSemanticColors.mid(colors.isDark),
+                                ),
                         )
-                        val latest = state.latestPlayback
-                        if (latest != null) {
+                        Text(
+                            text = "搜索源 ${state.okSourcesCount}/${state.enabledSourcesCount} 可用",
+                            color = colors.inkPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (state.avgLatencyMs > 0L) {
                             Text(
-                                text = "查看文件",
+                                text = "· ${state.avgLatencyMs}ms",
                                 color = colors.inkMuted,
-                                fontSize = 12.sp,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        onOpenDetail(
-                                            latest.infoHash,
-                                            InfoHashNormalizer.toMagnetUri(latest.infoHash, latest.fileName),
-                                        )
-                                    },
+                                style = MaterialTheme.typography.bodySmall.tnum(),
                             )
                         }
                     }
+                    OpticalChevronRight(tint = colors.inkMuted)
+                }
+            }
 
-                    val latest = state.latestPlayback
-                    if (latest != null) {
-                        val progress = if (latest.durationMs > 0L) {
-                            (latest.positionMs.toFloat() / latest.durationMs.toFloat()).coerceIn(0f, 1f)
-                        } else {
-                            0f
+            // Optional Continue Watching (ONLY when experimentalOnlinePlay == true)
+            if (state.experimentalOnlinePlay && state.latestPlayback != null) {
+                val pb = state.latestPlayback!!
+                item {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 22.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("继续观看", color = colors.inkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "详情",
+                                color = colors.inkMuted,
+                                fontSize = 12.sp,
+                                modifier = Modifier.clickable {
+                                    onOpenDetail(pb.infoHash, InfoHashNormalizer.toMagnetUri(pb.infoHash, pb.fileName))
+                                },
+                            )
                         }
-                        val heroHazeState = rememberHazeState()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(16f / 9f)
                                 .clip(RoundedCornerShape(22.dp))
-                                .background(colors.bgSurface)
-                                .clickable { onOpenPlayer(latest.infoHash, latest.fileIndex) },
+                                .background(Color.Black)
+                                .clickable { onOpenPlayer(pb.infoHash, pb.fileIndex) },
                         ) {
-                            Box(modifier = Modifier.fillMaxSize().hazeSource(heroHazeState)) {
-                                if (!latest.coverUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = latest.coverUrl,
-                                        contentDescription = latest.fileName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .then(if (state.nsfwBlur) Modifier.blur(20.dp) else Modifier),
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color.Transparent,
-                                                    Color.Black.copy(alpha = 0.25f),
-                                                    Color.Black.copy(alpha = 0.80f),
-                                                ),
-                                            ),
-                                        ),
+                            if (!pb.coverUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = pb.coverUrl,
+                                    contentDescription = pb.fileName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().then(if (state.nsfwBlur) Modifier.blur(20.dp) else Modifier),
                                 )
                             }
-                            MagnetGlassSurface(
+                            Box(
                                 modifier = Modifier
-                                    .size(52.dp)
-                                    .align(Alignment.Center),
-                                role = GlassRole.PLAYER_DOCK,
-                                shape = CircleShape,
-                                hazeState = heroHazeState,
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PlayArrow,
-                                        contentDescription = "继续播放",
-                                        tint = Color.White,
-                                        modifier = Modifier
-                                            .size(26.dp)
-                                            .offset(x = 1.5.dp),
-                                    )
-                                }
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                            ) {
-                                Text(
-                                    text = latest.fileName,
-                                    color = Color.White,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(3.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.25f)),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(progress)
-                                                .height(3.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.White),
-                                        )
-                                    }
-                                    Text(
-                                        text = formatTime(latest.positionMs),
-                                        color = Color.White.copy(alpha = 0.78f),
-                                        style = MaterialTheme.typography.labelMedium.tnum(),
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(colors.bgSurface)
-                                .border(0.5.dp, colors.hairline, RoundedCornerShape(20.dp))
-                                .padding(horizontal = 18.dp, vertical = 20.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "暂无观看记录",
-                                color = colors.inkSecondary,
-                                fontSize = 13.5.sp,
+                                    .fillMaxSize()
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))),
                             )
                             Box(
                                 modifier = Modifier
+                                    .size(52.dp)
+                                    .align(Alignment.Center)
                                     .clip(CircleShape)
-                                    .background(colors.actionBg)
-                                    .clickable(onClick = onOpenSearchEntry)
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    .background(Color.Black.copy(alpha = 0.48f)),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = "去搜索",
-                                    color = colors.actionFg,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(26.dp))
                             }
+                            Text(
+                                text = pb.fileName,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                            )
                         }
                     }
                 }
             }
 
-            // Recent Section (2-column grid)
+            // 5. 最近浏览 (synced with Library -> 历史)
             item {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text("最近浏览", color = colors.inkSecondary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "全部",
+                        color = colors.inkMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable(onClick = onOpenLibraryHistory),
+                    )
+                }
+            }
+
+            if (state.recentBrowsed.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(colors.bgSurface)
+                            .border(0.5.dp, colors.hairline, RoundedCornerShape(18.dp))
+                            .padding(vertical = 36.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("暂无浏览记录", color = colors.inkMuted, fontSize = 13.sp)
+                    }
+                }
+            } else {
+                val leftCol = state.recentBrowsed.filterIndexed { i, _ -> i % 2 == 0 }
+                val rightCol = state.recentBrowsed.filterIndexed { i, _ -> i % 2 == 1 }
+                item {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        Text(
-                            text = "最近打开",
-                            color = colors.inkSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "全部",
-                            color = colors.inkMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable(onClick = onOpenLibrary),
-                        )
-                    }
-
-                    if (state.recentItems.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(colors.bgSurface)
-                                .border(0.5.dp, colors.hairline, RoundedCornerShape(18.dp))
-                                .padding(horizontal = 18.dp, vertical = 22.dp),
-                        ) {
-                            Text(
-                                text = "打开过的磁力资源会显示在这里",
-                                color = colors.inkMuted,
-                                fontSize = 13.sp,
-                            )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            leftCol.forEach { entry ->
+                                HomeMasonryCard(
+                                    entry = entry,
+                                    nsfwBlur = state.nsfwBlur,
+                                    maxTitleLines = state.masonryTitleLines,
+                                    onClick = { onOpenDetail(entry.infoHash, entry.magnetUri) },
+                                )
+                            }
                         }
-                    } else {
-                        val columns = if (windowLayout.useDualPane) 3 else 2
-                        val rows = state.recentItems.chunked(columns)
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            rows.forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                ) {
-                                    rowItems.forEach { item ->
-                                        RecentTile(
-                                            item = item,
-                                            nsfwBlur = state.nsfwBlur,
-                                            onClick = { onOpenDetail(item.infoHash, item.magnetUri) },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                    repeat((columns - rowItems.size).coerceAtLeast(0)) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            rightCol.forEach { entry ->
+                                HomeMasonryCard(
+                                    entry = entry,
+                                    nsfwBlur = state.nsfwBlur,
+                                    maxTitleLines = state.masonryTitleLines,
+                                    onClick = { onOpenDetail(entry.infoHash, entry.magnetUri) },
+                                )
                             }
                         }
                     }
@@ -412,25 +375,71 @@ fun HomeScreen(
             }
         }
 
-        ManualMagnetSheet(
+        // Manual Magnet Input Frosted Sheet
+        MagnetGlassBottomSheet(
             visible = showManualMagnetSheet,
-            onDismiss = { showManualMagnetSheet = false },
-            onOpenMagnet = { raw ->
-                val parsed = viewModel.parseDirectMagnet(raw)
-                if (parsed != null) {
-                    showManualMagnetSheet = false
-                    onOpenDetail(parsed.first, parsed.second)
-                    true
-                } else {
-                    false
+            onDismissRequest = { showManualMagnetSheet = false },
+        ) {
+            var draft by remember { mutableStateOf("") }
+            var error by remember { mutableStateOf<String?>(null) }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("打开磁力", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.bgRecessed)
+                        .border(0.5.dp, colors.hairlineStrong, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (draft.isEmpty()) {
+                        Text("粘贴 magnet: 链接或 InfoHash", color = colors.inkMuted, fontSize = 13.5.sp)
+                    }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it; error = null },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.inkPrimary),
+                        cursorBrush = SolidColor(colors.inkPrimary),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-            },
-        )
+                if (error != null) {
+                    Text(error!!, color = MagnetSemanticColors.error(colors.isDark), fontSize = 12.sp)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(CircleShape)
+                        .background(colors.actionBg)
+                        .clickable {
+                            val parsed = viewModel.parseDirectMagnet(draft)
+                            if (parsed != null) {
+                                showManualMagnetSheet = false
+                                onOpenDetail(parsed.first, parsed.second)
+                            } else {
+                                error = "未识别到有效的磁力链接或 InfoHash"
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("解析并打开", color = colors.actionFg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun HeaderIconButton(
+private fun HomeHeaderCircleButton(
     onClick: () -> Unit,
     contentDescription: String,
     content: @Composable () -> Unit,
@@ -449,182 +458,104 @@ private fun HeaderIconButton(
 }
 
 @Composable
-private fun RecentTile(
-    item: HomeRecentItem,
-    nsfwBlur: Boolean,
-    onClick: () -> Unit,
+private fun QuickEntryCard(
+    icon: ImageVector,
+    label: String,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
     val colors = MagnetTheme.colors
-    Column(modifier = modifier.clickable(onClick = onClick)) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 10f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.bgSurface),
-        ) {
-            if (!item.coverUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.coverUrl,
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (nsfwBlur) Modifier.blur(20.dp) else Modifier),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
-                        ),
-                    ),
-            )
-            item.sizeBadge?.let { badge ->
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.58f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = badge,
-                        color = Color.White.copy(alpha = 0.92f),
-                        style = MaterialTheme.typography.labelSmall.tnum(),
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = item.title,
-            color = colors.inkPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = item.subtitle,
-            color = colors.inkMuted,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp).tnum(),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.bgSurface)
+            .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(icon, null, tint = colors.inkSecondary, modifier = Modifier.size(16.dp))
+        Text(label, color = colors.inkPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
 @Composable
-private fun ManualMagnetSheet(
-    visible: Boolean,
-    onDismiss: () -> Unit,
-    onOpenMagnet: (String) -> Boolean,
+private fun HomeMasonryCard(
+    entry: BrowseHistoryEntity,
+    nsfwBlur: Boolean,
+    maxTitleLines: Int,
+    onClick: () -> Unit,
 ) {
     val colors = MagnetTheme.colors
-    val clipboard = LocalClipboardManager.current
-    var input by remember(visible) { mutableStateOf("") }
-    var invalid by remember(visible) { mutableStateOf(false) }
+    val meta = buildList {
+        if (entry.videoCount > 0) add("${entry.videoCount} 视频")
+        if (entry.imageCount > 0) add("${entry.imageCount} 图片")
+        if (isEmpty() && entry.fileCount > 0) add("${entry.fileCount} 文件")
+        if (entry.sourceName.isNotBlank()) add(entry.sourceName)
+    }.joinToString(" · ")
+    val displaySize = entry.sizeText.ifBlank { InfoHashNormalizer.formatCleanSize("", entry.sizeBytes) }
 
-    MagnetGlassBottomSheet(visible = visible, onDismissRequest = onDismiss) {
-        Column(
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.bgSurface)
+            .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .aspectRatio(16f / 10f)
+                .background(colors.bgRecessed),
         ) {
+            if (!entry.coverUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = entry.coverUrl,
+                    contentDescription = entry.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(18.dp) else Modifier),
+                )
+            }
+            if (entry.resolution.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(entry.resolution, color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (displaySize.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(displaySize, color = Color.White, style = MaterialTheme.typography.labelSmall.tnum(), fontSize = 10.sp)
+                }
+            }
+        }
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "打开磁力链接",
+                text = entry.title,
                 color = colors.inkPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 17.sp,
+                maxLines = if (maxTitleLines > 0) maxTitleLines else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.bgRecessed)
-                    .padding(14.dp),
-            ) {
-                if (input.isEmpty()) {
-                    Text(
-                        text = "粘贴 magnet:? 链接或 40 位 Hash",
-                        color = colors.inkMuted,
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
-                BasicTextField(
-                    value = input,
-                    onValueChange = {
-                        input = it
-                        invalid = false
-                    },
-                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                        color = colors.inkPrimary,
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                    ),
-                    cursorBrush = SolidColor(colors.inkPrimary),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            if (invalid) {
-                Text(
-                    text = "未识别到有效的磁力链接或 InfoHash",
-                    color = colors.inkSecondary,
-                    fontSize = 12.sp,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .height(40.dp)
-                        .clip(CircleShape)
-                        .background(colors.bgRecessed)
-                        .clickable {
-                            val clipText = clipboard.getText()?.text.orEmpty()
-                            if (clipText.isNotBlank()) {
-                                input = clipText
-                                invalid = false
-                            }
-                        }
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "粘贴剪贴板",
-                        color = colors.inkSecondary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .clip(CircleShape)
-                        .background(colors.actionBg)
-                        .clickable {
-                            if (!onOpenMagnet(input)) {
-                                invalid = true
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "立即打开",
-                        color = colors.actionFg,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+            if (meta.isNotBlank()) {
+                Text(meta, color = colors.inkMuted, style = MaterialTheme.typography.labelSmall.tnum(), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

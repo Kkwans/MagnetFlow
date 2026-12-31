@@ -2,10 +2,13 @@ package com.magnetflow.core.search
 
 import com.magnetflow.core.model.MagnetItem
 
-enum class SearchSortMode {
-    RELEVANCE,
-    SIZE,
-    DATE,
+enum class SearchSortMode(val label: String) {
+    RELEVANCE("相关度"),
+    DATE("最新"),
+    SEEDERS("热度"),
+    SIZE_DESC("体积大"),
+    SIZE_ASC("体积小"),
+    FILES_DESC("文件数"),
 }
 
 object MagnetItemMerger {
@@ -39,6 +42,12 @@ object MagnetItemMerger {
                         sourceNames = combinedNames,
                         detailUrl = existing.detailUrl ?: item.detailUrl,
                         fileCount = existing.fileCount ?: item.fileCount,
+                        videoCount = existing.videoCount ?: item.videoCount,
+                        imageCount = existing.imageCount ?: item.imageCount,
+                        seeders = maxOf(existing.seeders, item.seeders),
+                        leechers = maxOf(existing.leechers, item.leechers),
+                        resolution = existing.resolution.ifBlank { item.resolution },
+                        heat = existing.heat.ifBlank { item.heat },
                         primaryType = existing.primaryType ?: item.primaryType,
                         previewUrls = if (existing.previewUrls.isNotEmpty()) existing.previewUrls else item.previewUrls,
                     )
@@ -47,14 +56,32 @@ object MagnetItemMerger {
         }
 
         val list = merged.values.toList()
-        return when (sortMode) {
-            SearchSortMode.RELEVANCE -> list.sortedWith(
-                compareByDescending<MagnetItem> { it.sourceIds.size }
-                    .thenByDescending { it.sizeBytes }
-                    .thenByDescending { it.dateText },
-            )
-            SearchSortMode.SIZE -> list.sortedByDescending { it.sizeBytes }
-            SearchSortMode.DATE -> list.sortedByDescending { it.dateText }
-        }
+        return sortList(list, sortMode)
+    }
+
+    fun sortList(list: List<MagnetItem>, sortMode: SearchSortMode): List<MagnetItem> = when (sortMode) {
+        SearchSortMode.RELEVANCE -> list.sortedWith(
+            compareByDescending<MagnetItem> { it.sourceIds.size }
+                .thenByDescending { it.seeders }
+                .thenByDescending { it.sizeBytes }
+                .thenByDescending { it.dateText },
+        )
+        SearchSortMode.DATE -> list.sortedWith(
+            compareByDescending<MagnetItem> { it.dateText }
+                .thenByDescending { it.seeders },
+        )
+        SearchSortMode.SEEDERS -> list.sortedWith(
+            compareByDescending<MagnetItem> { it.seeders }
+                .thenByDescending { it.sourceIds.size }
+                .thenByDescending { it.sizeBytes },
+        )
+        SearchSortMode.SIZE_DESC -> list.sortedByDescending { it.sizeBytes }
+        SearchSortMode.SIZE_ASC -> list.sortedWith(
+            compareBy<MagnetItem> { if (it.sizeBytes > 0L) it.sizeBytes else Long.MAX_VALUE },
+        )
+        SearchSortMode.FILES_DESC -> list.sortedWith(
+            compareByDescending<MagnetItem> { it.fileCount ?: -1 }
+                .thenByDescending { it.sizeBytes },
+        )
     }
 }

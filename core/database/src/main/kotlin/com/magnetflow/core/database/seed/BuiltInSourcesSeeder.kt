@@ -40,32 +40,47 @@ class BuiltInSourcesSeeder @Inject constructor(
         val existingList = searchSourceDao.getAll()
         val existing = existingList.associateBy { it.id }
 
-        // Remove obsolete built-in sources that were dropped in V3 (e.g., src_intl_eztv)
+        // Remove obsolete built-in sources that were dropped in V3.1
         for (old in existingList) {
-            if (old.id.startsWith("src_") && old.id !in bundleIds) {
+            val isBuiltIn = old.id.startsWith("src_") ||
+                old.id.startsWith("api_") ||
+                old.id.startsWith("rss_") ||
+                old.id.startsWith("agg_")
+            if (isBuiltIn && old.id !in bundleIds) {
                 searchSourceDao.deleteById(old.id)
             }
         }
 
         val merged = bundle.sources.mapIndexed { index, source ->
             val prev = existing[source.id]
-            val keptMirror = prev?.activeMirror?.takeIf {
-                it.isNotBlank() && (source.mirrors.isEmpty() || it in source.mirrors)
+            val newRuleJson = json.encodeToString<SearchSourceV2>(source)
+            val ruleChanged = prev != null && prev.ruleJson != newRuleJson
+            val keptMirror = if (!ruleChanged) {
+                prev?.activeMirror?.takeIf {
+                    it.isNotBlank() && (source.mirrors.isEmpty() || it in source.mirrors)
+                }
+            } else {
+                null
             }
+            val shouldReEnable = ruleChanged && prev.status in setOf(
+                SourceStatus.ERROR.name,
+                SourceStatus.TIMEOUT.name,
+                SourceStatus.CF_BLOCKED.name,
+            )
             SearchSourceEntity(
                 id = source.id,
                 name = source.name,
-                enabled = prev?.enabled ?: source.enabled,
+                enabled = if (shouldReEnable) source.enabled else (prev?.enabled ?: source.enabled),
                 priority = source.priority,
                 sortOrder = prev?.sortOrder ?: index,
                 tagsJson = json.encodeToString(source.tags),
-                ruleJson = json.encodeToString<SearchSourceV2>(source),
+                ruleJson = newRuleJson,
                 activeMirror = keptMirror ?: source.mirrors.firstOrNull().orEmpty(),
-                latencyMs = prev?.latencyMs,
-                status = prev?.status ?: SourceStatus.UNKNOWN.name,
+                latencyMs = if (ruleChanged) null else prev?.latencyMs,
+                status = if (ruleChanged) SourceStatus.UNKNOWN.name else (prev?.status ?: SourceStatus.UNKNOWN.name),
                 accessRegion = source.accessRegion.name,
                 subscriptionUrl = bundle.subscriptionMeta.updateUrl.ifBlank { null },
-                updatedAt = if (prev != null) prev.updatedAt else nowMs,
+                updatedAt = if (prev != null && !ruleChanged) prev.updatedAt else nowMs,
             )
         }
         searchSourceDao.upsertAll(merged)
@@ -73,6 +88,6 @@ class BuiltInSourcesSeeder @Inject constructor(
     }
 
     companion object {
-        const val DEFAULT_ASSET_NAME = "sources_v2.json"
+        const val DEFAULT_ASSET_NAME = "sources_v3.json"
     }
 }

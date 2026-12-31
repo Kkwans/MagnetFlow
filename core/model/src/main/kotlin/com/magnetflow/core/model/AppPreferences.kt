@@ -7,6 +7,8 @@ data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.FOLLOW_SYSTEM,
     val skinId: String = "darkroom",
     val glassStyle: GlassStyle = GlassStyle.LIQUID,
+    val glassCustomOpacity: Int = -1,
+    val glassCustomBlur: Int = -1,
     val navBarStyle: NavBarStyle = NavBarStyle.FLOATING_PILL,
     val ambientGlow: Boolean = true,
     val playerAmbientGlow: Boolean = true,
@@ -19,6 +21,21 @@ data class AppPreferences(
     val nsfwBlur: Boolean = false,
     val autoSortSourcesByLatencyDisplay: Boolean = true,
     val autoSortOnSearchComplete: Boolean = true,
+    // v20 Experimental Feature Gates (ALL OFF by default)
+    val experimentalOnlinePlay: Boolean = false,
+    val experimentalCloudDrive: Boolean = false,
+    val experimentalDownload: Boolean = false,
+    // v20 Preview & Layout
+    val spriteFrameCount: Int = 9,
+    val searchResultLayout: SearchResultLayout = SearchResultLayout.MASONRY,
+    val masonryTitleLines: Int = 0, // 0 = full title, 1..3 = maxLines
+    val hideEmptySourceTabs: Boolean = true,
+    val showLibraryTabCounts: Boolean = false,
+    val kwHighlightStyle: KeywordHighlightStyle = KeywordHighlightStyle.TEXT,
+    val kwHighlightColor: KeywordHighlightColor = KeywordHighlightColor.ACCENT,
+    // v20 Search & External Open
+    val defaultExternalApp: String = "", // "" (ask every time) | "thunder" | "115" | "pikpak" | "system"
+    val searchDefaultSort: String = "RELEVANCE",
     val detailBrowseMode: DetailBrowseMode = DetailBrowseMode.FOLDER_TREE,
     val fileLayoutMode: FileLayoutMode = FileLayoutMode.THUMBNAIL,
     val thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM,

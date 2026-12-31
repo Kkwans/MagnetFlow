@@ -24,16 +24,20 @@ fun MagnetGlassSurface(
     role: GlassRole = GlassRole.BAR,
     shape: Shape = RectangleShape,
     glassStyle: GlassStyle = MagnetTheme.glassStyle,
+    customOpacity: Int = MagnetTheme.glassCustomOpacity,
+    customBlur: Int = MagnetTheme.glassCustomBlur,
     hazeState: HazeState? = MagnetTheme.hazeState,
     showBorder: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val tokens = MagnetTheme.colors
-    val spec = remember(glassStyle, tokens, role) {
+    val spec = remember(glassStyle, tokens, role, customOpacity, customBlur) {
         MagnetGlassConfig.specFor(
             style = glassStyle,
             tokens = tokens,
             role = role,
+            customOpacity = customOpacity,
+            customBlur = customBlur,
             apiLevel = Build.VERSION.SDK_INT,
         )
     }

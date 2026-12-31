@@ -80,11 +80,15 @@ private class FakeSourceSearchLogDao : SourceSearchLogDao {
 private class FakeBookmarkDao : BookmarkDao {
     private val rows = MutableStateFlow<List<BookmarkEntity>>(emptyList())
     override fun observeAll(): Flow<List<BookmarkEntity>> = rows
+    override suspend fun getAllSync(): List<BookmarkEntity> = rows.value
     override fun observeByCollection(collectionId: String): Flow<List<BookmarkEntity>> = flowOf(emptyList())
     override suspend fun getByHash(infoHash: String): BookmarkEntity? = rows.value.firstOrNull { it.infoHash == infoHash }
     override fun isBookmarked(infoHash: String): Flow<Boolean> = flowOf(false)
     override suspend fun upsert(bookmark: BookmarkEntity) {
         rows.value = rows.value.filterNot { it.infoHash == bookmark.infoHash } + bookmark
+    }
+    override suspend fun updateTags(infoHash: String, tagsJson: String) {
+        rows.value = rows.value.map { if (it.infoHash == infoHash) it.copy(tagsJson = tagsJson) else it }
     }
     override suspend fun deleteByHash(infoHash: String) {
         rows.value = rows.value.filterNot { it.infoHash == infoHash }
@@ -142,7 +146,7 @@ class SearchResultsViewModelTest {
                 )
             }
         }
-        val factory = RuleParserFactory(XPathRuleParser(), CssRuleParser(), JsonRuleParser())
+        val factory = RuleParserFactory(XPathRuleParser(), CssRuleParser(), JsonRuleParser(), com.magnetflow.core.search.RssXmlRuleParser())
         val prefs = AppPreferencesRepository(FakeDataStore())
         val fakeCache = object : TorrentMetadataCacheDao {
             override suspend fun getByHash(infoHash: String): TorrentMetadataCacheEntity? = null
@@ -176,14 +180,14 @@ class SearchResultsViewModelTest {
         assertEquals(2, vm.uiState.value.displayedItems.size)
 
         vm.selectSourceTab("s1")
-        vm.selectSortMode(SearchSortMode.SIZE)
-        vm.toggleViewMode()
+        vm.selectSortMode(SearchSortMode.SIZE_DESC)
+        vm.cycleResultLayout()
         vm.toggleNsfwBlur()
         advanceUntilIdle()
 
         assertEquals(1, fetchCount.get())
         assertEquals("Huge Item", vm.uiState.value.displayedItems.first().title)
-        assertEquals(ResultViewMode.GRID, vm.uiState.value.viewMode)
+        assertEquals(com.magnetflow.core.model.SearchResultLayout.CARD, vm.uiState.value.resultLayout)
         assertTrue(vm.uiState.value.nsfwBlur)
         collectJob.cancel()
     }

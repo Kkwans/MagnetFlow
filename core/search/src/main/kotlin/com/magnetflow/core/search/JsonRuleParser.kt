@@ -27,17 +27,23 @@ class JsonRuleParser @Inject constructor() : RuleParser {
 
         return array.mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
-            val title = readString(obj, listRule.title).trim()
+            val rawTitle = readString(obj, listRule.title).trim()
+            val title = HTML_TAG_REGEX.replace(rawTitle, "").trim()
             if (title.isEmpty()) return@mapNotNull null
 
             val rawSize = readString(obj, listRule.size).trim()
             val sizeText = formatIfRawBytes(rawSize)
-            val dateText = readString(obj, listRule.date).trim()
+            val dateText = InfoHashNormalizer.extractCleanDate(readString(obj, listRule.date).trim())
             val rawDetail = readString(obj, listRule.detailUrl).trim()
             val detailUrl = rawDetail.takeIf { it.isNotEmpty() }?.let {
                 UrlTemplateBuilder.resolveUrl(baseUrl, it)
             }
             val magnetOrHash = readString(obj, listRule.magnet).trim().ifEmpty { null }
+            val seeders = readString(obj, listRule.seeders).trim().toIntOrNull() ?: 0
+            val leechers = readString(obj, listRule.leechers).trim().toIntOrNull() ?: 0
+            val previewUrl = readString(obj, listRule.previewUrl).trim().ifEmpty { null }
+            val fileCount = readString(obj, listRule.fileCount).trim().toIntOrNull()
+            val subSource = readString(obj, listRule.subSource).trim()
 
             RawParsedItem(
                 title = title,
@@ -45,6 +51,11 @@ class JsonRuleParser @Inject constructor() : RuleParser {
                 dateText = dateText,
                 detailUrl = detailUrl,
                 magnetOrHash = magnetOrHash,
+                seeders = seeders,
+                leechers = leechers,
+                previewUrl = previewUrl,
+                fileCount = fileCount,
+                subSource = subSource,
             )
         }
     }
@@ -68,12 +79,23 @@ class JsonRuleParser @Inject constructor() : RuleParser {
 
     private fun readString(obj: JsonObject, path: String): String {
         if (path.isBlank()) return ""
-        val elem = resolvePath(obj, path) ?: return ""
-        return (elem as? JsonPrimitive)?.contentOrNull.orEmpty()
+        for (candidate in path.split("|")) {
+            val trimmed = candidate.trim()
+            if (trimmed.isEmpty()) continue
+            val elem = resolvePath(obj, trimmed) ?: continue
+            val value = when (elem) {
+                is JsonPrimitive -> elem.contentOrNull.orEmpty()
+                is JsonArray -> (elem.firstOrNull() as? JsonPrimitive)?.contentOrNull.orEmpty()
+                else -> ""
+            }
+            if (value.isNotBlank()) return value
+        }
+        return ""
     }
 
     private fun formatIfRawBytes(raw: String): String {
         val bytes = raw.toLongOrNull() ?: return raw
+        if (bytes <= 0L) return ""
         if (bytes < 1024L) return "$bytes B"
         val gb = bytes / (1024.0 * 1024.0 * 1024.0)
         if (gb >= 1.0) return "%.2f GB".format(gb)
@@ -95,5 +117,9 @@ class JsonRuleParser @Inject constructor() : RuleParser {
             } ?: return null
         }
         return current
+    }
+
+    companion object {
+        private val HTML_TAG_REGEX = Regex("</?(?:b|em|mark|strong|span)[^>]*>", RegexOption.IGNORE_CASE)
     }
 }

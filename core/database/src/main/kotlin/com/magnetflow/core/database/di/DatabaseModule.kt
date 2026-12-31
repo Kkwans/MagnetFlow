@@ -9,8 +9,10 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.magnetflow.core.database.MagnetFlowDatabase
 import com.magnetflow.core.database.dao.BookmarkDao
+import com.magnetflow.core.database.dao.BrowseHistoryDao
 import com.magnetflow.core.database.dao.CollectionDao
 import com.magnetflow.core.database.dao.DownloadTaskDao
+import com.magnetflow.core.database.dao.FavoriteTagDao
 import com.magnetflow.core.database.dao.PlaybackHistoryDao
 import com.magnetflow.core.database.dao.SearchHistoryDao
 import com.magnetflow.core.database.dao.SearchSourceDao
@@ -95,6 +97,38 @@ object DatabaseModule {
         }
     }
 
+    private val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE bookmarks ADD COLUMN tagsJson TEXT NOT NULL DEFAULT '[]'")
+            db.execSQL("ALTER TABLE bookmarks ADD COLUMN videoCount INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE bookmarks ADD COLUMN imageCount INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE bookmarks ADD COLUMN fileCount INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE bookmarks ADD COLUMN resolution TEXT NOT NULL DEFAULT ''")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `favorite_tags` (" +
+                    "`name` TEXT NOT NULL PRIMARY KEY, " +
+                    "`sortOrder` INTEGER NOT NULL DEFAULT 0, " +
+                    "`createdAt` INTEGER NOT NULL DEFAULT 0)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `browse_history` (" +
+                    "`infoHash` TEXT NOT NULL PRIMARY KEY, " +
+                    "`title` TEXT NOT NULL, " +
+                    "`magnetUri` TEXT NOT NULL, " +
+                    "`sizeBytes` INTEGER NOT NULL DEFAULT 0, " +
+                    "`sizeText` TEXT NOT NULL DEFAULT '', " +
+                    "`sourceName` TEXT NOT NULL DEFAULT '', " +
+                    "`coverUrl` TEXT, " +
+                    "`previewUrlsJson` TEXT NOT NULL DEFAULT '[]', " +
+                    "`fileCount` INTEGER NOT NULL DEFAULT 0, " +
+                    "`videoCount` INTEGER NOT NULL DEFAULT 0, " +
+                    "`imageCount` INTEGER NOT NULL DEFAULT 0, " +
+                    "`resolution` TEXT NOT NULL DEFAULT '', " +
+                    "`viewedAt` INTEGER NOT NULL)",
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): MagnetFlowDatabase =
@@ -103,7 +137,7 @@ object DatabaseModule {
             MagnetFlowDatabase::class.java,
             MagnetFlowDatabase.DATABASE_NAME,
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .addCallback(
                 object : androidx.room.RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
@@ -136,6 +170,12 @@ object DatabaseModule {
 
     @Provides
     fun provideBookmarkDao(db: MagnetFlowDatabase): BookmarkDao = db.bookmarkDao()
+
+    @Provides
+    fun provideFavoriteTagDao(db: MagnetFlowDatabase): FavoriteTagDao = db.favoriteTagDao()
+
+    @Provides
+    fun provideBrowseHistoryDao(db: MagnetFlowDatabase): BrowseHistoryDao = db.browseHistoryDao()
 
     @Provides
     fun providePlaybackHistoryDao(db: MagnetFlowDatabase): PlaybackHistoryDao =

@@ -1,0 +1,1574 @@
+{
+  "schemaVersion": "3.1.0",
+  "generatedAt": "2026-12-31T16:00:00Z",
+  "subscriptionMeta": {
+    "name": "MagnetFlow V3.1 Dual-Track Sources (Verified CN Direct + Global API/RSS)",
+    "totalSources": 32,
+    "notes": "基于小米 14 真实无代理国内直连探测与 Magnet-Robot 逆向协议重构：包含 Base64 关键词编码 6 站、国内直连 JSON API 2 站、visitor_test 自动握手 2 站、国际直连 API/RSS 与代理源。"
+  },
+  "sources": [
+    {
+      "id": "api_wuji_xinxin",
+      "name": "无极磁链",
+      "description": "高速中文 JSON API 磁力索引（直出 InfoHash、体积、文件数与热度）",
+      "enabled": true,
+      "priority": 110,
+      "tags": [
+        "general",
+        "json_api"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "JSON_API",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://www.xinxincilikp.top",
+        "https://wswww.xinxincilikp.top"
+      ],
+      "request": {
+        "method": "POST",
+        "searchUrlTemplate": "https://www.xinxincilikp.top/api/v1/search",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "jsonBodyTemplate": "{\"page\":{page},\"keyword\":\"{kw}\",\"order_by\":\"_score\",\"in_app\":true}",
+        "sortParamMap": {
+          "RELEVANCE": "_score",
+          "DATE": "created_at",
+          "SEEDERS": "hot",
+          "SIZE_DESC": "size",
+          "DEFAULT": "_score"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "https://www.xinxincilikp.top",
+          "Referer": "https://www.xinxincilikp.top/sh4/"
+        },
+        "timeoutMs": 6000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "data.list",
+          "title": "name",
+          "size": "size",
+          "date": "created_at",
+          "detailUrl": "",
+          "magnet": "hash",
+          "seeders": "hot",
+          "fileCount": "files"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "api_jzcili_fox",
+      "name": "磁力狐",
+      "description": "国内直连 JSON API 磁力索引（免过盾、直出 InfoHash）",
+      "enabled": true,
+      "priority": 108,
+      "tags": [
+        "general",
+        "json_api"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "JSON_API",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://www.jzcilihss.shop"
+      ],
+      "request": {
+        "method": "POST",
+        "searchUrlTemplate": "https://www.jzcilihss.shop/api/ssbc",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "formBodyTemplate": {
+          "key": "{kw}",
+          "type": "all",
+          "from": "{page}"
+        },
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Referer": "https://www.jzcilihss.shop/list.html"
+        },
+        "timeoutMs": 11000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "data.infos.torrent",
+          "title": "name_simple",
+          "size": "size",
+          "date": "createdate",
+          "detailUrl": "",
+          "magnet": "infohash"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "api_torrents_csv",
+      "name": "Torrents-CSV",
+      "description": "开源 DHT 公共索引 JSON 接口，国内直连可用、响应快、含做种数",
+      "enabled": true,
+      "priority": 106,
+      "tags": [
+        "general",
+        "international",
+        "json_api"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "JSON_API",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://torrents-csv.com"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://torrents-csv.com/service/search?q={kw}&size=50",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/json"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "torrents",
+          "title": "name",
+          "size": "size_bytes",
+          "date": "created_unix",
+          "detailUrl": "",
+          "magnet": "infohash",
+          "seeders": "seeders",
+          "leechers": "leechers"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "src_10016",
+      "legacyId": 10016,
+      "name": "torrentkitty",
+      "description": "Torrent Kitty 经典磁力索引（直出完整磁力链）",
+      "enabled": true,
+      "priority": 104,
+      "tags": [
+        "general",
+        "international"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://www.torrentkitty.tv"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://www.torrentkitty.tv/search/[keyword]/[page]",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "Referer": "https://www.torrentkitty.tv/"
+        },
+        "timeoutMs": 10000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": true
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "list_direct",
+        "list": {
+          "item": "//table[@id='archiveResult']//tr[td[4]]",
+          "title": ".//td[1]",
+          "size": ".//td[2]",
+          "date": ".//td[3]",
+          "detailUrl": "",
+          "magnet": ".//td[4]/a[contains(@href,'magnet:')]/@href"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "src_10001",
+      "legacyId": 10001,
+      "name": "SOBT",
+      "description": "中文综合 BT 磁力搜索（Base64 关键词编码，二跳提取磁力）",
+      "enabled": true,
+      "priority": 102,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://sobt22.top"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://sobt22.top/q/{kw_b64}.html?sort=rel&page={page}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "https://sobt22.top/"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": true
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "two_hop",
+        "list": {
+          "item": "//div[@class='search-item']",
+          "title": ".//div[@class='item-title']//h3/a",
+          "size": ".//div[@class='item-bar']//span[3]/b",
+          "date": ".//div[@class='item-bar']//span[2]/b",
+          "detailUrl": ".//div[@class='item-title']//h3/a/@href",
+          "magnet": ""
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "src_10003",
+      "legacyId": 10003,
+      "name": "磁力宝",
+      "description": "中文综合磁力搜索引擎（Base64 关键词编码，二跳提取磁力）",
+      "enabled": true,
+      "priority": 101,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://clb13.vip"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://clb13.vip/s/{kw_b64}.html?sort=rel&page={page}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "https://clb13.vip/"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": true
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "two_hop",
+        "list": {
+          "item": "//div[@class='search-item']",
+          "title": ".//div[@class='item-title']//h3/a",
+          "size": ".//div[@class='item-bar']//span[3]/b",
+          "date": ".//div[@class='item-bar']//span[2]/b",
+          "detailUrl": ".//div[@class='item-title']//h3/a/@href",
+          "magnet": ""
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "src_10005",
+      "legacyId": 10005,
+      "name": "磁力狗",
+      "description": "中文老牌磁力搜索（Base64 关键词编码，二跳提取磁力）",
+      "enabled": true,
+      "priority": 100,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "http://clg38.sbs",
+        "https://clg88.me"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "http://clg38.sbs/search?word={kw_b64}&sort=rele&p={page}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "http://clg38.sbs/"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": true
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "two_hop",
+        "list": {
+          "item": "//li[.//a[contains(@class,'SearchListTitle_result_title')]]",
+          "title": ".//a[contains(@class,'SearchListTitle_result_title')]",
+          "size": ".//div[@class='Search_list_info']",
+          "date": ".//div[@class='Search_list_info']",
+          "detailUrl": ".//a[contains(@class,'SearchListTitle_result_title')]/@href",
+          "magnet": ""
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "src_10004",
+      "legacyId": 10004,
+      "name": "磁力猫",
+      "description": "中文综合磁力搜索（Base64 关键词编码，详情页 atob 自动解码）",
+      "enabled": true,
+      "priority": 99,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://clm45.top",
+        "https://clm10.xyz"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://clm45.top/search?word={kw_b64}&sort=rele&p={page}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "https://clm45.top/"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": true
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "two_hop",
+        "list": {
+          "item": "//li[.//a[contains(@class,'SearchListTitle_result_title')]]",
+          "title": ".//a[contains(@class,'SearchListTitle_result_title')]",
+          "size": ".//div[@class='Search_list_info']",
+          "date": ".//div[@class='Search_list_info']",
+          "detailUrl": ".//a[contains(@class,'SearchListTitle_result_title')]/@href",
+          "magnet": ""
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "src_10007",
+      "legacyId": 10007,
+      "name": "0mag",
+      "description": "极简无盾磁力索引（Base64 关键词编码，单页 25+ 结果）",
+      "enabled": true,
+      "priority": 98,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://0mag.me"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://0mag.me/search?q={kw_b64}&p={page}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "https://0mag.me/"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "two_hop",
+        "list": {
+          "item": "//tr[td[@class='td-size']]",
+          "title": ".//td[1]/a",
+          "size": ".//td[@class='td-size']",
+          "date": "",
+          "detailUrl": ".//td[1]/a/@href",
+          "magnet": ""
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "src_10018",
+      "legacyId": 10018,
+      "name": "种子搜",
+      "description": "中文种子与磁力索引（Base64 关键词编码，二跳提取磁力）",
+      "enabled": true,
+      "priority": 97,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://zzb06.sbs"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://zzb06.sbs/search?wd={kw_b64}&sort=rel&page={page}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "https://zzb06.sbs/"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": true
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "two_hop",
+        "list": {
+          "item": "//li[@class='media']",
+          "title": ".//h4[@class='media-heading']/a",
+          "size": ".//div[@class='search-info']/span[2]",
+          "date": ".//div[@class='search-info']/span[1]",
+          "detailUrl": ".//h4[@class='media-heading']/a/@href",
+          "magnet": ""
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "src_cn_eclso",
+      "name": "磁力引擎",
+      "description": "中文综合磁力与 BT 种子搜索引擎",
+      "enabled": true,
+      "priority": 96,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "http://eclso.fun"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "http://eclso.fun/soso/[keyword]_rel_[page].html",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "http://eclso.fun/"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "two_hop",
+        "list": {
+          "item": "//div[@class='search-item']",
+          "title": ".//div[@class='item-title']//h3/a",
+          "size": ".//div[@class='item-bar']/span[3]/b",
+          "date": ".//div[@class='item-bar']/span[2]/b",
+          "detailUrl": ".//div[@class='item-title']//h3/a/@href",
+          "magnet": ""
+        },
+        "detail": {
+          "magnet": "//input[@id='m_link']/@value",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "src_cn_wuji_om",
+      "name": "ØMagnet",
+      "description": "轻快无盾综合 BT/磁力搜索（单页 50 条）",
+      "enabled": true,
+      "priority": 96,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://wuji.me"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://wuji.me/search?q=[keyword]&page=[page]",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "https://wuji.me/"
+        },
+        "timeoutMs": 12000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "two_hop",
+        "list": {
+          "item": "//tr[td[@class='result-title']]",
+          "title": ".//td[@class='result-title']/a",
+          "size": ".//td[@class='result-meta']/div[1]",
+          "date": ".//td[@class='result-meta']/div[@class='result-date']",
+          "detailUrl": ".//td[@class='result-title']/a/@href",
+          "magnet": ""
+        },
+        "detail": {
+          "magnet": "//input[@id='input-magnet']/@value",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "src_10027",
+      "legacyId": 10027,
+      "name": "磁力多",
+      "description": "中文综合磁力搜索引擎，列表页直出 InfoHash",
+      "enabled": true,
+      "priority": 95,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://doc2.htmcdn.com:39988"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://doc2.htmcdn.com:39988/search?word=[keyword]&sort=&page=[page]",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "https://doc2.htmcdn.com:39988/"
+        },
+        "timeoutMs": 11000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": true
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "list_direct",
+        "list": {
+          "item": "//div[@class='tbox']/div[@class='ssbox']",
+          "title": ".//div[@class='title']/h3/a",
+          "size": ".//div[@class='sbar']/span[3]/b",
+          "date": ".//div[@class='sbar']/span[2]/b",
+          "detailUrl": "",
+          "magnet": ".//div[@class='title']/h3/a/@href"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "api_yts",
+      "name": "YTS 影视",
+      "description": "YTS 高清电影 JSON API（含海报封面与做种数）",
+      "enabled": true,
+      "priority": 95,
+      "tags": [
+        "movie",
+        "international",
+        "json_api"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "JSON_API",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://yts.lt",
+        "https://yts.am"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://yts.lt/api/v2/list_movies.json?query_term={kw}&limit=20&page={page}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/json"
+        },
+        "timeoutMs": 12000,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "data.movies",
+          "title": "title_long|title",
+          "size": "torrents.0.size_bytes|torrents.0.size",
+          "date": "torrents.0.date_uploaded_unix|date_uploaded_unix",
+          "detailUrl": "url",
+          "magnet": "torrents.0.hash",
+          "seeders": "torrents.0.seeds",
+          "leechers": "torrents.0.peers",
+          "previewUrl": "medium_cover_image"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "api_eztv",
+      "name": "EZTV 剧集",
+      "description": "EZTV 美剧 JSON 订阅源",
+      "enabled": true,
+      "priority": 92,
+      "tags": [
+        "tv",
+        "international",
+        "json_api"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "JSON_API",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://eztvx.to"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://eztvx.to/api/get-torrents?limit=50&page={page}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/json"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "torrents",
+          "title": "title",
+          "size": "size_bytes",
+          "date": "date_released_unix",
+          "detailUrl": "",
+          "magnet": "hash",
+          "seeders": "seeds",
+          "leechers": "peers"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "api_apibay",
+      "name": "海盗湾 API",
+      "description": "ThePirateBay 官方 JSON 接口，直出做种数与体积",
+      "enabled": true,
+      "priority": 94,
+      "tags": [
+        "general",
+        "international",
+        "json_api"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "JSON_API",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://apibay.org"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://apibay.org/q.php?q={kw}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/json"
+        },
+        "timeoutMs": 14000,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "$",
+          "title": "name",
+          "size": "size",
+          "date": "added",
+          "detailUrl": "",
+          "magnet": "info_hash",
+          "seeders": "seeders",
+          "leechers": "leechers"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "api_therarbg",
+      "name": "TheRARBG",
+      "description": "TheRARBG JSON API，含做种数与体积",
+      "enabled": true,
+      "priority": 93,
+      "tags": [
+        "general",
+        "movie",
+        "international",
+        "json_api"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "JSON_API",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://therarbg.to"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://therarbg.to/get-posts/keywords:{kw}:format:json/",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/json"
+        },
+        "timeoutMs": 8000,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "results",
+          "title": "n",
+          "size": "s",
+          "date": "a",
+          "detailUrl": "",
+          "magnet": "h",
+          "seeders": "se",
+          "leechers": "le"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "rss_tokyotosho",
+      "name": "TokyoTosho 动漫",
+      "description": "TokyoTosho 动漫 RSS 源",
+      "enabled": true,
+      "priority": 91,
+      "tags": [
+        "anime",
+        "international",
+        "rss"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "RSS_XML",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://tokyo-tosho.net"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://tokyo-tosho.net/rss.php?terms={kw}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PLUS",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/rss+xml, application/xml, text/xml"
+        },
+        "timeoutMs": 9000,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "rss",
+        "mode": "list_direct",
+        "list": {
+          "item": "item"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "src_cn_kisssub",
+      "name": "爱恋动漫",
+      "description": "中文动漫 BT 站点（自动完成 visitor_test 握手，直出 40 位 InfoHash）",
+      "enabled": true,
+      "priority": 95,
+      "tags": [
+        "anime"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "http://www.kisssub.org"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "http://www.kisssub.org/search.php?keyword=[keyword]&page=[page]",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "http://www.kisssub.org/"
+        },
+        "timeoutMs": 11000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "list_direct",
+        "list": {
+          "item": "//table[@id='listTable']//tr[td[3]/a]",
+          "title": ".//td[3]/a",
+          "size": ".//td[4]",
+          "date": ".//td[1]",
+          "detailUrl": ".//td[3]/a/@href",
+          "magnet": ".//td[3]/a/@href"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "src_cn_comicat",
+      "name": "漫猫动漫",
+      "description": "中文动漫 BT 站点（自动完成 visitor_test 握手，直出 40 位 InfoHash）",
+      "enabled": true,
+      "priority": 94,
+      "tags": [
+        "anime"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "http://www.comicat.org"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "http://www.comicat.org/search.php?keyword=[keyword]&page=[page]",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "http://www.comicat.org/"
+        },
+        "timeoutMs": 11000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "xpath",
+        "mode": "list_direct",
+        "list": {
+          "item": "//table[@id='listTable']//tr[td[3]/a]",
+          "title": ".//td[3]/a",
+          "size": ".//td[4]",
+          "date": ".//td[1]",
+          "detailUrl": ".//td[3]/a/@href",
+          "magnet": ".//td[3]/a/@href"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "src_10032",
+      "legacyId": 10032,
+      "name": "天天磁力",
+      "description": "中文 BT 种子与磁力搜索，列表页直出 InfoHash",
+      "enabled": true,
+      "priority": 93,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://so.ttbt.top"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://so.ttbt.top/list.php?key=[keyword]&page=[page]&ap=4",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "https://so.ttbt.top/"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": true
+        }
+      },
+      "parser": {
+        "engine": "css",
+        "mode": "list_direct",
+        "list": {
+          "item": "div.card:has(a[href^=\"/detail/\"])",
+          "title": "h5 a[href^=\"/detail/\"]",
+          "size": "div.card-body > p:nth-of-type(1) span:nth-of-type(1)",
+          "date": "div.card-body > p:nth-of-type(2)",
+          "detailUrl": "",
+          "magnet": "h5 a[href^=\"/detail/\"]@href"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "src_10041",
+      "legacyId": 10041,
+      "name": "磁力片",
+      "description": "中文 BT 种子与磁力搜索，列表页直出 InfoHash",
+      "enabled": true,
+      "priority": 92,
+      "tags": [
+        "general"
+      ],
+      "accessRegion": "CN_DIRECT",
+      "protocol": "HTML_DECLARATIVE",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://so.btapp.top"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://so.btapp.top/so.php?page=[page]&word=[keyword]",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Referer": "https://so.btapp.top/"
+        },
+        "timeoutMs": 7000,
+        "antiBot": {
+          "useCookieJar": true,
+          "allowWebViewFallback": true
+        }
+      },
+      "parser": {
+        "engine": "css",
+        "mode": "list_direct",
+        "list": {
+          "item": "table.torrent-list tbody tr:has(a[href^=\"/view.php?id=\"])",
+          "title": "td:nth-child(2) a[href^=\"/view.php?id=\"]",
+          "size": "td:nth-child(4)",
+          "date": "td:nth-child(5)",
+          "detailUrl": "",
+          "magnet": "td:nth-child(2) a[href^=\"/view.php?id=\"]@href"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40}|[a-z2-7]{32})"
+        }
+      }
+    },
+    {
+      "id": "agg_knaben",
+      "name": "Knaben 聚合",
+      "description": "Knaben 多站聚合 JSON API（代理环境下秒出高热度结果）",
+      "enabled": true,
+      "priority": 90,
+      "tags": [
+        "general",
+        "international",
+        "aggregator"
+      ],
+      "accessRegion": "PROXY_REQUIRED",
+      "protocol": "AGGREGATOR",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://api.knaben.org"
+      ],
+      "request": {
+        "method": "POST",
+        "searchUrlTemplate": "https://api.knaben.org/v1",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "jsonBodyTemplate": "{\"search_type\":\"100%\",\"search_field\":\"title\",\"query\":\"{kw}\",\"order_by\":\"seeders\",\"order_direction\":\"desc\",\"from\":0,\"size\":50}",
+        "headers": {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        "timeoutMs": 6500,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "hits",
+          "title": "title",
+          "size": "bytes",
+          "date": "date",
+          "detailUrl": "",
+          "magnet": "magnetUrl",
+          "seeders": "seeders",
+          "leechers": "peers",
+          "subSource": "cachedOrigin"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "api_animetosho",
+      "name": "AnimeTosho",
+      "description": "AnimeTosho 动漫 JSON 接口（直出做种数与体积）",
+      "enabled": true,
+      "priority": 89,
+      "tags": [
+        "anime",
+        "international",
+        "json_api"
+      ],
+      "accessRegion": "PROXY_REQUIRED",
+      "protocol": "JSON_API",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://feed.animetosho.org"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://feed.animetosho.org/json?q={kw}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/json"
+        },
+        "timeoutMs": 6500,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "$",
+          "title": "title",
+          "size": "total_size",
+          "date": "timestamp",
+          "detailUrl": "",
+          "magnet": "info_hash",
+          "seeders": "seeders",
+          "leechers": "leechers"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "api_solidtorrents",
+      "name": "SolidTorrents",
+      "description": "SolidTorrents 公开 JSON API（支持翻页、免 HTML 解析）",
+      "enabled": true,
+      "priority": 88,
+      "tags": [
+        "general",
+        "international",
+        "json_api"
+      ],
+      "accessRegion": "PROXY_REQUIRED",
+      "protocol": "JSON_API",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://solidtorrents.eu",
+        "https://solidtorrents.to"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://solidtorrents.eu/api/v1/search?q={kw}&page={page}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/json"
+        },
+        "timeoutMs": 6500,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "results",
+          "title": "title",
+          "size": "size",
+          "date": "createdAt|updatedAt",
+          "detailUrl": "",
+          "magnet": "infohash",
+          "seeders": "swarm.seeders",
+          "leechers": "swarm.leechers"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "api_bangumi_moe",
+      "name": "萌番组",
+      "description": "Bangumi.moe 动漫 BT JSON API",
+      "enabled": true,
+      "priority": 87,
+      "tags": [
+        "anime",
+        "international",
+        "json_api"
+      ],
+      "accessRegion": "PROXY_REQUIRED",
+      "protocol": "JSON_API",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://bangumi.moe"
+      ],
+      "request": {
+        "method": "POST",
+        "searchUrlTemplate": "https://bangumi.moe/api/v2/torrent/search",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "jsonBodyTemplate": "{\"query\":\"{kw}\",\"p\":{page}}",
+        "headers": {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        "timeoutMs": 6500,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "json",
+        "mode": "list_direct",
+        "list": {
+          "item": "torrents",
+          "title": "title",
+          "size": "size",
+          "date": "publish_time",
+          "detailUrl": "",
+          "magnet": "magnet"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "rss_nyaa",
+      "name": "Nyaa 动漫",
+      "description": "Nyaa.si 官方 RSS 订阅源（无盾、直出做种数与 InfoHash）",
+      "enabled": true,
+      "priority": 86,
+      "tags": [
+        "anime",
+        "international",
+        "rss"
+      ],
+      "accessRegion": "PROXY_REQUIRED",
+      "protocol": "RSS_XML",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://nyaa.si"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://nyaa.si/?page=rss&q={kw}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PLUS",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/rss+xml, application/xml, text/xml"
+        },
+        "timeoutMs": 6500,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "rss",
+        "mode": "list_direct",
+        "list": {
+          "item": "item"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "rss_dmhy",
+      "name": "动漫花园 DMHY",
+      "description": "动漫花园官方 RSS 订阅源",
+      "enabled": true,
+      "priority": 85,
+      "tags": [
+        "anime",
+        "international",
+        "rss"
+      ],
+      "accessRegion": "PROXY_REQUIRED",
+      "protocol": "RSS_XML",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://dmhy.anoneko.com",
+        "https://share.dmhy.org"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://dmhy.anoneko.com/topics/rss/rss.xml?keyword={kw}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/rss+xml, application/xml, text/xml"
+        },
+        "timeoutMs": 6500,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "rss",
+        "mode": "list_direct",
+        "list": {
+          "item": "item"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "rss_mikan",
+      "name": "蜜柑计划 Mikan",
+      "description": "Mikan Project 中文新番 RSS 订阅源",
+      "enabled": true,
+      "priority": 84,
+      "tags": [
+        "anime",
+        "rss"
+      ],
+      "accessRegion": "PROXY_REQUIRED",
+      "protocol": "RSS_XML",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://mikanime.tv",
+        "https://mikanani.me"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://mikanime.tv/RSS/Search?searchstr={kw}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/rss+xml, application/xml, text/xml"
+        },
+        "timeoutMs": 6500,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "rss",
+        "mode": "list_direct",
+        "list": {
+          "item": "item"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "rss_acgrip",
+      "name": "ACG.RIP",
+      "description": "ACG.RIP 动漫 RSS 订阅源",
+      "enabled": true,
+      "priority": 82,
+      "tags": [
+        "anime",
+        "international",
+        "rss"
+      ],
+      "accessRegion": "PROXY_REQUIRED",
+      "protocol": "RSS_XML",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://acg.rip"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://acg.rip/.xml?term={kw}",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PLUS",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/rss+xml, application/xml, text/xml"
+        },
+        "timeoutMs": 6500,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "rss",
+        "mode": "list_direct",
+        "list": {
+          "item": "item"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "rss_bt4g",
+      "name": "BT4G 磁力",
+      "description": "BT4G 磁力 RSS 源",
+      "enabled": true,
+      "priority": 78,
+      "tags": [
+        "general",
+        "international",
+        "rss"
+      ],
+      "accessRegion": "PROXY_REQUIRED",
+      "protocol": "RSS_XML",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://bt4gprx.com"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://bt4gprx.com/search?q={kw}&page=rss",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PLUS",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/rss+xml, application/xml, text/xml"
+        },
+        "timeoutMs": 6500,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "rss",
+        "mode": "list_direct",
+        "list": {
+          "item": "item"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    },
+    {
+      "id": "rss_limetorrents",
+      "name": "LimeTorrents",
+      "description": "LimeTorrents 综合 RSS 订阅源",
+      "enabled": true,
+      "priority": 75,
+      "tags": [
+        "general",
+        "international",
+        "rss"
+      ],
+      "accessRegion": "PROXY_REQUIRED",
+      "protocol": "RSS_XML",
+      "updatedAt": "2026-12-31 16:00:00",
+      "mirrors": [
+        "https://www.limetorrents.lol",
+        "https://www.limetorrents.fun"
+      ],
+      "request": {
+        "method": "GET",
+        "searchUrlTemplate": "https://www.limetorrents.lol/searchrss/{kw}/",
+        "encoding": "UTF-8",
+        "spaceEncoding": "PERCENT_20",
+        "pageStart": 1,
+        "headers": {
+          "Accept": "application/rss+xml, application/xml, text/xml"
+        },
+        "timeoutMs": 6500,
+        "antiBot": {
+          "useCookieJar": false,
+          "allowWebViewFallback": false
+        }
+      },
+      "parser": {
+        "engine": "rss",
+        "mode": "list_direct",
+        "list": {
+          "item": "item"
+        },
+        "detail": {
+          "magnet": "",
+          "infoHashRegex": "(?i)([a-f0-9]{40})"
+        }
+      }
+    }
+  ]
+}

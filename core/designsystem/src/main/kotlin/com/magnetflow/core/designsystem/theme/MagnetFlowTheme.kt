@@ -18,6 +18,8 @@ import dev.chrisbanes.haze.HazeState
 val LocalMagnetColors = staticCompositionLocalOf { DarkroomSkin.dark }
 val LocalMagnetSkin = staticCompositionLocalOf<AppSkin> { DarkroomSkin }
 val LocalMagnetGlassStyle = staticCompositionLocalOf { GlassStyle.LIQUID }
+val LocalMagnetGlassCustomOpacity = staticCompositionLocalOf { -1 }
+val LocalMagnetGlassCustomBlur = staticCompositionLocalOf { -1 }
 val LocalMagnetHazeState = staticCompositionLocalOf<HazeState?> { null }
 val LocalMagnetReducedMotion = staticCompositionLocalOf { false }
 val LocalMagnetAmbientGlow = staticCompositionLocalOf { true }
@@ -31,6 +33,12 @@ object MagnetTheme {
 
     val glassStyle: GlassStyle
         @Composable get() = LocalMagnetGlassStyle.current
+
+    val glassCustomOpacity: Int
+        @Composable get() = LocalMagnetGlassCustomOpacity.current
+
+    val glassCustomBlur: Int
+        @Composable get() = LocalMagnetGlassCustomBlur.current
 
     val hazeState: HazeState?
         @Composable get() = LocalMagnetHazeState.current
@@ -47,6 +55,8 @@ fun MagnetFlowTheme(
     themeMode: ThemeMode = ThemeMode.FOLLOW_SYSTEM,
     skinId: String = DarkroomSkin.id,
     glassStyle: GlassStyle = GlassStyle.LIQUID,
+    glassCustomOpacity: Int = -1,
+    glassCustomBlur: Int = -1,
     ambientGlow: Boolean = true,
     reducedMotion: Boolean = false,
     hazeState: HazeState? = null,
@@ -106,6 +116,8 @@ fun MagnetFlowTheme(
         LocalMagnetColors provides colors,
         LocalMagnetSkin provides skin,
         LocalMagnetGlassStyle provides glassStyle,
+        LocalMagnetGlassCustomOpacity provides glassCustomOpacity,
+        LocalMagnetGlassCustomBlur provides glassCustomBlur,
         LocalMagnetHazeState provides hazeState,
         LocalMagnetReducedMotion provides effectiveReduced,
         LocalMagnetAmbientGlow provides ambientGlow,

@@ -8,8 +8,11 @@ import com.magnetflow.core.database.dao.SearchHistoryDao
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.model.AppPreferences
 import com.magnetflow.core.model.GlassStyle
+import com.magnetflow.core.model.KeywordHighlightColor
+import com.magnetflow.core.model.KeywordHighlightStyle
 import com.magnetflow.core.model.NavBarStyle
 import com.magnetflow.core.model.PlayerEngineType
+import com.magnetflow.core.model.SearchResultLayout
 import com.magnetflow.core.model.ThemeMode
 import com.magnetflow.core.model.TorrentEngineType
 import com.magnetflow.core.network.ProxyConfig
@@ -60,6 +63,12 @@ class SettingsViewModel @Inject constructor(
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
     fun setSkinId(id: String) = viewModelScope.launch { preferencesRepository.setSkinId(id) }
     fun setGlassStyle(style: GlassStyle) = viewModelScope.launch { preferencesRepository.setGlassStyle(style) }
+    fun setGlassCustomOpacity(opacity: Int) = viewModelScope.launch { preferencesRepository.setGlassCustomOpacity(opacity) }
+    fun setGlassCustomBlur(blurDp: Int) = viewModelScope.launch { preferencesRepository.setGlassCustomBlur(blurDp) }
+    fun resetGlassCustomParams() = viewModelScope.launch {
+        preferencesRepository.setGlassCustomOpacity(-1)
+        preferencesRepository.setGlassCustomBlur(-1)
+    }
     fun setNavBarStyle(style: NavBarStyle) = viewModelScope.launch { preferencesRepository.setNavBarStyle(style) }
     fun setAmbientGlow(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAmbientGlow(enabled) }
     fun setPlayerAmbientGlow(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setPlayerAmbientGlow(enabled) }
@@ -70,7 +79,24 @@ class SettingsViewModel @Inject constructor(
     fun setClipboardAutoDetect(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setClipboardAutoDetect(enabled) }
     fun setAdFilterEnabled(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAdFilterEnabled(enabled) }
     fun setNsfwBlur(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setNsfwBlur(enabled) }
+    fun setAutoSortSourcesByLatencyDisplay(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAutoSortSourcesByLatencyDisplay(enabled) }
     fun setAutoSortOnSearchComplete(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setAutoSortOnSearchComplete(enabled) }
+    // v20 Experimental
+    fun setExperimentalOnlinePlay(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setExperimentalOnlinePlay(enabled) }
+    fun setExperimentalCloudDrive(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setExperimentalCloudDrive(enabled) }
+    fun setExperimentalDownload(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setExperimentalDownload(enabled) }
+    // v20 Preview & Layout
+    fun setSpriteFrameCount(count: Int) = viewModelScope.launch { preferencesRepository.setSpriteFrameCount(count) }
+    fun setSearchResultLayout(layout: SearchResultLayout) = viewModelScope.launch { preferencesRepository.setSearchResultLayout(layout) }
+    fun setMasonryTitleLines(lines: Int) = viewModelScope.launch { preferencesRepository.setMasonryTitleLines(lines) }
+    fun setHideEmptySourceTabs(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setHideEmptySourceTabs(enabled) }
+    fun setShowLibraryTabCounts(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setShowLibraryTabCounts(enabled) }
+    fun setKwHighlightStyle(style: KeywordHighlightStyle) = viewModelScope.launch { preferencesRepository.setKwHighlightStyle(style) }
+    fun setKwHighlightColor(color: KeywordHighlightColor) = viewModelScope.launch { preferencesRepository.setKwHighlightColor(color) }
+    // v20 Search & External Open
+    fun setDefaultExternalApp(appId: String) = viewModelScope.launch { preferencesRepository.setDefaultExternalApp(appId) }
+    fun setSearchDefaultSort(sort: String) = viewModelScope.launch { preferencesRepository.setSearchDefaultSort(sort) }
+    // Player & Storage
     fun setLongPressSpeed(speed: Float) = viewModelScope.launch { preferencesRepository.setLongPressSpeed(speed) }
     fun setDoubleTapSec(sec: Int) = viewModelScope.launch { preferencesRepository.setDoubleTapSec(sec) }
     fun setControlsHideSec(sec: Int) = viewModelScope.launch { preferencesRepository.setControlsHideSec(sec) }
@@ -82,9 +108,7 @@ class SettingsViewModel @Inject constructor(
     fun setTorrServerUrl(url: String) = viewModelScope.launch { preferencesRepository.setTorrServerUrl(url.trim()) }
     fun setCacheSizeMb(mb: Int) = viewModelScope.launch { preferencesRepository.setCacheSizeMb(mb) }
 
-    fun clearSearchHistory() = viewModelScope.launch {
-        searchHistoryDao.clearAll()
-    }
+    fun clearSearchHistory() = viewModelScope.launch { searchHistoryDao.clearAll() }
 
     fun clearCache(context: Context, onDone: (Long) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -118,22 +142,10 @@ class SettingsViewModel @Inject constructor(
         return json.encodeToString(BackupPayload(preferences = prefs, bookmarkHashes = hashes))
     }
 
-    fun checkUpdates(currentVersion: String) {
-        updateManager.checkUpdates(currentVersion)
-    }
-
-    fun selectUpdateCandidate(info: ReleaseUpdateInfo) {
-        updateManager.selectCandidate(info)
-    }
-
-    fun downloadUpdate(info: ReleaseUpdateInfo) {
-        updateManager.downloadUpdate(info)
-    }
-
-    fun cancelUpdateDownload() {
-        updateManager.cancelDownload()
-    }
-
+    fun checkUpdates(currentVersion: String) = updateManager.checkUpdates(currentVersion)
+    fun selectUpdateCandidate(info: ReleaseUpdateInfo) = updateManager.selectCandidate(info)
+    fun downloadUpdate(info: ReleaseUpdateInfo) = updateManager.downloadUpdate(info)
+    fun cancelUpdateDownload() = updateManager.cancelDownload()
     fun installDownloadedUpdate(context: Context, apkFile: File): InstallLaunchResult =
         updateManager.installApk(context, apkFile)
 }

@@ -81,7 +81,36 @@ data class BookmarkEntity(
     val sourceName: String,
     val coverUrl: String? = null,
     val note: String = "",
+    val tagsJson: String = "[]",
+    val videoCount: Int = 0,
+    val imageCount: Int = 0,
+    val fileCount: Int = 0,
+    val resolution: String = "",
     val createdAt: Long,
+)
+
+@Entity(tableName = "favorite_tags")
+data class FavoriteTagEntity(
+    @PrimaryKey val name: String,
+    val sortOrder: Int = 0,
+    val createdAt: Long = 0L,
+)
+
+@Entity(tableName = "browse_history")
+data class BrowseHistoryEntity(
+    @PrimaryKey val infoHash: String,
+    val title: String,
+    val magnetUri: String,
+    val sizeBytes: Long = 0L,
+    val sizeText: String = "",
+    val sourceName: String = "",
+    val coverUrl: String? = null,
+    val previewUrlsJson: String = "[]",
+    val fileCount: Int = 0,
+    val videoCount: Int = 0,
+    val imageCount: Int = 0,
+    val resolution: String = "",
+    val viewedAt: Long,
 )
 
 @Entity(tableName = "playback_history")

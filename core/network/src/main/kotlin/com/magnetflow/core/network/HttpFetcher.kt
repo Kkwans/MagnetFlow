@@ -4,11 +4,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CookieJar
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URI
+import java.nio.charset.Charset
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import javax.inject.Named
 import javax.inject.Singleton
 
 data class HttpRequest(
@@ -16,6 +20,8 @@ data class HttpRequest(
     val method: String = "GET",
     val headers: Map<String, String> = emptyMap(),
     val formBody: Map<String, String> = emptyMap(),
+    val jsonBody: String? = null,
+    val responseCharset: String? = null,
     val timeoutMs: Long = 10_000L,
     val useCookieJar: Boolean = true,
 )
@@ -33,7 +39,7 @@ interface HttpFetcher {
 
 @Singleton
 class OkHttpFetcher @Inject constructor(
-    private val baseClient: OkHttpClient,
+    @Named("scraper") private val baseClient: OkHttpClient,
     private val cookieJar: DynamicCookieJar,
     private val proxyConfigProvider: ProxyConfigProvider,
 ) : HttpFetcher {
@@ -124,10 +130,14 @@ class OkHttpFetcher @Inject constructor(
         }
 
         if (method == "POST") {
-            val form = FormBody.Builder().apply {
-                request.formBody.forEach { (k, v) -> add(k, v) }
-            }.build()
-            reqBuilder.post(form)
+            val body = if (!request.jsonBody.isNullOrBlank()) {
+                request.jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
+            } else {
+                FormBody.Builder().apply {
+                    request.formBody.forEach { (k, v) -> add(k, v) }
+                }.build()
+            }
+            reqBuilder.post(body)
         } else {
             reqBuilder.get()
         }
@@ -135,13 +145,33 @@ class OkHttpFetcher @Inject constructor(
         val start = System.nanoTime()
         return client.newCall(reqBuilder.build()).execute().use { response ->
             val latencyMs = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(0L)
+            val rawBytes = response.body?.bytes() ?: ByteArray(0)
+            val explicitCharset = request.responseCharset?.takeIf { it.isNotBlank() }?.let {
+                runCatching { Charset.forName(it) }.getOrNull()
+            }
+            val headerCharset = response.body?.contentType()?.charset()
+            val decoded = decodeBodyBytes(rawBytes, explicitCharset ?: headerCharset)
             HttpResponse(
                 statusCode = response.code,
-                body = response.body?.string().orEmpty(),
+                body = decoded,
                 finalUrl = response.request.url.toString(),
                 latencyMs = latencyMs,
             )
         }
+    }
+
+    private fun decodeBodyBytes(bytes: ByteArray, preferred: Charset?): String {
+        if (bytes.isEmpty()) return ""
+        if (preferred != null) return String(bytes, preferred)
+        // Quick sniff for GBK/GB2312 meta charset in Chinese HTML sites
+        val headAscii = String(bytes, 0, minOf(bytes.size, 2048), Charsets.ISO_8859_1).lowercase()
+        val sniffed = when {
+            headAscii.contains("charset=gbk") || headAscii.contains("charset=\"gbk\"") ||
+                headAscii.contains("charset=gb2312") || headAscii.contains("charset=\"gb2312\"") ||
+                headAscii.contains("charset=gb18030") -> runCatching { Charset.forName("GB18030") }.getOrNull()
+            else -> null
+        }
+        return String(bytes, sniffed ?: Charsets.UTF_8)
     }
 
     companion object {

@@ -7,8 +7,10 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import com.magnetflow.core.database.entity.BookmarkEntity
+import com.magnetflow.core.database.entity.BrowseHistoryEntity
 import com.magnetflow.core.database.entity.CollectionEntity
 import com.magnetflow.core.database.entity.DownloadTaskEntity
+import com.magnetflow.core.database.entity.FavoriteTagEntity
 import com.magnetflow.core.database.entity.PlaybackHistoryEntity
 import com.magnetflow.core.database.entity.SearchHistoryEntity
 import com.magnetflow.core.database.entity.SearchSourceEntity
@@ -127,6 +129,9 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<BookmarkEntity>>
 
+    @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
+    suspend fun getAllSync(): List<BookmarkEntity>
+
     @Query("SELECT * FROM bookmarks WHERE collectionId = :collectionId ORDER BY createdAt DESC")
     fun observeByCollection(collectionId: String): Flow<List<BookmarkEntity>>
 
@@ -139,8 +144,50 @@ interface BookmarkDao {
     @Upsert
     suspend fun upsert(bookmark: BookmarkEntity)
 
+    @Query("UPDATE bookmarks SET tagsJson = :tagsJson WHERE infoHash = :infoHash")
+    suspend fun updateTags(infoHash: String, tagsJson: String)
+
     @Query("DELETE FROM bookmarks WHERE infoHash = :infoHash")
     suspend fun deleteByHash(infoHash: String)
+}
+
+@Dao
+interface FavoriteTagDao {
+    @Query("SELECT * FROM favorite_tags ORDER BY sortOrder ASC, createdAt ASC")
+    fun observeAll(): Flow<List<FavoriteTagEntity>>
+
+    @Query("SELECT * FROM favorite_tags ORDER BY sortOrder ASC, createdAt ASC")
+    suspend fun getAllSync(): List<FavoriteTagEntity>
+
+    @Upsert
+    suspend fun upsert(tag: FavoriteTagEntity)
+
+    @Query("DELETE FROM favorite_tags WHERE name = :name")
+    suspend fun deleteByName(name: String)
+}
+
+@Dao
+interface BrowseHistoryDao {
+    @Query("SELECT * FROM browse_history ORDER BY viewedAt DESC")
+    fun observeAll(): Flow<List<BrowseHistoryEntity>>
+
+    @Query("SELECT * FROM browse_history ORDER BY viewedAt DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 6): Flow<List<BrowseHistoryEntity>>
+
+    @Query("SELECT * FROM browse_history WHERE infoHash = :infoHash LIMIT 1")
+    suspend fun getByHash(infoHash: String): BrowseHistoryEntity?
+
+    @Upsert
+    suspend fun upsert(entry: BrowseHistoryEntity)
+
+    @Query("DELETE FROM browse_history WHERE infoHash IN (:hashes)")
+    suspend fun deleteByHashes(hashes: List<String>)
+
+    @Query("DELETE FROM browse_history WHERE infoHash = :infoHash")
+    suspend fun deleteByHash(infoHash: String)
+
+    @Query("DELETE FROM browse_history")
+    suspend fun clearAll()
 }
 
 @Dao

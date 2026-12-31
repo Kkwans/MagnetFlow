@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -142,6 +143,10 @@ fun MagnetDetailScreen(
     var showInfoSheet by remember { mutableStateOf(false) }
     var showSaveToCloudSheet by remember { mutableStateOf(false) }
     var showViewOptionsSheet by remember { mutableStateOf(false) }
+    var showExternalOpenSheet by remember { mutableStateOf(false) }
+    var showFrameCountSheet by remember { mutableStateOf(false) }
+    var activeVideoTabIndex by remember { mutableStateOf(0) }
+    var setAsDefaultToggle by remember { mutableStateOf(false) }
 
     LaunchedEffect(infoHash, magnetUri) {
         viewModel.load(infoHash, magnetUri)
@@ -152,6 +157,31 @@ fun MagnetDetailScreen(
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText("magnet", state.magnetUri))
         Toast.makeText(context, "已复制磁力链接", Toast.LENGTH_SHORT).show()
+    }
+
+    fun launchExternalApp(appId: String) {
+        val uri = Uri.parse(state.magnetUri)
+        val pkg = externalAppPackage(appId)
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (pkg != null) setPackage(pkg)
+        }
+        val launched = runCatching { context.startActivity(intent) }.isSuccess
+        if (!launched) {
+            runCatching {
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), "打开磁力链接"))
+            }.onFailure {
+                Toast.makeText(context, "未找到可打开磁力链的应用", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun handleVideoClick(fileIndex: Int) {
+        if (state.experimentalOnlinePlay) {
+            onOpenVideoPlayer(state.infoHash, fileIndex)
+        } else {
+            showExternalOpenSheet = true
+        }
     }
 
     val detailHazeState = rememberHazeState()
@@ -192,86 +222,92 @@ fun MagnetDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 68.dp, bottom = if (state.selectMode) 110.dp else 40.dp),
         ) {
-            // Header Block
+            // v20 Hero Cover + Title & Meta + Primary CTAs + Unified Preview Section
             item {
+                val previewUrls = state.metadata?.previewUrls.orEmpty()
+                val allCleanFiles = state.visibleGroupedFiles.values.flatten()
+                val videoFiles = allCleanFiles.filter { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.VIDEO }
+                val imageFiles = allCleanFiles.filter { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.IMAGE }
+                val sizeText = formatFileSize(state.metadata?.totalSizeBytes ?: 0L)
+                val breakdownText = when {
+                    videoFiles.isNotEmpty() && imageFiles.isNotEmpty() -> "${videoFiles.size} 视频 · ${imageFiles.size} 图"
+                    videoFiles.isNotEmpty() -> "${videoFiles.size} 视频"
+                    imageFiles.isNotEmpty() -> "${imageFiles.size} 图"
+                    state.totalCleanFileCount > 0 -> "${state.totalCleanFileCount} 文件"
+                    (state.metadata?.fileCount ?: 0) > 0 -> "${state.metadata?.fileCount} 文件"
+                    else -> ""
+                }
+                val openLabel = if (state.defaultExternalApp.isNotBlank()) {
+                    "用${externalAppLabel(state.defaultExternalApp)}打开"
+                } else {
+                    "打开磁力"
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .padding(horizontal = 20.dp)
-                        .padding(top = 8.dp, bottom = 20.dp),
+                        .padding(top = 4.dp, bottom = 16.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
+                    if (!coverUrl.isNullOrBlank()) {
                         Box(
                             modifier = Modifier
-                                .size(68.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(colors.bgSurface)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(colors.bgRecessed)
+                                .border(0.5.dp, colors.hairline, RoundedCornerShape(20.dp))
                                 .clickable {
-                                    val firstImg = state.visibleGroupedFiles.values.flatten()
-                                        .firstOrNull { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.IMAGE }
-                                    val firstVid = state.visibleGroupedFiles.values.flatten()
-                                        .firstOrNull { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.VIDEO }
                                     when {
-                                        firstImg != null -> onOpenImageViewer(state.infoHash, 0)
-                                        firstVid != null -> onOpenVideoPlayer(state.infoHash, firstVid.index)
+                                        previewUrls.isNotEmpty() -> onOpenImageViewer(state.infoHash, 0)
+                                        videoFiles.isNotEmpty() -> handleVideoClick(videoFiles.first().index)
                                     }
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (!coverUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = coverUrl,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .then(if (state.nsfwBlur) Modifier.blur(20.dp) else Modifier),
-                                )
-                            } else {
-                                Text(
-                                    text = "BT",
-                                    color = colors.inkMuted,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = state.metadata?.title ?: "正在解析种子元数据…",
-                                color = colors.inkPrimary,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 22.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                            AsyncImage(
+                                model = coverUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 120.dp, max = 250.dp)
+                                    .then(if (state.nsfwBlur) Modifier.blur(20.dp) else Modifier),
                             )
-                            val sizeText = formatFileSize(state.metadata?.totalSizeBytes ?: 0L)
-                            val countText = state.totalCleanFileCount.takeIf { it > 0 }?.let { "$it 个文件" }
-                                ?: state.metadata?.fileCount?.takeIf { it > 0 }?.let { "$it 个文件" }
-                            val metaLine = listOfNotNull(sizeText.takeIf { it.isNotBlank() }, countText)
-                                .joinToString(" · ")
-                            if (metaLine.isNotEmpty()) {
-                                Text(
-                                    text = metaLine,
-                                    color = colors.inkSecondary,
-                                    style = MaterialTheme.typography.bodySmall.tnum(),
-                                    modifier = Modifier.padding(top = 6.dp),
-                                )
-                            }
                         }
+                        Spacer(modifier = Modifier.height(14.dp))
                     }
 
-                    // Default Primary CTAs: Copy Magnet + Select Download
+                    Text(
+                        text = state.metadata?.title ?: "正在解析种子元数据…",
+                        color = colors.inkPrimary,
+                        fontSize = 17.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 23.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val metaLine = listOfNotNull(
+                        sizeText.takeIf { it.isNotBlank() && it != "0 B" },
+                        breakdownText.takeIf { it.isNotBlank() },
+                        state.sourceName.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                    if (metaLine.isNotEmpty()) {
+                        Text(
+                            text = metaLine,
+                            color = colors.inkSecondary,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp).tnum(),
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+
+                    // v20 CTAs: Primary = 打开磁力, Secondary = 复制磁力, Right Circle = 收藏
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
                             modifier = Modifier
@@ -279,22 +315,30 @@ fun MagnetDetailScreen(
                                 .height(44.dp)
                                 .clip(CircleShape)
                                 .background(colors.actionBg)
-                                .clickable(onClick = ::copyMagnet),
+                                .clickable {
+                                    if (state.defaultExternalApp.isNotBlank()) {
+                                        launchExternalApp(state.defaultExternalApp)
+                                    } else {
+                                        showExternalOpenSheet = true
+                                    }
+                                },
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                                 contentDescription = null,
                                 tint = colors.actionFg,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "复制磁力",
+                                text = openLabel,
                                 color = colors.actionFg,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Row(
@@ -303,23 +347,140 @@ fun MagnetDetailScreen(
                                 .height(44.dp)
                                 .clip(CircleShape)
                                 .background(colors.bgRecessed)
-                                .clickable { showSaveToCloudSheet = true },
+                                .clickable(onClick = ::copyMagnet),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.CloudUpload,
+                                imageVector = Icons.Rounded.ContentCopy,
                                 contentDescription = null,
                                 tint = colors.inkPrimary,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "保存到云盘",
+                                text = "复制磁力",
                                 color = colors.inkPrimary,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
                             )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(if (state.isBookmarked) colors.actionBg else colors.bgRecessed)
+                                .clickable(onClick = viewModel::toggleBookmark),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (state.isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = if (state.isBookmarked) "已收藏" else "收藏",
+                                tint = if (state.isBookmarked) colors.actionFg else colors.inkPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
+                    // Unified 预览 Section (hidden when no previews)
+                    if (previewUrls.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "预览",
+                                    color = colors.inkSecondary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                if (videoFiles.size > 1) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        itemsIndexed(videoFiles.take(6)) { vi, _ ->
+                                            val cur = activeVideoTabIndex == vi
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(if (cur) colors.actionBg else colors.bgRecessed)
+                                                    .clickable { activeVideoTabIndex = vi }
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                            ) {
+                                                Text(
+                                                    text = "视频 ${vi + 1}",
+                                                    color = if (cur) colors.actionFg else colors.inkSecondary,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .height(28.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.bgRecessed)
+                                    .clickable { showFrameCountSheet = true }
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text(
+                                    text = if (state.spriteFrameCount == 0) "全部" else "${state.spriteFrameCount} 张",
+                                    color = colors.inkSecondary,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium).tnum(),
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = colors.inkSecondary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                        val shownPreviews = if (state.spriteFrameCount == 0) {
+                            previewUrls
+                        } else {
+                            previewUrls.take(state.spriteFrameCount)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            shownPreviews.chunked(3).forEachIndexed { rowIdx, rowUrls ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    rowUrls.forEachIndexed { colIdx, url ->
+                                        val globalIdx = rowIdx * 3 + colIdx
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(16f / 10f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(colors.bgRecessed)
+                                                .clickable { onOpenImageViewer(state.infoHash, globalIdx) },
+                                        ) {
+                                            AsyncImage(
+                                                model = url,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .then(if (state.nsfwBlur) Modifier.blur(18.dp) else Modifier),
+                                            )
+                                        }
+                                    }
+                                    repeat((3 - rowUrls.size).coerceAtLeast(0)) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -666,7 +827,7 @@ fun MagnetDetailScreen(
                                                 .clickable {
                                                     when {
                                                         state.selectMode -> viewModel.toggleFileSelection(fileEntry.index)
-                                                        bucket == DetailFileBucket.VIDEO -> onOpenVideoPlayer(state.infoHash, fileEntry.index)
+                                                        bucket == DetailFileBucket.VIDEO -> handleVideoClick(fileEntry.index)
                                                         bucket == DetailFileBucket.IMAGE -> onOpenImageViewer(state.infoHash, 0)
                                                         else -> viewModel.toggleFileSelection(fileEntry.index)
                                                     }
@@ -794,7 +955,7 @@ fun MagnetDetailScreen(
                                     .clickable {
                                         when {
                                             state.selectMode -> viewModel.toggleFileSelection(file.index)
-                                            bucket == DetailFileBucket.VIDEO -> onOpenVideoPlayer(state.infoHash, file.index)
+                                            bucket == DetailFileBucket.VIDEO -> handleVideoClick(file.index)
                                             bucket == DetailFileBucket.IMAGE -> onOpenImageViewer(state.infoHash, 0)
                                             else -> viewModel.toggleFileSelection(file.index)
                                         }
@@ -965,7 +1126,7 @@ fun MagnetDetailScreen(
                                             viewModel.toggleFileSelection(file.index)
                                         } else {
                                             when (TorrentClassifier.bucketForFile(file.name)) {
-                                                DetailFileBucket.VIDEO -> onOpenVideoPlayer(state.infoHash, file.index)
+                                                DetailFileBucket.VIDEO -> handleVideoClick(file.index)
                                                 DetailFileBucket.IMAGE -> onOpenImageViewer(state.infoHash, file.index)
                                                 else -> Toast.makeText(context, "已选中 ${file.name}", Toast.LENGTH_SHORT).show()
                                             }
@@ -1084,10 +1245,10 @@ fun MagnetDetailScreen(
             ) {
                 Column {
                     DetailTopBarContent(
-                        isBookmarked = state.isBookmarked,
+                        selectMode = state.selectMode,
                         embeddedInSplitPane = embeddedInSplitPane,
                         onBack = onBack,
-                        onToggleBookmark = viewModel::toggleBookmark,
+                        onExitSelect = viewModel::toggleSelectMode,
                         onMore = { showMoreSheet = true },
                     )
                     Box(
@@ -1100,10 +1261,10 @@ fun MagnetDetailScreen(
             }
         } else {
             DetailTopBarContent(
-                isBookmarked = state.isBookmarked,
+                selectMode = state.selectMode,
                 embeddedInSplitPane = embeddedInSplitPane,
                 onBack = onBack,
-                onToggleBookmark = viewModel::toggleBookmark,
+                onExitSelect = viewModel::toggleSelectMode,
                 onMore = { showMoreSheet = true },
                 modifier = Modifier.align(Alignment.TopCenter),
             )
@@ -1177,37 +1338,67 @@ fun MagnetDetailScreen(
             }
         }
 
-        // More Actions Sheet
+        // v20 More Actions Sheet: 2 Independent sheet-group Cards (Actions + Switch)
         MagnetGlassBottomSheet(visible = showMoreSheet, onDismissRequest = { showMoreSheet = false }) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     text = "更多操作",
                     color = colors.inkPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 8.dp),
                 )
-                DetailSheetRow(Icons.Rounded.Download, if (state.selectMode) "退出选择下载" else "选择文件下载") {
-                    showMoreSheet = false
-                    viewModel.toggleSelectMode()
-                }
-                DetailSheetRow(Icons.Rounded.ContentCopy, "复制磁力链接") {
-                    showMoreSheet = false
-                    copyMagnet()
-                }
-                DetailSheetRow(Icons.AutoMirrored.Rounded.OpenInNew, "用其他应用打开") {
-                    showMoreSheet = false
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(state.magnetUri)))
-                    }.onFailure {
-                        Toast.makeText(context, "未找到支持磁力链的应用", Toast.LENGTH_SHORT).show()
+                // Card 1: Actions Group
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.sheetCardBg)
+                        .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp)),
+                ) {
+                    var hasPrevRow = false
+                    if (state.experimentalDownload) {
+                        DetailSheetCardRow(Icons.Rounded.Download, if (state.selectMode) "退出选择下载" else "选择文件下载") {
+                            showMoreSheet = false
+                            viewModel.toggleSelectMode()
+                        }
+                        hasPrevRow = true
+                    }
+                    if (state.experimentalCloudDrive) {
+                        if (hasPrevRow) Box(Modifier.fillMaxWidth().padding(start = 46.dp).height(0.5.dp).background(colors.hairline))
+                        DetailSheetCardRow(Icons.Rounded.CloudUpload, "保存到云盘") {
+                            showMoreSheet = false
+                            showSaveToCloudSheet = true
+                        }
+                        hasPrevRow = true
+                    }
+                    if (hasPrevRow) Box(Modifier.fillMaxWidth().padding(start = 46.dp).height(0.5.dp).background(colors.hairline))
+                    DetailSheetCardRow(Icons.Rounded.ContentCopy, "复制磁力链接") {
+                        showMoreSheet = false
+                        copyMagnet()
+                    }
+                    Box(Modifier.fillMaxWidth().padding(start = 46.dp).height(0.5.dp).background(colors.hairline))
+                    DetailSheetCardRow(Icons.AutoMirrored.Rounded.OpenInNew, "用其他应用打开") {
+                        showMoreSheet = false
+                        showExternalOpenSheet = true
+                    }
+                    Box(Modifier.fillMaxWidth().padding(start = 46.dp).height(0.5.dp).background(colors.hairline))
+                    DetailSheetCardRow(Icons.Rounded.Info, "查看种子信息") {
+                        showMoreSheet = false
+                        showInfoSheet = true
                     }
                 }
+                // Card 2: Switches Group
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.sheetCardBg)
+                        .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
                         .clickable(onClick = viewModel::toggleAdFilter)
-                        .padding(vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -1217,9 +1408,114 @@ fun MagnetDetailScreen(
                     }
                     MagnetSatinSwitch(checked = state.adFilterEnabled, onCheckedChange = { viewModel.toggleAdFilter() })
                 }
-                DetailSheetRow(Icons.Rounded.Info, "查看种子信息") {
-                    showMoreSheet = false
-                    showInfoSheet = true
+            }
+        }
+
+        // External App Picker Sheet (with 设为默认打开方式 toggle)
+        MagnetGlassBottomSheet(visible = showExternalOpenSheet, onDismissRequest = { showExternalOpenSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "选择打开方式",
+                    color = colors.inkPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.sheetCardBg)
+                        .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp)),
+                ) {
+                    val apps = listOf(
+                        "thunder" to "迅雷",
+                        "115" to "115",
+                        "pikpak" to "PikPak",
+                        "system" to "系统默认",
+                    )
+                    apps.forEachIndexed { idx, (appId, label) ->
+                        if (idx > 0) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(colors.hairline))
+                        val isDefault = state.defaultExternalApp == appId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (setAsDefaultToggle) {
+                                        viewModel.setDefaultExternalApp(appId)
+                                    }
+                                    showExternalOpenSheet = false
+                                    launchExternalApp(appId)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(label, color = colors.inkPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            if (isDefault) {
+                                Icon(Icons.Rounded.Check, null, tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.sheetCardBg)
+                        .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
+                        .clickable { setAsDefaultToggle = !setAsDefaultToggle }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("设为默认打开方式", color = colors.inkPrimary, fontSize = 14.sp)
+                    MagnetSatinSwitch(checked = setAsDefaultToggle, onCheckedChange = { setAsDefaultToggle = it })
+                }
+            }
+        }
+
+        // Preview Sprite Frame Count Picker Sheet
+        MagnetGlassBottomSheet(visible = showFrameCountSheet, onDismissRequest = { showFrameCountSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("预览帧数量", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.sheetCardBg)
+                        .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp)),
+                ) {
+                    listOf(4, 6, 9, 12, 16, 0).forEachIndexed { idx, count ->
+                        if (idx > 0) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(colors.hairline))
+                        val active = state.spriteFrameCount == count
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.setSpriteFrameCount(count)
+                                    showFrameCountSheet = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (count == 0) "全部" else "$count 张",
+                                color = colors.inkPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                            if (active) {
+                                Icon(Icons.Rounded.Check, null, tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1310,7 +1606,7 @@ fun MagnetDetailScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         FileLayoutMode.THUMBNAIL to "详细列表",
-                        FileLayoutMode.GRID to "双列网格",
+                        FileLayoutMode.GRID to "网格卡片",
                         FileLayoutMode.COMPACT to "紧凑列表",
                     ).forEach { (mode, label) ->
                         val active = state.fileLayoutMode == mode
@@ -1417,10 +1713,10 @@ fun MagnetDetailScreen(
 
 @Composable
 private fun DetailTopBarContent(
-    isBookmarked: Boolean,
+    selectMode: Boolean,
     embeddedInSplitPane: Boolean,
     onBack: () -> Unit,
-    onToggleBookmark: () -> Unit,
+    onExitSelect: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1464,21 +1760,19 @@ private fun DetailTopBarContent(
         } else {
             Spacer(modifier = Modifier.size(36.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(colors.bgRecessed)
-                    .clickable(onClick = onToggleBookmark),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = "收藏",
-                    tint = if (isBookmarked) colors.inkPrimary else colors.inkSecondary,
-                    modifier = Modifier.size(17.dp),
-                )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selectMode) {
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .background(colors.bgRecessed)
+                        .clickable(onClick = onExitSelect)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("完成选择", color = colors.inkPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                }
             }
             Box(
                 modifier = Modifier
@@ -1595,7 +1889,7 @@ private fun DetailFileRow(
 }
 
 @Composable
-private fun DetailSheetRow(
+private fun DetailSheetCardRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
@@ -1605,13 +1899,28 @@ private fun DetailSheetRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(icon, contentDescription = null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
         Text(label, color = colors.inkPrimary, fontSize = 14.sp)
     }
+}
+
+private fun externalAppLabel(appId: String): String = when (appId) {
+    "thunder" -> "迅雷"
+    "115" -> "115"
+    "pikpak" -> "PikPak"
+    "system" -> "系统默认"
+    else -> appId
+}
+
+private fun externalAppPackage(appId: String): String? = when (appId) {
+    "thunder" -> "com.xunlei.downloadprovider"
+    "115" -> "com.ylmf.androidclient"
+    "pikpak" -> "com.pikcloud.pikpak"
+    else -> null
 }
 
 internal fun formatFileSize(bytes: Long): String {

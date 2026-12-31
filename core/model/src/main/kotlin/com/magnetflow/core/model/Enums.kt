@@ -85,3 +85,34 @@ enum class ThumbnailSize {
     MEDIUM,
     LARGE,
 }
+
+@Serializable
+enum class SearchResultLayout {
+    MASONRY,
+    CARD,
+    LIST,
+}
+
+@Serializable
+enum class KeywordHighlightStyle {
+    TEXT,
+    PILL,
+    UNDERLINE,
+}
+
+@Serializable
+enum class KeywordHighlightColor {
+    ACCENT,
+    AMBER,
+    EMERALD,
+    SKY,
+    ROSE,
+}
+
+@Serializable
+enum class ProtocolType {
+    JSON_API,
+    RSS_XML,
+    AGGREGATOR,
+    HTML_DECLARATIVE,
+}

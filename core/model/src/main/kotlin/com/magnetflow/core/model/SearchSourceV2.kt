@@ -28,6 +28,7 @@ data class SearchSourceV2(
     val priority: Int = 100,
     val tags: List<String> = emptyList(),
     val accessRegion: SourceAccessRegion = SourceAccessRegion.CN_DIRECT,
+    val protocol: ProtocolType = ProtocolType.HTML_DECLARATIVE,
     val updatedAt: String = "",
     val mirrors: List<String> = emptyList(),
     val request: SourceRequestV2 = SourceRequestV2(),
@@ -39,7 +40,11 @@ data class SourceRequestV2(
     val method: String = "GET",
     val searchUrlTemplate: String = "",
     val encoding: String = "UTF-8",
+    val spaceEncoding: String = "PERCENT_20",
     val pageStart: Int = 1,
+    val jsonBodyTemplate: String = "",
+    val formBodyTemplate: Map<String, String> = emptyMap(),
+    val sortParamMap: Map<String, String> = emptyMap(),
     val headers: Map<String, String> = emptyMap(),
     val timeoutMs: Long = 12_000L,
     val antiBot: SourceAntiBotV2 = SourceAntiBotV2(),
@@ -67,6 +72,11 @@ data class SourceListRuleV2(
     val date: String = "",
     val detailUrl: String = "",
     val magnet: String = "",
+    val seeders: String = "",
+    val leechers: String = "",
+    val previewUrl: String = "",
+    val fileCount: String = "",
+    val subSource: String = "",
 )
 
 @Serializable

@@ -64,6 +64,7 @@ fun SourceDetailScreen(
     sourceId: String,
     onBack: () -> Unit,
     onRerunSearch: (query: String) -> Unit,
+    onOpenVerify: (sourceId: String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SourceDetailViewModel = hiltViewModel(),
 ) {
@@ -190,7 +191,7 @@ fun SourceDetailScreen(
                                         .height(34.dp)
                                         .clip(CircleShape)
                                         .background(colors.bgRecessed)
-                                        .clickable { showVerifyWebView = true }
+                                        .clickable { onOpenVerify(source.id) }
                                         .padding(horizontal = 14.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {

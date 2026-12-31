@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,12 +30,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed as staggeredItemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,14 +44,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
@@ -76,17 +80,19 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,16 +100,19 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import com.magnetflow.core.database.entity.SourceSearchLogEntity
+import com.magnetflow.core.designsystem.component.KeywordHighlighter
 import com.magnetflow.core.designsystem.glass.GlassRole
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
 import com.magnetflow.core.designsystem.theme.MagnetSemanticColors
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
+import com.magnetflow.core.model.ClipboardMonitor
+import com.magnetflow.core.model.KeywordHighlightColor
+import com.magnetflow.core.model.KeywordHighlightStyle
 import com.magnetflow.core.model.MagnetItem
 import com.magnetflow.core.model.MagnetNavPayloadStore
-import com.magnetflow.core.model.SourceAccessRegion
+import com.magnetflow.core.model.SearchResultLayout
 import com.magnetflow.core.model.SourceStatus
 import com.magnetflow.core.search.InfoHashNormalizer
 import com.magnetflow.core.search.SearchSortMode
@@ -123,6 +132,7 @@ fun SearchResultsScreen(
     onEditQuery: (currentQuery: String) -> Unit,
     onOpenDetail: (infoHash: String, magnetUri: String) -> Unit,
     onOpenSourceDetail: (sourceId: String) -> Unit = {},
+    onOpenSourceVerify: (sourceId: String) -> Unit = onOpenSourceDetail,
     modifier: Modifier = Modifier,
     viewModel: SearchResultsViewModel = hiltViewModel(),
 ) {
@@ -144,14 +154,12 @@ fun SearchResultsScreen(
         viewModel.startSearchIfNeeded(query)
     }
 
-    // Build ordered page keys: ALL + dynamically ordered source tabs
     val tabIds = remember(state.sourceTabs) {
         listOf(SearchResultsUiState.ALL_TAB_ID) + state.sourceTabs.map { it.sourceId }
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabIds.size.coerceAtLeast(1) })
     val tabsRowState = rememberLazyListState()
 
-    // Sync pager -> ViewModel active tab + auto-scroll top tab strip
     LaunchedEffect(pagerState.currentPage, tabIds) {
         val targetId = tabIds.getOrNull(pagerState.currentPage) ?: SearchResultsUiState.ALL_TAB_ID
         if (state.activeSourceTab != targetId) {
@@ -163,7 +171,6 @@ fun SearchResultsScreen(
         }
     }
 
-    // Sync ViewModel active tab -> pager (when a source is disabled)
     LaunchedEffect(state.activeSourceTab, tabIds) {
         val idx = tabIds.indexOf(state.activeSourceTab)
         if (idx >= 0 && idx != pagerState.currentPage) {
@@ -203,8 +210,22 @@ fun SearchResultsScreen(
         label = "search_progress",
     )
 
+    val pullUpConnection = remember(state.isLoadingMore, state.hasMorePages, state.isSearching) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (available.y < -24f && !state.isLoadingMore && !state.isSearching && state.hasMorePages) {
+                    viewModel.loadNextPage()
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize().background(colors.bgCanvas)) {
-        // HorizontalPager results scrolling underneath sticky frosted header
         Box(modifier = Modifier.fillMaxSize().hazeSource(screenHazeState)) {
             HorizontalPager(
                 state = pagerState,
@@ -216,20 +237,19 @@ fun SearchResultsScreen(
                 val tabState = if (isAllTab) null else state.sourceTabs.firstOrNull { it.sourceId == pageTabId }
                 val pageItems = if (isAllTab) state.displayedItems else state.itemsBySource[pageTabId].orEmpty()
                 val listState = rememberLazyListState()
-                val gridState = rememberLazyGridState()
+                val staggeredState = rememberLazyStaggeredGridState()
 
-                // Two-stage viewport lazy metadata enrichment (300ms scroll-idle debounce) + infinite pagination
-                LaunchedEffect(listState, gridState, state.viewMode, pageItems) {
+                LaunchedEffect(listState, staggeredState, state.resultLayout, pageItems) {
                     snapshotFlow {
-                        val isScrolling = if (state.viewMode == ResultViewMode.LIST) {
+                        val isScrolling = if (state.resultLayout == SearchResultLayout.MASONRY) {
+                            staggeredState.isScrollInProgress
+                        } else {
                             listState.isScrollInProgress
-                        } else {
-                            gridState.isScrollInProgress
                         }
-                        val indices = if (state.viewMode == ResultViewMode.LIST) {
-                            listState.layoutInfo.visibleItemsInfo.map { it.index }
+                        val indices = if (state.resultLayout == SearchResultLayout.MASONRY) {
+                            staggeredState.layoutInfo.visibleItemsInfo.map { it.index }
                         } else {
-                            gridState.layoutInfo.visibleItemsInfo.map { it.index }
+                            listState.layoutInfo.visibleItemsInfo.map { it.index }
                         }
                         isScrolling to indices
                     }
@@ -241,7 +261,7 @@ fun SearchResultsScreen(
                                 viewModel.enrichVisibleItems(visible)
                             }
                             val lastVisible = indices.maxOrNull() ?: -1
-                            if (pageItems.size >= 8 && lastVisible >= pageItems.size - 4) {
+                            if (pageItems.size >= 8 && lastVisible >= pageItems.size - 4 && state.hasMorePages) {
                                 viewModel.loadNextPage()
                             }
                         }
@@ -250,11 +270,11 @@ fun SearchResultsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .navigationBarsPadding(),
+                        .navigationBarsPadding()
+                        .nestedScroll(pullUpConnection),
                 ) {
                     Spacer(modifier = Modifier.height(headerHeightDp))
 
-                    // Failed sources summary banner on ALL tab after search completes
                     if (isAllTab && state.failedSourceIds.isNotEmpty() && !state.isSearching) {
                         Row(
                             modifier = Modifier
@@ -262,7 +282,7 @@ fun SearchResultsScreen(
                                 .padding(horizontal = 16.dp, vertical = 10.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(colors.bgRecessed)
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -302,41 +322,52 @@ fun SearchResultsScreen(
                         }
                     }
 
-                    // Individual source meta strip + history trigger
+                    // v20 Single-Source Tab Top Action Bar:
+                    // Symmetrical 28dp rounded pills: Left = 历史记录, Right = ↻ 240ms (or ↻ 刷新)
                     if (tabState != null) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
-                                .padding(top = 10.dp, bottom = 4.dp),
+                                .padding(top = 12.dp, bottom = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = buildString {
-                                    append(if (tabState.accessRegion == SourceAccessRegion.CN_DIRECT) "直连" else "需代理")
-                                    if (tabState.latencyMs > 0L) append(" · ${tabState.latencyMs}ms")
-                                },
-                                color = colors.inkMuted,
-                                style = MaterialTheme.typography.bodySmall.tnum(),
-                            )
                             Row(
                                 modifier = Modifier
+                                    .height(28.dp)
                                     .clip(CircleShape)
+                                    .background(colors.bgRecessed)
                                     .clickable { historySheetSource = tabState }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                Icon(Icons.Rounded.History, null, tint = colors.inkSecondary, modifier = Modifier.size(14.dp))
-                                Text("历史记录", color = colors.inkSecondary, fontSize = 11.5.sp)
+                                Icon(Icons.Rounded.History, null, tint = colors.inkSecondary, modifier = Modifier.size(13.5.dp))
+                                Text("历史记录", color = colors.inkSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .height(28.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.bgRecessed)
+                                    .clickable { viewModel.retrySingleSource(tabState.sourceId) }
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(Icons.Rounded.Refresh, "重新搜索", tint = colors.inkSecondary, modifier = Modifier.size(13.5.dp))
+                                Text(
+                                    text = if (tabState.latencyMs > 0L) "${tabState.latencyMs}ms" else "刷新",
+                                    color = colors.inkSecondary,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium).tnum(),
+                                )
                             }
                         }
                     }
 
-                    // Page body states
                     when {
-                        // Searching single source or initial ALL search
                         (isAllTab && state.isSearching && pageItems.isEmpty()) -> {
                             LoadingSkeletonList()
                         }
@@ -362,7 +393,6 @@ fun SearchResultsScreen(
                             }
                         }
 
-                        // Error / Timeout / CF blocked state with Retry & Disable buttons
                         (tabState != null && (tabState.status == SourceStatus.TIMEOUT ||
                             tabState.status == SourceStatus.ERROR ||
                             tabState.status == SourceStatus.CF_BLOCKED)) -> {
@@ -377,6 +407,7 @@ fun SearchResultsScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(20.dp))
                                         .background(colors.bgSurface)
+                                        .border(0.5.dp, colors.hairline, RoundedCornerShape(20.dp))
                                         .padding(24.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
@@ -419,7 +450,7 @@ fun SearchResultsScreen(
                                                 .clip(CircleShape)
                                                 .background(colors.actionBg)
                                                 .clickable {
-                                                    if (isCf) onOpenSourceDetail(tabState.sourceId)
+                                                    if (isCf) onOpenSourceVerify(tabState.sourceId)
                                                     else viewModel.retrySingleSource(tabState.sourceId)
                                                 }
                                                 .padding(horizontal = 18.dp),
@@ -456,7 +487,6 @@ fun SearchResultsScreen(
                             }
                         }
 
-                        // Connected but 0 results
                         pageItems.isEmpty() -> {
                             Column(
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
@@ -495,38 +525,67 @@ fun SearchResultsScreen(
                             }
                         }
 
-                        state.viewMode == ResultViewMode.GRID -> {
-                            LazyVerticalGrid(
-                                columns = GridCells.Adaptive(minSize = 184.dp),
-                                state = gridState,
+                        state.resultLayout == SearchResultLayout.MASONRY -> {
+                            LazyVerticalStaggeredGrid(
+                                columns = StaggeredGridCells.Fixed(2),
+                                state = staggeredState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalItemSpacing = 10.dp,
                             ) {
-                                items(
+                                staggeredItemsIndexed(
                                     items = pageItems,
-                                    key = { it.infoHash.ifBlank { it.detailUrl ?: it.title } },
-                                ) { item ->
-                                    ResultGridCard(
+                                    key = { _, it -> it.infoHash.ifBlank { it.detailUrl ?: it.title } },
+                                ) { idx, item ->
+                                    ResultMasonryCard(
                                         item = item,
+                                        idx = idx,
                                         query = state.query,
+                                        titleMaxLines = if (state.masonryTitleLines == 0) Int.MAX_VALUE else state.masonryTitleLines,
+                                        kwStyle = state.kwHighlightStyle,
+                                        kwColor = state.kwHighlightColor,
                                         nsfwBlur = state.nsfwBlur,
                                         onClick = { openResolved(item) },
                                     )
                                 }
-                                if (state.isLoadingMore) {
-                                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.inkSecondary)
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("正在加载下一页…", color = colors.inkMuted, fontSize = 12.sp)
-                                        }
-                                    }
+                                item(span = StaggeredGridItemSpan.FullLine) {
+                                    PaginationFooter(
+                                        isLoading = state.isLoadingMore,
+                                        hasMore = state.hasMorePages,
+                                        onLoadMore = viewModel::loadNextPage,
+                                    )
+                                }
+                            }
+                        }
+
+                        state.resultLayout == SearchResultLayout.CARD -> {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = pageItems,
+                                    key = { _, it -> it.infoHash.ifBlank { it.detailUrl ?: it.title } },
+                                ) { _, item ->
+                                    ResultRichCard(
+                                        item = item,
+                                        query = state.query,
+                                        titleMaxLines = if (state.masonryTitleLines == 0) Int.MAX_VALUE else state.masonryTitleLines,
+                                        kwStyle = state.kwHighlightStyle,
+                                        kwColor = state.kwHighlightColor,
+                                        nsfwBlur = state.nsfwBlur,
+                                        onClick = { openResolved(item) },
+                                    )
+                                }
+                                item(key = "pagination_footer_card") {
+                                    PaginationFooter(
+                                        isLoading = state.isLoadingMore,
+                                        hasMore = state.hasMorePages,
+                                        onLoadMore = viewModel::loadNextPage,
+                                    )
                                 }
                             }
                         }
@@ -535,7 +594,7 @@ fun SearchResultsScreen(
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                             ) {
                                 itemsIndexed(
                                     items = pageItems,
@@ -554,23 +613,19 @@ fun SearchResultsScreen(
                                         item = item,
                                         query = state.query,
                                         isAllTab = isAllTab,
+                                        kwStyle = state.kwHighlightStyle,
+                                        kwColor = state.kwHighlightColor,
                                         nsfwBlur = state.nsfwBlur,
                                         onClick = { openResolved(item) },
                                         onMoreClick = { actionTarget = item },
                                     )
                                 }
-                                if (state.isLoadingMore) {
-                                    item(key = "loading_more_footer") {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.inkSecondary)
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("正在加载下一页…", color = colors.inkMuted, fontSize = 12.sp)
-                                        }
-                                    }
+                                item(key = "pagination_footer_list") {
+                                    PaginationFooter(
+                                        isLoading = state.isLoadingMore,
+                                        hasMore = state.hasMorePages,
+                                        onLoadMore = viewModel::loadNextPage,
+                                    )
                                 }
                             }
                         }
@@ -579,7 +634,6 @@ fun SearchResultsScreen(
             }
         }
 
-        // Anti-jump floating high-contrast pill when new streaming results arrive
         AnimatedVisibility(
             visible = state.pendingNewCount > 0 && state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID,
             enter = fadeIn(tween(180)) + expandVertically(tween(180)),
@@ -605,12 +659,7 @@ fun SearchResultsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(colors.actionFg),
-                    )
+                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(colors.actionFg))
                     Text(
                         text = "新到达 ${state.pendingNewCount} 条结果 · 重新排序",
                         color = colors.actionFg,
@@ -621,7 +670,6 @@ fun SearchResultsScreen(
             }
         }
 
-        // Sticky Frosted Compound Header with Zero-Flicker Live Progress Bar
         MagnetGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -676,18 +724,6 @@ fun SearchResultsScreen(
                         )
                     }
 
-                    RoundBarButton(
-                        onClick = viewModel::toggleNsfwBlur,
-                        highlighted = state.nsfwBlur,
-                    ) {
-                        Icon(
-                            imageVector = if (state.nsfwBlur) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = "NSFW 模糊",
-                            tint = if (state.nsfwBlur) colors.actionFg else colors.inkSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-
                     Row(
                         modifier = Modifier
                             .height(36.dp)
@@ -699,7 +735,7 @@ fun SearchResultsScreen(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = sortLabel(state.sortMode),
+                            text = state.sortMode.label,
                             color = colors.inkSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -712,21 +748,20 @@ fun SearchResultsScreen(
                         )
                     }
 
-                    RoundBarButton(onClick = viewModel::toggleViewMode) {
+                    RoundBarButton(onClick = viewModel::cycleResultLayout) {
                         Icon(
-                            imageVector = if (state.viewMode == ResultViewMode.LIST) {
-                                Icons.Rounded.GridView
-                            } else {
-                                Icons.Rounded.ViewAgenda
+                            imageVector = when (state.resultLayout) {
+                                SearchResultLayout.MASONRY -> Icons.Rounded.GridView
+                                SearchResultLayout.CARD -> Icons.Rounded.ViewAgenda
+                                SearchResultLayout.LIST -> Icons.AutoMirrored.Rounded.ViewList
                             },
-                            contentDescription = "切换视图",
+                            contentDescription = "切换排版（无界网格/精致卡片/紧凑列表）",
                             tint = colors.inkSecondary,
                             modifier = Modifier.size(16.dp),
                         )
                     }
                 }
 
-                // Zero-Flicker Live Search Progress Slot
                 AnimatedVisibility(
                     visible = state.isSearching,
                     enter = expandVertically(tween(180)) + fadeIn(tween(150)),
@@ -801,14 +836,13 @@ fun SearchResultsScreen(
                     }
                 }
 
-                // Dynamically Ordered Source Tabs Row
                 LazyRow(
                     state = tabsRowState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     item(key = SearchResultsUiState.ALL_TAB_ID) {
@@ -825,11 +859,12 @@ fun SearchResultsScreen(
                     itemsIndexed(state.sourceTabs, key = { _, it -> it.sourceId }) { idx, tab ->
                         val pageIdx = idx + 1
                         val active = pagerState.currentPage == pageIdx
-                        val isEmpty = tab.status == SourceStatus.OK && tab.count == 0
+                        val exactCount = state.itemsBySource[tab.sourceId].orEmpty().size
+                        val isEmpty = tab.status == SourceStatus.OK && exactCount == 0
                         val isFailed = tab.status == SourceStatus.TIMEOUT || tab.status == SourceStatus.ERROR
                         SourceTabPill(
                             label = tab.sourceName,
-                            count = tab.count,
+                            count = exactCount,
                             active = active,
                             status = tab.status,
                             loading = tab.isLoading,
@@ -837,18 +872,43 @@ fun SearchResultsScreen(
                             onClick = { scope.launch { pagerState.animateScrollToPage(pageIdx) } },
                         )
                     }
+                    item(key = "hide_empty_toggle") {
+                        Row(
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .clip(CircleShape)
+                                .background(colors.bgRecessed)
+                                .clickable(onClick = viewModel::toggleHideEmptySourceTabs)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (state.hideEmptySourceTabs) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null,
+                                tint = colors.inkMuted,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = if (state.hideEmptySourceTabs) {
+                                    if (state.hiddenEmptyTabCount > 0) "已隐藏 ${state.hiddenEmptyTabCount}" else "仅看有结果"
+                                } else {
+                                    "显示全部源"
+                                },
+                                color = colors.inkMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.5.dp)
-                        .background(colors.hairline),
-                )
+                Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(colors.hairline))
             }
         }
 
-        // Sort Picker Glass Sheet
+        // 6-Option Sort Picker Glass Sheet (NO （默认） suffix)
         MagnetGlassBottomSheet(visible = showSortSheet, onDismissRequest = { showSortSheet = false }) {
             Column(
                 modifier = Modifier
@@ -863,17 +923,13 @@ fun SearchResultsScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
-                listOf(
-                    SearchSortMode.RELEVANCE to "相关度优先",
-                    SearchSortMode.SIZE to "体积从大到小",
-                    SearchSortMode.DATE to "最新收录",
-                ).forEach { (mode, label) ->
+                SearchSortMode.entries.forEach { mode ->
                     val selected = state.sortMode == mode
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) colors.accentSoft else Color.Transparent)
+                            .background(if (selected) colors.bgRecessed else Color.Transparent)
                             .clickable {
                                 viewModel.selectSortMode(mode)
                                 showSortSheet = false
@@ -883,36 +939,24 @@ fun SearchResultsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = label,
+                            text = mode.label,
                             color = colors.inkPrimary,
                             fontSize = 14.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         )
                         if (selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            Icon(Icons.Rounded.Check, null, tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
             }
         }
 
-        // Per-Source Search History Glass Sheet (v10 restrained styling)
+        // Per-Source Search History Glass Sheet
         val histSource = historySheetSource
-        MagnetGlassBottomSheet(
-            visible = histSource != null,
-            onDismissRequest = { historySheetSource = null },
-        ) {
+        MagnetGlassBottomSheet(visible = histSource != null, onDismissRequest = { historySheetSource = null }) {
             if (histSource != null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
                     Text(
                         text = "${histSource.sourceName} · 搜索记录",
                         color = colors.inkPrimary,
@@ -921,10 +965,7 @@ fun SearchResultsScreen(
                         modifier = Modifier.padding(bottom = 12.dp),
                     )
                     if (sourceLogs.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
                             Text("暂无搜索记录", color = colors.inkMuted, fontSize = 13.sp)
                         }
                     } else {
@@ -932,34 +973,19 @@ fun SearchResultsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(colors.bgRecessed),
+                                .background(colors.sheetCardBg),
                         ) {
                             sourceLogs.take(6).forEachIndexed { idx, log ->
                                 if (idx > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 16.dp)
-                                            .height(0.5.dp)
-                                            .background(colors.hairline),
-                                    )
+                                    Box(modifier = Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(colors.hairline))
                                 }
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                        Text(
-                                            text = log.query,
-                                            color = colors.inkPrimary,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        Text(log.query, color = colors.inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             text = "${formatLogTime(log.timestamp)} · ${log.latencyMs}ms",
                                             color = colors.inkMuted,
@@ -977,74 +1003,46 @@ fun SearchResultsScreen(
                                         SourceStatus.CF_BLOCKED.name -> MagnetSemanticColors.mid(colors.isDark)
                                         else -> MagnetSemanticColors.error(colors.isDark)
                                     }
-                                    Text(
-                                        text = statusLabel,
-                                        color = statusColor,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium).tnum(),
-                                    )
+                                    Text(statusLabel, color = statusColor, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium).tnum())
                                 }
                             }
                         }
                     }
                     Spacer(modifier = Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .clip(CircleShape)
-                                .background(colors.bgRecessed)
-                                .clickable {
-                                    val sid = histSource.sourceId
-                                    historySheetSource = null
-                                    onOpenSourceDetail(sid)
-                                },
+                            modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape).background(colors.bgRecessed).clickable {
+                                val sid = histSource.sourceId
+                                historySheetSource = null
+                                onOpenSourceDetail(sid)
+                            },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text("查看源详情", color = colors.inkPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                         }
                         Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .clip(CircleShape)
-                                .background(colors.bgRecessed)
-                                .clickable {
-                                    val sid = histSource.sourceId
-                                    val sname = histSource.sourceName
-                                    historySheetSource = null
-                                    viewModel.disableSource(sid)
-                                    Toast.makeText(context, "已关闭 $sname", Toast.LENGTH_SHORT).show()
-                                },
+                            modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape).background(colors.bgRecessed).clickable {
+                                val sid = histSource.sourceId
+                                val sname = histSource.sourceName
+                                historySheetSource = null
+                                viewModel.disableSource(sid)
+                                Toast.makeText(context, "已关闭 $sname", Toast.LENGTH_SHORT).show()
+                            },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "关闭此源",
-                                color = MagnetSemanticColors.error(colors.isDark),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            Text("关闭此源", color = MagnetSemanticColors.error(colors.isDark), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
         }
 
-        // Result Item Action Glass Sheet
         val currentTarget = actionTarget
-        MagnetGlassBottomSheet(
-            visible = currentTarget != null,
-            onDismissRequest = { actionTarget = null },
-        ) {
+        MagnetGlassBottomSheet(visible = currentTarget != null, onDismissRequest = { actionTarget = null }) {
             if (currentTarget != null) {
                 val bookmarked = currentTarget.infoHash in state.bookmarkedHashes
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
@@ -1056,49 +1054,256 @@ fun SearchResultsScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
-                    SheetActionRow(
-                        icon = Icons.Rounded.ContentCopy,
-                        label = "复制磁力链接",
-                        onClick = {
-                            actionTarget = null
-                            scope.launch {
-                                val resolved = viewModel.resolveItemMagnet(currentTarget)
-                                if (resolved != null) {
-                                    clipboard.setText(AnnotatedString(resolved.second))
-                                    Toast.makeText(context, "已复制磁力链接", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    Toast.makeText(context, "解析失败", Toast.LENGTH_SHORT).show()
-                                }
+                    SheetActionRow(Icons.Rounded.ContentCopy, "复制磁力链接") {
+                        actionTarget = null
+                        scope.launch {
+                            val resolved = viewModel.resolveItemMagnet(currentTarget)
+                            if (resolved != null) {
+                                ClipboardMonitor.recordInternalCopy(resolved.first)
+                                clipboard.setText(AnnotatedString(resolved.second))
+                                Toast.makeText(context, "已复制磁力链接", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "解析失败", Toast.LENGTH_SHORT).show()
                             }
-                        },
-                    )
+                        }
+                    }
                     SheetActionRow(
                         icon = if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                         label = if (bookmarked) "取消收藏" else "收藏资源",
-                        onClick = {
-                            viewModel.toggleBookmark(currentTarget)
-                            actionTarget = null
-                        },
-                    )
-                    SheetActionRow(
-                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                        label = "外部应用打开",
-                        onClick = {
-                            actionTarget = null
-                            scope.launch {
-                                val resolved = viewModel.resolveItemMagnet(currentTarget)
-                                if (resolved != null) {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolved.second)))
-                                    }.onFailure {
-                                        Toast.makeText(context, "未找到可打开磁力链的应用", Toast.LENGTH_SHORT).show()
-                                    }
+                    ) {
+                        viewModel.toggleBookmark(currentTarget)
+                        actionTarget = null
+                    }
+                    SheetActionRow(Icons.AutoMirrored.Rounded.OpenInNew, "外部应用打开") {
+                        actionTarget = null
+                        scope.launch {
+                            val resolved = viewModel.resolveItemMagnet(currentTarget)
+                            if (resolved != null) {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolved.second)))
+                                }.onFailure {
+                                    Toast.makeText(context, "未找到可打开磁力链的应用", Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        },
-                    )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PaginationFooter(
+    isLoading: Boolean,
+    hasMore: Boolean,
+    onLoadMore: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    Box(
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            isLoading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.6.dp, color = colors.inkMuted)
+                Text("加载中", color = colors.inkMuted, fontSize = 12.sp)
+            }
+            !hasMore -> Text("没有更多了", color = colors.inkMuted.copy(alpha = 0.72f), fontSize = 11.5.sp)
+            else -> Box(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(CircleShape)
+                    .background(colors.bgRecessed)
+                    .clickable(onClick = onLoadMore)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("加载更多", color = colors.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultMasonryCard(
+    item: MagnetItem,
+    idx: Int,
+    query: String,
+    titleMaxLines: Int,
+    kwStyle: KeywordHighlightStyle,
+    kwColor: KeywordHighlightColor,
+    nsfwBlur: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    val aspect = when (idx % 3) {
+        0 -> 16f / 10f
+        1 -> 4f / 3f
+        else -> 1f / 1f
+    }
+    val resBadge = item.resolution.ifBlank { extractResolutionBadge(item.title) }
+    val cleanSize = item.sizeText.ifBlank {
+        if (item.sizeBytes > 0L) InfoHashNormalizer.formatCleanSize("", item.sizeBytes) else ""
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.bgSurface)
+            .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(aspect)
+                .background(colors.bgRecessed),
+            contentAlignment = Alignment.Center,
+        ) {
+            val cover = item.previewUrls.firstOrNull()
+            if (!cover.isNullOrBlank()) {
+                AsyncImage(
+                    model = cover,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(20.dp) else Modifier),
+                )
+            } else {
+                Text(placeholderBadgeForTitle(item.title), color = colors.inkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+            }
+            if (resBadge.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(resBadge, color = Color.White, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold).tnum())
+                }
+            }
+            if (cleanSize.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(cleanSize, color = Color.White, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium).tnum())
+                }
+            }
+        }
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(
+                text = KeywordHighlighter.buildHighlightedTitle(item.title, query, kwStyle, kwColor, colors),
+                color = colors.inkPrimary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 17.sp,
+                maxLines = titleMaxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = buildList {
+                formatMediaBreakdown(item).takeIf { it.isNotBlank() }?.let { add(it) }
+                item.sourceNames.firstOrNull()?.let { add(it) }
+            }.joinToString(" · ")
+            if (meta.isNotBlank()) {
+                Text(
+                    text = meta,
+                    color = colors.inkMuted,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp).tnum(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultRichCard(
+    item: MagnetItem,
+    query: String,
+    titleMaxLines: Int,
+    kwStyle: KeywordHighlightStyle,
+    kwColor: KeywordHighlightColor,
+    nsfwBlur: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    val cleanSize = item.sizeText.ifBlank {
+        if (item.sizeBytes > 0L) InfoHashNormalizer.formatCleanSize("", item.sizeBytes) else ""
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.bgSurface)
+            .border(0.5.dp, colors.hairline, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        if (item.previewUrls.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val previews = item.previewUrls.take(3)
+                previews.forEach { url ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(16f / 10f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.bgRecessed),
+                    ) {
+                        AsyncImage(
+                            model = url,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(18.dp) else Modifier),
+                        )
+                    }
+                }
+                repeat((3 - previews.size).coerceAtLeast(0)) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(16f / 10f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.bgRecessed),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(placeholderBadgeForTitle(item.title), color = colors.inkMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        Text(
+            text = KeywordHighlighter.buildHighlightedTitle(item.title, query, kwStyle, kwColor, colors),
+            color = colors.inkPrimary,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 19.sp,
+            maxLines = titleMaxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val leftMeta = listOfNotNull(
+                cleanSize.takeIf { it.isNotBlank() },
+                formatMediaBreakdown(item).takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            Text(leftMeta.ifBlank { "大小待解析" }, color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum())
+            Text(item.sourceNames.firstOrNull().orEmpty(), color = colors.inkMuted, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -1157,16 +1362,10 @@ private fun SourceTabPill(
                 color = if (active) colors.actionFg else colors.inkMuted,
             )
             status == SourceStatus.TIMEOUT || status == SourceStatus.ERROR -> Box(
-                modifier = Modifier
-                    .size(5.5.dp)
-                    .clip(CircleShape)
-                    .background(MagnetSemanticColors.error(colors.isDark)),
+                modifier = Modifier.size(5.5.dp).clip(CircleShape).background(MagnetSemanticColors.error(colors.isDark)),
             )
             status == SourceStatus.CF_BLOCKED -> Box(
-                modifier = Modifier
-                    .size(5.5.dp)
-                    .clip(CircleShape)
-                    .background(MagnetSemanticColors.mid(colors.isDark)),
+                modifier = Modifier.size(5.5.dp).clip(CircleShape).background(MagnetSemanticColors.mid(colors.isDark)),
             )
             count > 0 -> Text(
                 text = count.toString(),
@@ -1175,7 +1374,7 @@ private fun SourceTabPill(
             )
             else -> Text(
                 text = "0",
-                color = if (active) colors.actionFg.copy(alpha = 0.5f) else colors.inkMuted.copy(alpha = 0.5f),
+                color = if (active) colors.actionFg.copy(alpha = 0.5f) else colors.inkMuted.copy(alpha = 0.45f),
                 style = MaterialTheme.typography.labelSmall.tnum(),
             )
         }
@@ -1187,6 +1386,8 @@ private fun ResultListRow(
     item: MagnetItem,
     query: String,
     isAllTab: Boolean,
+    kwStyle: KeywordHighlightStyle,
+    kwColor: KeywordHighlightColor,
     nsfwBlur: Boolean,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
@@ -1214,43 +1415,29 @@ private fun ResultListRow(
                     model = cover,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (nsfwBlur) Modifier.blur(20.dp) else Modifier),
+                    modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(20.dp) else Modifier),
                 )
             } else {
-                Text(
-                    text = placeholderBadgeForTitle(item.title),
-                    color = colors.inkMuted,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.6.sp,
-                )
+                Text(placeholderBadgeForTitle(item.title), color = colors.inkMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
             }
         }
 
         Column(modifier = Modifier.weight(1f)) {
-            // Line 1: Resource Title
             Text(
-                text = highlightKeyword(item.title, query, colors.accent),
+                text = KeywordHighlighter.buildHighlightedTitle(item.title, query, kwStyle, kwColor, colors),
                 color = colors.inkPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // Line 2: ALWAYS Size + File Counts (Total / Video / Image when known)
             val cleanSize = item.sizeText.ifBlank {
                 if (item.sizeBytes > 0L) InfoHashNormalizer.formatCleanSize("", item.sizeBytes) else ""
             }
-            val metaLine = buildList {
-                if (cleanSize.isNotBlank()) add(cleanSize)
-                item.fileCount?.takeIf { it > 0 }?.let { total ->
-                    add("$total 个文件")
-                }
-                item.videoCount?.takeIf { it > 0 }?.let { add("$it 视频") }
-                item.imageCount?.takeIf { it > 0 }?.let { add("$it 图片") }
-            }.joinToString(" · ")
+            val metaLine = listOfNotNull(
+                cleanSize.takeIf { it.isNotBlank() },
+                formatMediaBreakdown(item).takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
             Text(
                 text = metaLine.ifBlank { "大小待解析" },
                 color = colors.inkSecondary,
@@ -1259,11 +1446,8 @@ private fun ResultListRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 3.dp),
             )
-            // Line 3: (Source name ONLY in ALL tab) · Date · Heat
             val sourceLine = buildList {
-                if (isAllTab && item.sourceNames.isNotEmpty()) {
-                    add(item.sourceNames.first())
-                }
+                if (isAllTab && item.sourceNames.isNotEmpty()) add(item.sourceNames.first())
                 val formattedDate = formatDisplayDate(item.dateText)
                 if (formattedDate.isNotBlank()) add(formattedDate)
                 if (item.heat.isNotBlank()) add("热度 ${item.heat}")
@@ -1288,90 +1472,8 @@ private fun ResultListRow(
                 .clickable(onClick = onMoreClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.MoreHoriz,
-                contentDescription = "更多操作",
-                tint = colors.inkMuted,
-                modifier = Modifier.size(16.dp),
-            )
+            Icon(Icons.Rounded.FolderOpen, "操作", tint = colors.inkMuted, modifier = Modifier.size(15.dp))
         }
-    }
-}
-
-@Composable
-private fun ResultGridCard(
-    item: MagnetItem,
-    query: String,
-    nsfwBlur: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = MagnetTheme.colors
-    Column(modifier = Modifier.clickable(onClick = onClick)) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 10f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.bgSurface),
-            contentAlignment = Alignment.Center,
-        ) {
-            val cover = item.previewUrls.firstOrNull()
-            if (!cover.isNullOrBlank()) {
-                AsyncImage(
-                    model = cover,
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (nsfwBlur) Modifier.blur(20.dp) else Modifier),
-                )
-            } else {
-                Text(
-                    text = placeholderBadgeForTitle(item.title),
-                    color = colors.inkMuted,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.6.sp,
-                )
-            }
-            if (item.sizeText.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.60f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = item.sizeText,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall.tnum(),
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = highlightKeyword(item.title, query, colors.accent),
-            color = colors.inkPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            lineHeight = 18.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = buildList {
-                item.sourceNames.firstOrNull()?.let { add(it) }
-                item.fileCount?.let { add("$it 文件") }
-            }.joinToString(" · "),
-            color = colors.inkMuted,
-            style = MaterialTheme.typography.labelMedium.tnum(),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp),
-        )
     }
 }
 
@@ -1379,42 +1481,15 @@ private fun ResultGridCard(
 private fun LoadingSkeletonList() {
     val colors = MagnetTheme.colors
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         repeat(6) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(86.dp)
-                        .height(58.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.bgRecessed),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.85f)
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(colors.bgRecessed),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.48f)
-                            .height(11.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(colors.bgRecessed),
-                    )
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(modifier = Modifier.width(86.dp).height(58.dp).clip(RoundedCornerShape(12.dp)).background(colors.bgRecessed))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth(0.85f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(colors.bgRecessed))
+                    Box(modifier = Modifier.fillMaxWidth(0.48f).height(11.dp).clip(RoundedCornerShape(4.dp)).background(colors.bgRecessed))
                 }
             }
         }
@@ -1437,24 +1512,27 @@ private fun SheetActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colors.inkSecondary,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = label,
-            color = colors.inkPrimary,
-            fontSize = 14.sp,
-        )
+        Icon(icon, null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
+        Text(label, color = colors.inkPrimary, fontSize = 14.sp)
     }
 }
 
-private fun sortLabel(mode: SearchSortMode): String = when (mode) {
-    SearchSortMode.RELEVANCE -> "热度"
-    SearchSortMode.SIZE -> "体积"
-    SearchSortMode.DATE -> "时间"
+private fun formatMediaBreakdown(item: MagnetItem): String {
+    val v = item.videoCount ?: 0
+    val img = item.imageCount ?: 0
+    val total = item.fileCount ?: 0
+    return when {
+        v > 0 && img > 0 -> "$v 视频 · $img 图"
+        v > 0 -> "$v 视频"
+        img > 0 -> "$img 图"
+        total > 0 -> "$total 文件"
+        else -> ""
+    }
+}
+
+private fun extractResolutionBadge(title: String): String {
+    val m = Regex("""(2160p|4k|1080p|720p)""", RegexOption.IGNORE_CASE).find(title)?.value ?: return ""
+    return m.uppercase().replace("2160P", "4K")
 }
 
 private fun placeholderBadgeForTitle(title: String): String {
@@ -1490,19 +1568,3 @@ private fun formatLogTime(timestampMs: Long): String = runCatching {
         .toLocalDateTime()
     "%02d/%02d %02d:%02d".format(dt.monthValue, dt.dayOfMonth, dt.hour, dt.minute)
 }.getOrDefault("")
-
-private fun highlightKeyword(title: String, query: String, highlightColor: Color): AnnotatedString {
-    val kw = query.trim()
-    if (kw.isEmpty()) return AnnotatedString(title)
-    return buildAnnotatedString {
-        append(title)
-        val idx = title.indexOf(kw, ignoreCase = true)
-        if (idx >= 0) {
-            addStyle(
-                style = SpanStyle(color = highlightColor, fontWeight = FontWeight.SemiBold),
-                start = idx,
-                end = idx + kw.length,
-            )
-        }
-    }
-}

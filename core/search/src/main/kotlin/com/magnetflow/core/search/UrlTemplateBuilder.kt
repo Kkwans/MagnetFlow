@@ -4,6 +4,7 @@ import com.magnetflow.core.model.SearchSourceV2
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.Charset
+import java.util.Base64
 
 object UrlTemplateBuilder {
 
@@ -19,6 +20,9 @@ object UrlTemplateBuilder {
         val trimmedKeyword = keyword.trim()
         val rawTemplate = source.request.searchUrlTemplate
             .replace("{keyword}", "[keyword]")
+            .replace("{kw}", "[keyword]")
+            .replace("{kw_pct20}", "[keyword_pct20]")
+            .replace("{kw_b64}", "[keyword_b64]")
             .replace("{page}", "[page]")
             .replace("{sort}", "[sort]")
         val pageNumber = (source.request.pageStart + pageIndex).coerceAtLeast(source.request.pageStart)
@@ -27,12 +31,15 @@ object UrlTemplateBuilder {
         val queryIndex = rawTemplate.indexOf('?')
         val isKeywordInPath = keywordIndex != -1 && (queryIndex == -1 || keywordIndex < queryIndex)
 
-        // RFC 3986: URL path segments encode spaces as %20; query params use form encoding (+)
-        val queryEncodedKeyword = URLEncoder.encode(trimmedKeyword, safeCharset.name())
-        val pathEncodedKeyword = queryEncodedKeyword.replace("+", "%20")
-        val encodedKeyword = if (isKeywordInPath) pathEncodedKeyword else queryEncodedKeyword
+        val plusEncoded = URLEncoder.encode(trimmedKeyword, safeCharset.name())
+        val pct20Encoded = plusEncoded.replace("+", "%20")
+        val b64Encoded = encodeUrlSafeBase64NoPad(trimmedKeyword)
+        val usePct20 = isKeywordInPath || source.request.spaceEncoding.equals("PERCENT_20", ignoreCase = true)
+        val encodedKeyword = if (usePct20) pct20Encoded else plusEncoded
 
         var url = rawTemplate
+            .replace("[keyword_b64]", b64Encoded)
+            .replace("[keyword_pct20]", pct20Encoded)
             .replace("[keyword]", encodedKeyword)
             .replace("[page]", pageNumber.toString())
             .replace("[sort]", URLEncoder.encode(sort, safeCharset.name()))
@@ -42,6 +49,56 @@ object UrlTemplateBuilder {
             url = replaceOrigin(url, targetMirror)
         }
         return url
+    }
+
+    fun buildFormBody(
+        source: SearchSourceV2,
+        keyword: String,
+        pageIndex: Int = 0,
+        sort: String = "",
+    ): Map<String, String> {
+        val template = source.request.formBodyTemplate
+        if (template.isEmpty()) return emptyMap()
+        val pageNumber = (source.request.pageStart + pageIndex).coerceAtLeast(source.request.pageStart)
+        val trimmedKeyword = keyword.trim()
+        val b64Encoded = encodeUrlSafeBase64NoPad(trimmedKeyword)
+        return template.mapValues { (_, rawValue) ->
+            rawValue
+                .replace("{kw_b64}", b64Encoded)
+                .replace("[keyword_b64]", b64Encoded)
+                .replace("{kw}", trimmedKeyword)
+                .replace("{keyword}", trimmedKeyword)
+                .replace("[keyword]", trimmedKeyword)
+                .replace("{page}", pageNumber.toString())
+                .replace("[page]", pageNumber.toString())
+                .replace("{sort}", sort)
+                .replace("[sort]", sort)
+        }
+    }
+
+    private fun encodeUrlSafeBase64NoPad(value: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
+
+    fun buildJsonBody(
+        source: SearchSourceV2,
+        keyword: String,
+        pageIndex: Int = 0,
+        sort: String = "",
+    ): String? {
+        val template = source.request.jsonBodyTemplate
+        if (template.isBlank()) return null
+        val pageNumber = (source.request.pageStart + pageIndex).coerceAtLeast(source.request.pageStart)
+        val escapedKw = keyword.trim()
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+        return template
+            .replace("{kw}", escapedKw)
+            .replace("{keyword}", escapedKw)
+            .replace("[keyword]", escapedKw)
+            .replace("{page}", pageNumber.toString())
+            .replace("[page]", pageNumber.toString())
+            .replace("{sort}", sort)
+            .replace("[sort]", sort)
     }
 
     fun replaceOrigin(url: String, mirrorOrigin: String): String {
