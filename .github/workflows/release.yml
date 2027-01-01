@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build & publish (e.g. v1.0.0-rc.6)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -14,6 +19,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "RELEASE_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+          elif [ -n "${INPUT_TAG}" ]; then
+            echo "RELEASE_TAG=${INPUT_TAG}" >> "$GITHUB_ENV"
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -53,9 +70,36 @@ jobs:
             echo "APK_SRC=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
           fi
 
-      - name: Rename APK for release
-        if: startsWith(github.ref, 'refs/tags/')
-        run: cp "$APK_SRC" "MagnetFlow-${GITHUB_REF_NAME}-arm64-x86_64.apk"
+      - name: Rename APK and compute SHA-256 for release
+        if: env.RELEASE_TAG != ''
+        run: |
+          APK_NAME="MagnetFlow-${RELEASE_TAG}-arm64-x86_64.apk"
+          cp "$APK_SRC" "$APK_NAME"
+          sha256sum "$APK_NAME" > "${APK_NAME}.sha256"
+
+      - name: Generate release notes
+        if: env.RELEASE_TAG != ''
+        run: |
+          NOTES_FILE="docs/releases/${RELEASE_TAG}.md"
+          if [ -f "$NOTES_FILE" ]; then
+            cp "$NOTES_FILE" release_notes.md
+          else
+            PREV_TAG=$(git tag --sort=-creatordate | grep -v "^${RELEASE_TAG}$" | head -n 1 || true)
+            {
+              echo "## MagnetFlow ${RELEASE_TAG}"
+              echo ""
+              echo "### 更新内容"
+              if [ -n "$PREV_TAG" ]; then
+                git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s" | sed 's/统一签名//g'
+                echo ""
+                echo ""
+                echo "**完整变更记录**：https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${RELEASE_TAG}"
+              else
+                git log -n 15 --no-merges --pretty=format:"- %s" | sed 's/统一签名//g'
+                echo ""
+              fi
+            } > release_notes.md
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -66,8 +110,13 @@ jobs:
             app/build/outputs/apk/debug/*.apk
 
       - name: Create GitHub Release (on tag)
-        if: startsWith(github.ref, 'refs/tags/') && env.HAS_UNIFIED_SIGNING == 'true'
+        if: env.RELEASE_TAG != '' && env.HAS_UNIFIED_SIGNING == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          files: MagnetFlow-${{ github.ref_name }}-arm64-x86_64.apk
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: MagnetFlow ${{ env.RELEASE_TAG }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
+          body_path: release_notes.md
+          files: |
+            MagnetFlow-${{ env.RELEASE_TAG }}-arm64-x86_64.apk
+            MagnetFlow-${{ env.RELEASE_TAG }}-arm64-x86_64.apk.sha256
