@@ -49,7 +49,8 @@ class TwoHopDetailResolver @Inject constructor(
 
         return try {
             val baseOrigin = activeMirror?.takeIf { it.isNotBlank() }
-                ?: source.mirrors.firstOrNull().orEmpty()
+                ?: source.mirrors.firstOrNull { it.isNotBlank() }
+                ?: UrlTemplateBuilder.extractOrigin(source.request.searchUrlTemplate)
             val targetUrl = UrlTemplateBuilder.resolveUrl(baseOrigin, cleanUrl)
             val response = httpFetcher.execute(
                 HttpRequest(

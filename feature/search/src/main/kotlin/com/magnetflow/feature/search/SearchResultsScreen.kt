@@ -10,9 +10,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +54,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -72,6 +75,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -144,6 +148,7 @@ fun SearchResultsScreen(
 
     var showSortSheet by remember { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<MagnetItem?>(null) }
+    var quickPreviewTarget by remember { mutableStateOf<MagnetItem?>(null) }
     var historySheetSource by remember { mutableStateOf<SourceTabState?>(null) }
     val sourceLogs by remember(historySheetSource?.sourceId) {
         val sid = historySheetSource?.sourceId
@@ -239,7 +244,35 @@ fun SearchResultsScreen(
                 val listState = rememberLazyListState()
                 val staggeredState = rememberLazyStaggeredGridState()
 
-                LaunchedEffect(listState, staggeredState, state.resultLayout, pageItems) {
+                val latestPageItems by rememberUpdatedState(pageItems)
+                val latestHasMore by rememberUpdatedState(state.hasMorePages)
+                LaunchedEffect(state.sortMode, state.query) {
+                    if (state.resultLayout == SearchResultLayout.MASONRY) {
+                        staggeredState.scrollToItem(0, 0)
+                    } else {
+                        listState.scrollToItem(0, 0)
+                    }
+                }
+                val firstItemKey = pageItems.firstOrNull()?.let { it.infoHash.ifBlank { "${it.title}|${it.detailUrl}" } }
+                LaunchedEffect(firstItemKey) {
+                    if (firstItemKey == null) return@LaunchedEffect
+                    if (state.resultLayout == SearchResultLayout.MASONRY) {
+                        if (!staggeredState.isScrollInProgress &&
+                            staggeredState.firstVisibleItemIndex <= 1 &&
+                            staggeredState.firstVisibleItemScrollOffset < 48
+                        ) {
+                            staggeredState.scrollToItem(0, 0)
+                        }
+                    } else {
+                        if (!listState.isScrollInProgress &&
+                            listState.firstVisibleItemIndex == 0 &&
+                            listState.firstVisibleItemScrollOffset < 48
+                        ) {
+                            listState.scrollToItem(0, 0)
+                        }
+                    }
+                }
+                LaunchedEffect(listState, staggeredState, state.resultLayout, pageTabId) {
                     snapshotFlow {
                         val isScrolling = if (state.resultLayout == SearchResultLayout.MASONRY) {
                             staggeredState.isScrollInProgress
@@ -253,15 +286,16 @@ fun SearchResultsScreen(
                         }
                         isScrolling to indices
                     }
-                        .debounce(300L)
+                        .debounce(180L)
                         .filter { (scrolling, _) -> !scrolling }
                         .collect { (_, indices) ->
-                            val visible = indices.mapNotNull { pageItems.getOrNull(it) }
+                            val currentItems = latestPageItems
+                            val visible = indices.mapNotNull { currentItems.getOrNull(it) }
                             if (visible.isNotEmpty()) {
                                 viewModel.enrichVisibleItems(visible)
                             }
                             val lastVisible = indices.maxOrNull() ?: -1
-                            if (pageItems.size >= 8 && lastVisible >= pageItems.size - 4 && state.hasMorePages) {
+                            if (currentItems.size >= 8 && lastVisible >= currentItems.size - 4 && latestHasMore) {
                                 viewModel.loadNextPage()
                             }
                         }
@@ -536,17 +570,22 @@ fun SearchResultsScreen(
                             ) {
                                 staggeredItemsIndexed(
                                     items = pageItems,
-                                    key = { _, it -> it.infoHash.ifBlank { it.detailUrl ?: it.title } },
+                                    key = { _, it -> it.infoHash.ifBlank { "${it.title}|${it.detailUrl}" } },
                                 ) { idx, item ->
                                     ResultMasonryCard(
                                         item = item,
                                         idx = idx,
                                         query = state.query,
+                                        isAllTab = isAllTab,
                                         titleMaxLines = if (state.masonryTitleLines == 0) Int.MAX_VALUE else state.masonryTitleLines,
                                         kwStyle = state.kwHighlightStyle,
                                         kwColor = state.kwHighlightColor,
                                         nsfwBlur = state.nsfwBlur,
-                                        onClick = { openResolved(item) },
+                                        quickPreviewEnabled = state.quickPreviewOnClick,
+                                        onClick = {
+                                            if (state.quickPreviewOnClick) quickPreviewTarget = item else openResolved(item)
+                                        },
+                                        onDoubleClick = { openResolved(item) },
                                     )
                                 }
                                 item(span = StaggeredGridItemSpan.FullLine) {
@@ -568,16 +607,21 @@ fun SearchResultsScreen(
                             ) {
                                 itemsIndexed(
                                     items = pageItems,
-                                    key = { _, it -> it.infoHash.ifBlank { it.detailUrl ?: it.title } },
+                                    key = { _, it -> it.infoHash.ifBlank { "${it.title}|${it.detailUrl}" } },
                                 ) { _, item ->
                                     ResultRichCard(
                                         item = item,
                                         query = state.query,
+                                        isAllTab = isAllTab,
                                         titleMaxLines = if (state.masonryTitleLines == 0) Int.MAX_VALUE else state.masonryTitleLines,
                                         kwStyle = state.kwHighlightStyle,
                                         kwColor = state.kwHighlightColor,
                                         nsfwBlur = state.nsfwBlur,
-                                        onClick = { openResolved(item) },
+                                        quickPreviewEnabled = state.quickPreviewOnClick,
+                                        onClick = {
+                                            if (state.quickPreviewOnClick) quickPreviewTarget = item else openResolved(item)
+                                        },
+                                        onDoubleClick = { openResolved(item) },
                                     )
                                 }
                                 item(key = "pagination_footer_card") {
@@ -598,7 +642,7 @@ fun SearchResultsScreen(
                             ) {
                                 itemsIndexed(
                                     items = pageItems,
-                                    key = { _, it -> it.infoHash.ifBlank { it.detailUrl ?: it.title } },
+                                    key = { _, it -> it.infoHash.ifBlank { "${it.title}|${it.detailUrl}" } },
                                 ) { idx, item ->
                                     if (idx > 0) {
                                         Box(
@@ -616,7 +660,11 @@ fun SearchResultsScreen(
                                         kwStyle = state.kwHighlightStyle,
                                         kwColor = state.kwHighlightColor,
                                         nsfwBlur = state.nsfwBlur,
-                                        onClick = { openResolved(item) },
+                                        quickPreviewEnabled = state.quickPreviewOnClick,
+                                        onClick = {
+                                            if (state.quickPreviewOnClick) quickPreviewTarget = item else openResolved(item)
+                                        },
+                                        onDoubleClick = { openResolved(item) },
                                         onMoreClick = { actionTarget = item },
                                     )
                                 }
@@ -630,42 +678,6 @@ fun SearchResultsScreen(
                             }
                         }
                     }
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = state.pendingNewCount > 0 && state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID,
-            enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-            exit = fadeOut(tween(150)) + shrinkVertically(tween(150)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = headerHeightDp + 10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .shadow(
-                        elevation = 8.dp,
-                        shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.50f else 0.18f),
-                        spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.55f else 0.22f),
-                    )
-                    .clip(CircleShape)
-                    .background(colors.actionBg)
-                    .clickable { viewModel.applyPendingReorder() }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(colors.actionFg))
-                    Text(
-                        text = "新到达 ${state.pendingNewCount} 条结果 · 重新排序",
-                        color = colors.actionFg,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                 }
             }
         }
@@ -706,7 +718,7 @@ fun SearchResultsScreen(
                             .clickable { onEditQuery(state.query.ifBlank { query }) }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
                             text = state.query.ifBlank { query }.ifBlank { "全部资源" },
@@ -1037,6 +1049,226 @@ fun SearchResultsScreen(
             }
         }
 
+        val currentQuickPreview = quickPreviewTarget?.let { snap ->
+            state.mergedAllItems.firstOrNull { candidate ->
+                when {
+                    snap.infoHash.isNotBlank() -> candidate.infoHash == snap.infoHash
+                    !snap.detailUrl.isNullOrBlank() -> candidate.detailUrl == snap.detailUrl
+                    else -> candidate.title == snap.title && candidate.sizeBytes == snap.sizeBytes
+                }
+            } ?: snap
+        }
+        LaunchedEffect(currentQuickPreview?.infoHash, currentQuickPreview?.detailUrl) {
+            val target = currentQuickPreview ?: return@LaunchedEffect
+            if (target.previewUrls.isEmpty()) {
+                viewModel.enrichVisibleItems(listOf(target))
+            }
+        }
+        MagnetGlassBottomSheet(visible = currentQuickPreview != null, onDismissRequest = { quickPreviewTarget = null }) {
+            if (currentQuickPreview != null) {
+                val isQpBookmarked = currentQuickPreview.infoHash.isNotBlank() &&
+                    currentQuickPreview.infoHash in state.bookmarkedHashes
+                val cleanSize = currentQuickPreview.sizeText.ifBlank {
+                    if (currentQuickPreview.sizeBytes > 0L) InfoHashNormalizer.formatCleanSize("", currentQuickPreview.sizeBytes) else ""
+                }
+                val cleanDate = formatDisplayDate(currentQuickPreview.dateText)
+                val breakdown = formatMediaBreakdown(currentQuickPreview)
+                val resBadge = currentQuickPreview.resolution.ifBlank { extractResolutionBadge(currentQuickPreview.title) }
+                val cover = currentQuickPreview.previewUrls.firstOrNull()
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!cover.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(colors.bgRecessed)
+                                .clickable {
+                                    val target = currentQuickPreview
+                                    quickPreviewTarget = null
+                                    openResolved(target)
+                                },
+                        ) {
+                            AsyncImage(
+                                model = cover,
+                                contentDescription = currentQuickPreview.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(if (state.nsfwBlur) Modifier.blur(20.dp) else Modifier),
+                            )
+                            if (resBadge.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(10.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.Black.copy(alpha = 0.65f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    Text(resBadge, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            if (cleanSize.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(10.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.Black.copy(alpha = 0.65f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    Text(cleanSize, color = Color.White, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp).tnum())
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = currentQuickPreview.title,
+                            color = colors.inkPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 21.sp,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (currentQuickPreview.infoHash.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isQpBookmarked) colors.actionBg else colors.bgRecessed)
+                                    .clickable { viewModel.toggleBookmark(currentQuickPreview) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (isQpBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = if (isQpBookmarked) "取消收藏" else "收藏",
+                                    tint = if (isQpBookmarked) colors.actionFg else colors.inkSecondary,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    val metaSummary = buildList {
+                        if (cleanSize.isNotBlank()) add(cleanSize)
+                        if (cleanDate.isNotBlank()) add(cleanDate)
+                        if (breakdown.isNotBlank()) add(breakdown)
+                        if (state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
+                            currentQuickPreview.sourceNames.firstOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        } else if (currentQuickPreview.heat.isNotBlank()) {
+                            add(currentQuickPreview.heat)
+                        }
+                    }.joinToString(" · ")
+                    if (metaSummary.isNotBlank()) {
+                        Text(
+                            text = metaSummary,
+                            color = colors.inkSecondary,
+                            style = MaterialTheme.typography.bodySmall.tnum(),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .clip(CircleShape)
+                                .background(colors.actionBg)
+                                .clickable {
+                                    val target = currentQuickPreview
+                                    quickPreviewTarget = null
+                                    scope.launch {
+                                        val resolved = viewModel.resolveItemMagnet(target)
+                                        if (resolved != null) {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolved.second)))
+                                            }.onFailure {
+                                                Toast.makeText(context, "未找到可打开磁力链的应用", Toast.LENGTH_SHORT).show()
+                                            }
+                                        } else {
+                                            Toast.makeText(context, "未能解析该资源磁力链接", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = colors.actionFg, modifier = Modifier.size(16.dp))
+                                Text("打开磁力", color = colors.actionFg, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .clip(CircleShape)
+                                .background(colors.bgRecessed)
+                                .clickable {
+                                    val target = currentQuickPreview
+                                    quickPreviewTarget = null
+                                    scope.launch {
+                                        val resolved = viewModel.resolveItemMagnet(target)
+                                        if (resolved != null) {
+                                            ClipboardMonitor.recordInternalCopy(resolved.first)
+                                            clipboard.setText(AnnotatedString(resolved.second))
+                                            Toast.makeText(context, "已复制磁力链接", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "解析失败", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, null, tint = colors.inkPrimary, modifier = Modifier.size(16.dp))
+                                Text("复制磁力", color = colors.inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .clickable {
+                                val target = currentQuickPreview
+                                quickPreviewTarget = null
+                                openResolved(target)
+                            }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("查看完整详情与多帧预览", color = colors.inkSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                        Icon(Icons.Rounded.ChevronRight, null, tint = colors.inkSecondary, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+
         val currentTarget = actionTarget
         MagnetGlassBottomSheet(visible = currentTarget != null, onDismissRequest = { actionTarget = null }) {
             if (currentTarget != null) {
@@ -1125,19 +1357,24 @@ private fun PaginationFooter(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ResultMasonryCard(
     item: MagnetItem,
     idx: Int,
     query: String,
+    isAllTab: Boolean,
     titleMaxLines: Int,
     kwStyle: KeywordHighlightStyle,
     kwColor: KeywordHighlightColor,
     nsfwBlur: Boolean,
+    quickPreviewEnabled: Boolean,
     onClick: () -> Unit,
+    onDoubleClick: () -> Unit,
 ) {
     val colors = MagnetTheme.colors
-    val aspect = when (idx % 3) {
+    val stableBucket = kotlin.math.abs((item.infoHash.ifBlank { item.title }).hashCode()) % 3
+    val aspect = when (stableBucket) {
         0 -> 16f / 10f
         1 -> 4f / 3f
         else -> 1f / 1f
@@ -1146,13 +1383,20 @@ private fun ResultMasonryCard(
     val cleanSize = item.sizeText.ifBlank {
         if (item.sizeBytes > 0L) InfoHashNormalizer.formatCleanSize("", item.sizeBytes) else ""
     }
+    val cleanDate = formatDisplayDate(item.dateText)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(colors.bgSurface)
             .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
+            .then(
+                if (quickPreviewEnabled) {
+                    Modifier.combinedClickable(onClick = onClick, onDoubleClick = onDoubleClick)
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                },
+            ),
     ) {
         Box(
             modifier = Modifier
@@ -1207,13 +1451,13 @@ private fun ResultMasonryCard(
                 maxLines = titleMaxLines,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = buildList {
+            val primaryMeta = buildList {
                 formatMediaBreakdown(item).takeIf { it.isNotBlank() }?.let { add(it) }
-                item.sourceNames.firstOrNull()?.let { add(it) }
+                if (cleanDate.isNotBlank()) add(cleanDate)
             }.joinToString(" · ")
-            if (meta.isNotBlank()) {
+            if (primaryMeta.isNotBlank()) {
                 Text(
-                    text = meta,
+                    text = primaryMeta,
                     color = colors.inkMuted,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp).tnum(),
                     maxLines = 1,
@@ -1221,31 +1465,57 @@ private fun ResultMasonryCard(
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
+            val secondaryMeta = if (isAllTab) {
+                item.sourceNames.firstOrNull().orEmpty()
+            } else {
+                item.heat
+            }
+            if (secondaryMeta.isNotBlank()) {
+                Text(
+                    text = secondaryMeta,
+                    color = colors.inkMuted.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp).tnum(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ResultRichCard(
     item: MagnetItem,
     query: String,
+    isAllTab: Boolean,
     titleMaxLines: Int,
     kwStyle: KeywordHighlightStyle,
     kwColor: KeywordHighlightColor,
     nsfwBlur: Boolean,
+    quickPreviewEnabled: Boolean,
     onClick: () -> Unit,
+    onDoubleClick: () -> Unit,
 ) {
     val colors = MagnetTheme.colors
     val cleanSize = item.sizeText.ifBlank {
         if (item.sizeBytes > 0L) InfoHashNormalizer.formatCleanSize("", item.sizeBytes) else ""
     }
+    val cleanDate = formatDisplayDate(item.dateText)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(colors.bgSurface)
             .border(0.5.dp, colors.hairline, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
+            .then(
+                if (quickPreviewEnabled) {
+                    Modifier.combinedClickable(onClick = onClick, onDoubleClick = onDoubleClick)
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                },
+            )
             .padding(12.dp),
     ) {
         if (item.previewUrls.isNotEmpty()) {
@@ -1253,8 +1523,9 @@ private fun ResultRichCard(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val resBadge = item.resolution.ifBlank { extractResolutionBadge(item.title) }
                 val previews = item.previewUrls.take(3)
-                previews.forEach { url ->
+                previews.forEachIndexed { pIdx, url ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1268,6 +1539,18 @@ private fun ResultRichCard(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(18.dp) else Modifier),
                         )
+                        if (pIdx == 0 && resBadge.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(5.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color.Black.copy(alpha = 0.64f))
+                                    .padding(horizontal = 5.dp, vertical = 1.5.dp),
+                            ) {
+                                Text(resBadge, color = Color.White, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold).tnum())
+                            }
+                        }
                     }
                 }
                 repeat((3 - previews.size).coerceAtLeast(0)) {
@@ -1302,8 +1585,18 @@ private fun ResultRichCard(
                 cleanSize.takeIf { it.isNotBlank() },
                 formatMediaBreakdown(item).takeIf { it.isNotBlank() },
             ).joinToString(" · ")
-            Text(leftMeta.ifBlank { "大小待解析" }, color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum())
-            Text(item.sourceNames.firstOrNull().orEmpty(), color = colors.inkMuted, style = MaterialTheme.typography.labelMedium)
+            val rightMeta = buildList {
+                if (isAllTab) {
+                    item.sourceNames.firstOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
+                } else if (item.heat.isNotBlank()) {
+                    add(item.heat)
+                }
+                if (cleanDate.isNotBlank()) add(cleanDate)
+            }.joinToString(" · ")
+            Text(leftMeta.ifBlank { "大小待解析" }, color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (rightMeta.isNotBlank()) {
+                Text(rightMeta, color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum(), maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
         }
     }
 }
@@ -1382,6 +1675,7 @@ private fun SourceTabPill(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun ResultListRow(
     item: MagnetItem,
     query: String,
@@ -1389,14 +1683,22 @@ private fun ResultListRow(
     kwStyle: KeywordHighlightStyle,
     kwColor: KeywordHighlightColor,
     nsfwBlur: Boolean,
+    quickPreviewEnabled: Boolean,
     onClick: () -> Unit,
+    onDoubleClick: () -> Unit,
     onMoreClick: () -> Unit,
 ) {
     val colors = MagnetTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(
+                if (quickPreviewEnabled) {
+                    Modifier.combinedClickable(onClick = onClick, onDoubleClick = onDoubleClick)
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                },
+            )
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1406,7 +1708,8 @@ private fun ResultListRow(
                 .width(86.dp)
                 .height(58.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(colors.bgSurface),
+                .background(colors.bgSurface)
+                .border(0.5.dp, colors.hairline, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
             val cover = item.previewUrls.firstOrNull()
@@ -1419,6 +1722,19 @@ private fun ResultListRow(
                 )
             } else {
                 Text(placeholderBadgeForTitle(item.title), color = colors.inkMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+            }
+            val resBadge = extractResolutionBadge(item.title)
+            if (resBadge.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.66f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                ) {
+                    Text(resBadge, color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 
@@ -1450,7 +1766,7 @@ private fun ResultListRow(
                 if (isAllTab && item.sourceNames.isNotEmpty()) add(item.sourceNames.first())
                 val formattedDate = formatDisplayDate(item.dateText)
                 if (formattedDate.isNotBlank()) add(formattedDate)
-                if (item.heat.isNotBlank()) add("热度 ${item.heat}")
+                if (item.heat.isNotBlank()) add(item.heat)
             }.joinToString(" · ")
             if (sourceLine.isNotBlank()) {
                 Text(
@@ -1550,14 +1866,28 @@ private fun placeholderBadgeForTitle(title: String): String {
 private fun formatDisplayDate(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""
-    val epochSec = trimmed.toLongOrNull()
-    if (epochSec != null && epochSec in 1_000_000_000L..4_000_000_000L) {
-        return runCatching {
-            val date = java.time.Instant.ofEpochSecond(epochSec)
-                .atZone(java.time.ZoneId.systemDefault())
-                .toLocalDate()
-            "%04d/%02d/%02d".format(date.year, date.monthValue, date.dayOfMonth)
-        }.getOrDefault(trimmed)
+    val epoch = trimmed.toLongOrNull()
+    if (epoch != null) {
+        val sec = when {
+            epoch in 1_000_000_000_000L..4_000_000_000_000L -> epoch / 1000L
+            epoch in 1_000_000_000L..4_000_000_000L -> epoch
+            else -> null
+        }
+        if (sec != null) {
+            return runCatching {
+                val date = java.time.Instant.ofEpochSecond(sec)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDate()
+                "%04d-%02d-%02d".format(date.year, date.monthValue, date.dayOfMonth)
+            }.getOrDefault(trimmed)
+        }
+    }
+    val ymd = Regex("""(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})""").find(trimmed)
+    if (ymd != null) {
+        val y = ymd.groupValues[1]
+        val m = ymd.groupValues[2].padStart(2, '0')
+        val d = ymd.groupValues[3].padStart(2, '0')
+        return "$y-$m-$d"
     }
     return trimmed
 }

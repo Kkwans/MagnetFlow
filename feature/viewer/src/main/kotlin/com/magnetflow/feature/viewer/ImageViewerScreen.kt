@@ -6,15 +6,20 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -158,7 +164,14 @@ fun ImageViewerScreen(
             else -> {
                 val safeInitial = startIndex.coerceIn(0, (state.images.size - 1).coerceAtLeast(0))
                 val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { state.images.size })
-                val currentImage = state.images[pagerState.currentPage]
+                var appliedDeferredStart by remember(infoHash, startIndex) { mutableStateOf(startIndex < state.images.size) }
+                LaunchedEffect(state.images.size, startIndex) {
+                    if (!appliedDeferredStart && startIndex in state.images.indices) {
+                        appliedDeferredStart = true
+                        pagerState.scrollToPage(startIndex)
+                    }
+                }
+                val currentImage = state.images.getOrNull(pagerState.currentPage) ?: state.images.first()
                 val viewerHazeState = rememberHazeState()
 
                 Box(modifier = Modifier.fillMaxSize().hazeSource(viewerHazeState)) {
@@ -184,20 +197,21 @@ fun ImageViewerScreen(
 
                     HorizontalPager(
                         state = pagerState,
+                        key = { page -> state.images.getOrNull(page)?.id ?: "page_$page" },
                         modifier = Modifier.fillMaxSize(),
                     ) { page ->
-                        val item = state.images[page]
+                        val item = state.images.getOrNull(page) ?: return@HorizontalPager
                         val retryKey = retryCounts[item.id] ?: 0
                         var pageLoadError by remember(item.id, retryKey) { mutableStateOf(false) }
                         var pageLoaded by remember(item.id, retryKey) { mutableStateOf(false) }
                         val zoomState = rememberZoomableImageState()
 
-                        val request = remember(item.url, retryKey) {
+                        val request = remember(item.id, item.url, retryKey) {
                             ImageRequest.Builder(context)
                                 .data(item.url)
                                 .crossfade(true)
-                                .memoryCacheKey("${item.id}_$retryKey")
-                                .diskCacheKey("${item.id}_$retryKey")
+                                .memoryCacheKey("${item.id}#${item.url}#$retryKey")
+                                .diskCacheKey("${item.id}#${item.url}#$retryKey")
                                 .listener(
                                     onStart = { _ ->
                                         pageLoadError = false
@@ -218,7 +232,11 @@ fun ImageViewerScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clickable(onClick = { hudVisible = !hudVisible }),
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { hudVisible = !hudVisible },
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             ZoomableAsyncImage(
@@ -346,21 +364,50 @@ fun ImageViewerScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (state.images.size > 1) {
+                            val stripState = rememberLazyListState()
+                            LaunchedEffect(pagerState.currentPage, state.images.size) {
+                                runCatching {
+                                    stripState.animateScrollToItem(
+                                        index = pagerState.currentPage.coerceIn(0, (state.images.size - 1).coerceAtLeast(0)),
+                                        scrollOffset = -120,
+                                    )
+                                }
+                            }
                             LazyRow(
+                                state = stripState,
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                contentPadding = PaddingValues(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 itemsIndexed(state.images, key = { _, it -> it.id }) { idx, item ->
                                     val active = idx == pagerState.currentPage
                                     var thumbState by remember(item.id) { mutableStateOf<AsyncImagePainter.State?>(null) }
+                                    val intrinsicRatio = remember(thumbState) {
+                                        val success = thumbState as? AsyncImagePainter.State.Success
+                                        val size = success?.painter?.intrinsicSize
+                                        if (size != null && size.width > 0f && size.height > 0f && size.width.isFinite() && size.height.isFinite()) {
+                                            (size.width / size.height).coerceIn(0.5f, 2.4f)
+                                        } else {
+                                            1.45f
+                                        }
+                                    }
+                                    val thumbHeightDp = 48.dp
+                                    val targetWidthDp = (48f * intrinsicRatio).coerceIn(24f, 115f).dp
+                                    val animatedWidth by animateDpAsState(
+                                        targetValue = targetWidthDp,
+                                        animationSpec = tween(180),
+                                        label = "thumb_w_${item.id}",
+                                    )
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .height(thumbHeightDp)
+                                            .width(animatedWidth)
+                                            .clip(RoundedCornerShape(9.dp))
                                             .background(Color.White.copy(alpha = 0.08f))
-                                            .alpha(if (active) 1f else 0.52f)
+                                            .alpha(if (active) 1f else 0.56f)
                                             .then(
-                                                if (active) Modifier.border(2.dp, Color.White, RoundedCornerShape(10.dp))
+                                                if (active) Modifier.border(2.dp, Color.White, RoundedCornerShape(9.dp))
                                                 else Modifier,
                                             )
                                             .clickable {
@@ -368,8 +415,15 @@ fun ImageViewerScreen(
                                             },
                                         contentAlignment = Alignment.Center,
                                     ) {
+                                        val thumbReq = remember(item.id, item.url) {
+                                            ImageRequest.Builder(context)
+                                                .data(item.url)
+                                                .memoryCacheKey("${item.id}#thumb")
+                                                .diskCacheKey("${item.id}#thumb")
+                                                .build()
+                                        }
                                         AsyncImage(
-                                            model = item.url,
+                                            model = thumbReq,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             onState = { thumbState = it },

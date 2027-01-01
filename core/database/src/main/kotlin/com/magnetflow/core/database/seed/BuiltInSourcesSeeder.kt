@@ -67,10 +67,15 @@ class BuiltInSourcesSeeder @Inject constructor(
                 SourceStatus.TIMEOUT.name,
                 SourceStatus.CF_BLOCKED.name,
             )
+            val shouldForceDisable = ruleChanged && !source.enabled
             SearchSourceEntity(
                 id = source.id,
                 name = source.name,
-                enabled = if (shouldReEnable) source.enabled else (prev?.enabled ?: source.enabled),
+                enabled = when {
+                    shouldForceDisable -> false
+                    shouldReEnable -> source.enabled
+                    else -> prev?.enabled ?: source.enabled
+                },
                 priority = source.priority,
                 sortOrder = prev?.sortOrder ?: index,
                 tagsJson = json.encodeToString(source.tags),

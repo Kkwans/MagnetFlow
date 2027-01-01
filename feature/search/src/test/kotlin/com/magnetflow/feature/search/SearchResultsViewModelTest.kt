@@ -134,7 +134,7 @@ class SearchResultsViewModelTest {
         val fetchCount = AtomicInteger(0)
         val fetcher = object : HttpFetcher {
             override suspend fun execute(request: HttpRequest): HttpResponse {
-                fetchCount.incrementAndGet()
+                if (request.url.startsWith("https://s1.test")) fetchCount.incrementAndGet()
                 return HttpResponse(
                     200,
                     """

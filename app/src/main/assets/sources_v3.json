@@ -30,7 +30,7 @@
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,
-        "jsonBodyTemplate": "{\"page\":{page},\"keyword\":\"{kw}\",\"order_by\":\"_score\",\"in_app\":true}",
+        "jsonBodyTemplate": "{\"page\":{page},\"keyword\":\"{kw}\",\"order_by\":\"{sort}\",\"in_app\":true}",
         "sortParamMap": {
           "RELEVANCE": "_score",
           "DATE": "created_at",
@@ -241,7 +241,7 @@
       ],
       "request": {
         "method": "GET",
-        "searchUrlTemplate": "https://sobt22.top/q/{kw_b64}.html?sort=rel&page={page}",
+        "searchUrlTemplate": "https://sobt22.top/q/{kw_b64}.html?sort={sort}&page={page}",
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,
@@ -252,6 +252,13 @@
         "antiBot": {
           "useCookieJar": true,
           "allowWebViewFallback": true
+        },
+        "sortParamMap": {
+          "RELEVANCE": "rel",
+          "DATE": "time",
+          "SIZE_DESC": "size",
+          "SEEDERS": "hot",
+          "DEFAULT": "rel"
         }
       },
       "parser": {
@@ -289,7 +296,7 @@
       ],
       "request": {
         "method": "GET",
-        "searchUrlTemplate": "https://clb13.vip/s/{kw_b64}.html?sort=rel&page={page}",
+        "searchUrlTemplate": "https://clb13.vip/s/{kw_b64}.html?sort={sort}&page={page}",
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,
@@ -300,6 +307,13 @@
         "antiBot": {
           "useCookieJar": true,
           "allowWebViewFallback": true
+        },
+        "sortParamMap": {
+          "RELEVANCE": "rel",
+          "DATE": "time",
+          "SIZE_DESC": "size",
+          "SEEDERS": "hot",
+          "DEFAULT": "rel"
         }
       },
       "parser": {
@@ -338,7 +352,7 @@
       ],
       "request": {
         "method": "GET",
-        "searchUrlTemplate": "http://clg38.sbs/search?word={kw_b64}&sort=rele&p={page}",
+        "searchUrlTemplate": "http://clg38.sbs/search?word={kw_b64}&sort={sort}&p={page}",
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,
@@ -349,6 +363,13 @@
         "antiBot": {
           "useCookieJar": true,
           "allowWebViewFallback": true
+        },
+        "sortParamMap": {
+          "RELEVANCE": "rele",
+          "DATE": "ctime",
+          "SIZE_DESC": "length",
+          "SEEDERS": "click",
+          "DEFAULT": "rele"
         }
       },
       "parser": {
@@ -387,7 +408,7 @@
       ],
       "request": {
         "method": "GET",
-        "searchUrlTemplate": "https://clm45.top/search?word={kw_b64}&sort=rele&p={page}",
+        "searchUrlTemplate": "https://clm45.top/search?word={kw_b64}&sort={sort}&p={page}",
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,
@@ -398,6 +419,13 @@
         "antiBot": {
           "useCookieJar": true,
           "allowWebViewFallback": true
+        },
+        "sortParamMap": {
+          "RELEVANCE": "rele",
+          "DATE": "ctime",
+          "SIZE_DESC": "length",
+          "SEEDERS": "click",
+          "DEFAULT": "rele"
         }
       },
       "parser": {
@@ -483,7 +511,7 @@
       ],
       "request": {
         "method": "GET",
-        "searchUrlTemplate": "https://zzb06.sbs/search?wd={kw_b64}&sort=rel&page={page}",
+        "searchUrlTemplate": "https://zzb06.sbs/search?wd={kw_b64}&sort={sort}&page={page}",
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,
@@ -494,6 +522,13 @@
         "antiBot": {
           "useCookieJar": true,
           "allowWebViewFallback": true
+        },
+        "sortParamMap": {
+          "RELEVANCE": "rel",
+          "DATE": "time",
+          "SIZE_DESC": "size",
+          "SEEDERS": "hot",
+          "DEFAULT": "rel"
         }
       },
       "parser": {
@@ -530,7 +565,7 @@
       ],
       "request": {
         "method": "GET",
-        "searchUrlTemplate": "http://eclso.fun/soso/[keyword]_rel_[page].html",
+        "searchUrlTemplate": "http://eclso.fun/soso/[keyword]_{sort}_[page].html",
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,
@@ -541,6 +576,13 @@
         "antiBot": {
           "useCookieJar": true,
           "allowWebViewFallback": false
+        },
+        "sortParamMap": {
+          "RELEVANCE": "rel",
+          "DATE": "time",
+          "SIZE_DESC": "size",
+          "SEEDERS": "hot",
+          "DEFAULT": "rel"
         }
       },
       "parser": {
@@ -625,7 +667,7 @@
       ],
       "request": {
         "method": "GET",
-        "searchUrlTemplate": "https://doc2.htmcdn.com:39988/search?word=[keyword]&sort=&page=[page]",
+        "searchUrlTemplate": "https://doc2.htmcdn.com:39988/search?word=[keyword]&sort={sort}&page=[page]",
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,
@@ -636,6 +678,13 @@
         "antiBot": {
           "useCookieJar": true,
           "allowWebViewFallback": true
+        },
+        "sortParamMap": {
+          "RELEVANCE": "",
+          "DATE": "time",
+          "SIZE_DESC": "size",
+          "SEEDERS": "hot",
+          "DEFAULT": ""
         }
       },
       "parser": {
@@ -712,7 +761,7 @@
       "id": "api_eztv",
       "name": "EZTV 剧集",
       "description": "EZTV 美剧 JSON 订阅源",
-      "enabled": true,
+      "enabled": false,
       "priority": 92,
       "tags": [
         "tv",

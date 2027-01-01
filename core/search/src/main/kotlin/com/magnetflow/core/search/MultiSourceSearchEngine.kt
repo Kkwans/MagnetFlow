@@ -91,7 +91,7 @@ class MultiSourceSearchEngine @Inject constructor(
             .map { it.trim().trimEnd('/') }
             .filter { it.startsWith("http://") || it.startsWith("https://") }
             .distinct()
-            .take(2)
+            .take(4)
             .ifEmpty { listOf("") }
 
         val mappedSort = source.request.sortParamMap[sortMode.name]
@@ -183,29 +183,15 @@ class MultiSourceSearchEngine @Inject constructor(
             lastLatencyMs = response.latencyMs
 
             if (CloudflareDetector.isBlocked(response.statusCode, response.body)) {
-                return SearchEvent.SourceFailed(
-                    sourceId = source.id,
-                    sourceName = source.name,
-                    status = SourceStatus.CF_BLOCKED,
-                    message = "需要通过验证",
-                    latencyMs = lastLatencyMs,
-                )
-            }
-
-            if (response.statusCode in 500..599) {
-                lastErrorStatus = SourceStatus.ERROR
-                lastErrorMessage = "HTTP ${response.statusCode}"
+                lastErrorStatus = SourceStatus.CF_BLOCKED
+                lastErrorMessage = "需要通过验证"
                 continue
             }
 
             if (response.statusCode !in 200..299) {
-                return SearchEvent.SourceFailed(
-                    sourceId = source.id,
-                    sourceName = source.name,
-                    status = SourceStatus.ERROR,
-                    message = "HTTP ${response.statusCode}",
-                    latencyMs = lastLatencyMs,
-                )
+                lastErrorStatus = SourceStatus.ERROR
+                lastErrorMessage = "HTTP ${response.statusCode}"
+                continue
             }
 
             val engineKey = when (source.protocol) {
@@ -290,7 +276,16 @@ class MultiSourceSearchEngine @Inject constructor(
         if (trimmed.length in 32..40 && item.infoHash.equals(trimmed, ignoreCase = true)) return true
         if (tokens.isEmpty()) return true
         val lowerTitle = item.title.lowercase()
-        return tokens.any { lowerTitle.contains(it) }
+        if (tokens.any { lowerTitle.contains(it) }) return true
+        // Compact match for codes with/without spaces or hyphens (e.g. "SNIS 110" vs "SNIS110")
+        val compactQuery = trimmed.replace(Regex("[\\s\\-_./]+"), "")
+        val compactTitle = lowerTitle.replace(Regex("[\\s\\-_./]+"), "")
+        if (compactQuery.length >= 3 && compactTitle.contains(compactQuery)) return true
+        // Allow cross-language matches (e.g. Chinese query returning English title from dedicated search endpoint)
+        val queryHasCjk = trimmed.any { it.code in 0x4E00..0x9FFF }
+        val titleHasCjk = lowerTitle.any { it.code in 0x4E00..0x9FFF }
+        if (queryHasCjk && !titleHasCjk) return true
+        return false
     }
 
     companion object {

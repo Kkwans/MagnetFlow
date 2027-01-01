@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 data class SourceTabState(
@@ -70,6 +71,7 @@ data class SearchResultsUiState(
     val kwHighlightStyle: KeywordHighlightStyle = KeywordHighlightStyle.TEXT,
     val kwHighlightColor: KeywordHighlightColor = KeywordHighlightColor.ACCENT,
     val nsfwBlur: Boolean = false,
+    val quickPreviewOnClick: Boolean = true,
     val sourceTabs: List<SourceTabState> = emptyList(),
     val totalMergedCount: Int = 0,
     val itemsBySource: Map<String, List<MagnetItem>> = emptyMap(),
@@ -77,7 +79,6 @@ data class SearchResultsUiState(
     val displayedItems: List<MagnetItem> = emptyList(),
     val bookmarkedHashes: Set<String> = emptySet(),
     val statusMessage: String? = null,
-    val pendingNewCount: Int = 0,
     val isLoadingMore: Boolean = false,
     val hasMorePages: Boolean = true,
 ) {
@@ -96,11 +97,9 @@ private data class InternalSearchState(
     val itemsBySource: Map<String, List<MagnetItem>> = emptyMap(),
     val sourceTabs: Map<String, SourceTabState> = emptyMap(),
     val statusMessage: String? = null,
-    val lockedOrderHashes: List<String> = emptyList(),
-    val isOrderLocked: Boolean = false,
-    val currentPageIndex: Int = 0,
+    val pageIndexByTab: Map<String, Int> = emptyMap(),
     val isLoadingMore: Boolean = false,
-    val hasMorePages: Boolean = true,
+    val hasMoreByTab: Map<String, Boolean> = emptyMap(),
 )
 
 @HiltViewModel
@@ -116,8 +115,10 @@ class SearchResultsViewModel @Inject constructor(
 
     private val json = Json { ignoreUnknownKeys = true }
     private val internalState = MutableStateFlow(InternalSearchState())
-    private val enrichedHashes = mutableSetOf<String>()
-    private val resolvedDetailUrls = mutableSetOf<String>()
+    // Value semantics: 0L = in-flight, Long.MAX_VALUE = succeeded, >0L = retryAfterEpochMs
+    private val enrichStateByHash = ConcurrentHashMap<String, Long>()
+    private val detailResolveStateByUrl = ConcurrentHashMap<String, Long>()
+    private val activeMirrorBySource = ConcurrentHashMap<String, String>()
     private var loadedSourcesById: Map<String, SearchSourceV2> = emptyMap()
     private var loadedEntitiesById: Map<String, SearchSourceEntity> = emptyMap()
     private var activeJob: Job? = null
@@ -138,18 +139,7 @@ class SearchResultsViewModel @Inject constructor(
             sortedBySource[state.activeSourceTab].orEmpty()
         }
 
-        // Anti-jump streaming append: keep existing displayed items stable while user browses
-        val displayed: List<MagnetItem>
-        val pendingNewCount: Int
-        if (state.isOrderLocked && state.lockedOrderHashes.isNotEmpty() && state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
-            val byKey = rawDisplayed.associateBy { it.infoHash.ifBlank { it.title } }
-            val lockedSet = state.lockedOrderHashes.toHashSet()
-            displayed = state.lockedOrderHashes.mapNotNull { byKey[it] }
-            pendingNewCount = rawDisplayed.count { it.infoHash.ifBlank { it.title } !in lockedSet }
-        } else {
-            displayed = rawDisplayed
-            pendingNewCount = 0
-        }
+        val displayed = rawDisplayed
 
         // Smart 4-tier dynamic tab ordering (v20 spec):
         // Tier 0: count > 0 -> Tier 1: searching -> Tier 2: OK & 0 results -> Tier 3: failed/timeout/CF
@@ -194,6 +184,7 @@ class SearchResultsViewModel @Inject constructor(
             kwHighlightStyle = prefs.kwHighlightStyle,
             kwHighlightColor = prefs.kwHighlightColor,
             nsfwBlur = prefs.nsfwBlur,
+            quickPreviewOnClick = prefs.quickPreviewOnClick,
             sourceTabs = orderedTabs,
             totalMergedCount = mergedAll.size,
             itemsBySource = sortedBySource,
@@ -201,9 +192,8 @@ class SearchResultsViewModel @Inject constructor(
             displayedItems = displayed,
             bookmarkedHashes = bookmarks.mapTo(mutableSetOf()) { it.infoHash },
             statusMessage = state.statusMessage,
-            pendingNewCount = pendingNewCount,
             isLoadingMore = state.isLoadingMore,
-            hasMorePages = state.hasMorePages,
+            hasMorePages = state.hasMoreByTab[state.activeSourceTab] ?: true,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -294,6 +284,9 @@ class SearchResultsViewModel @Inject constructor(
     private fun runSearch(query: String) {
         startedQuery = query
         activeJob?.cancel()
+        enrichStateByHash.clear()
+        detailResolveStateByUrl.clear()
+        activeMirrorBySource.clear()
         internalState.update {
             it.copy(
                 query = query,
@@ -304,9 +297,8 @@ class SearchResultsViewModel @Inject constructor(
                 itemsBySource = emptyMap(),
                 sourceTabs = emptyMap(),
                 statusMessage = null,
-                lockedOrderHashes = emptyList(),
-                isOrderLocked = false,
-                currentPageIndex = 0,
+                pageIndexByTab = emptyMap(),
+                hasMoreByTab = emptyMap(),
                 isLoadingMore = false,
             )
         }
@@ -316,7 +308,7 @@ class SearchResultsViewModel @Inject constructor(
             val defaultSort = prefsSnapshot?.searchDefaultSort?.let {
                 runCatching { SearchSortMode.valueOf(it) }.getOrNull()
             } ?: SearchSortMode.RELEVANCE
-            internalState.update { it.copy(sortMode = defaultSort, hasMorePages = true) }
+            internalState.update { it.copy(sortMode = defaultSort) }
 
             val entities = searchSourceDao.getAll().filter { it.enabled }
             loadedEntitiesById = entities.associateBy { it.id }
@@ -355,22 +347,11 @@ class SearchResultsViewModel @Inject constructor(
                 handleSearchEvent(query, event, incrementProgress = true)
             }
 
-            val autoSortOnComplete = runCatching {
-                preferencesRepository.preferences.first().autoSortOnSearchComplete
-            }.getOrDefault(true)
             internalState.update { state ->
-                val nextSortedKeys = if (autoSortOnComplete && state.itemsBySource.isNotEmpty()) {
-                    MagnetItemMerger.mergeAndSort(state.itemsBySource, state.sortMode)
-                        .map { it.infoHash.ifBlank { it.title } }
-                } else {
-                    state.lockedOrderHashes
-                }
                 state.copy(
                     isSearching = false,
                     completedSources = state.totalSources,
                     sourceTabs = state.sourceTabs.mapValues { (_, tab) -> tab.copy(isLoading = false) },
-                    isOrderLocked = false,
-                    lockedOrderHashes = nextSortedKeys,
                 )
             }
         }
@@ -392,6 +373,9 @@ class SearchResultsViewModel @Inject constructor(
             }
 
             is SearchEvent.SourceSucceeded -> {
+                event.activeMirror.takeIf { it.isNotBlank() }?.let { mirror ->
+                    activeMirrorBySource[event.sourceId] = mirror
+                }
                 internalState.update { state ->
                     val itemsMap = state.itemsBySource.toMutableMap()
                     val existing = itemsMap[event.sourceId].orEmpty()
@@ -407,20 +391,14 @@ class SearchResultsViewModel @Inject constructor(
                         latencyMs = event.latencyMs,
                         errorMessage = null,
                     )
-                    // Lock order once we have our first batch of results so incoming sources never jump scroll
-                    val shouldLockNow = state.isOrderLocked || (incrementProgress && itemsMap.values.sumOf { it.size } >= 8)
-                    val nextLocked = if (!state.isOrderLocked && shouldLockNow) {
-                        MagnetItemMerger.mergeAndSort(itemsMap, state.sortMode).map { it.infoHash.ifBlank { it.title } }
-                    } else {
-                        state.lockedOrderHashes
-                    }
                     state.copy(
                         itemsBySource = itemsMap,
                         sourceTabs = tabsMap,
                         completedSources = if (incrementProgress) state.completedSources + 1 else state.completedSources,
-                        isOrderLocked = shouldLockNow,
-                        lockedOrderHashes = nextLocked,
                     )
+                }
+                if (event.items.isNotEmpty()) {
+                    enrichVisibleItems(event.items.take(8))
                 }
                 viewModelScope.launch {
                     val now = System.currentTimeMillis()
@@ -506,38 +484,34 @@ class SearchResultsViewModel @Inject constructor(
     }
 
     fun selectSortMode(mode: SearchSortMode) {
-        internalState.update { it.copy(sortMode = mode, isOrderLocked = false, lockedOrderHashes = emptyList()) }
-    }
-
-    fun applyPendingReorder() {
-        internalState.update { state ->
-            val sortedKeys = MagnetItemMerger.mergeAndSort(state.itemsBySource, state.sortMode)
-                .map { it.infoHash.ifBlank { it.title } }
-            state.copy(
-                lockedOrderHashes = sortedKeys,
-                isOrderLocked = false,
-            )
-        }
+        internalState.update { it.copy(sortMode = mode) }
     }
 
     fun loadNextPage() {
         val state = internalState.value
+        val activeTab = state.activeSourceTab
         if (state.isLoadingMore || state.isSearching || state.query.isBlank()) return
-        val nextPage = state.currentPageIndex + 1
-        val targetSources = if (state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
+        if (state.hasMoreByTab[activeTab] == false) return
+        val nextPage = (state.pageIndexByTab[activeTab] ?: 0) + 1
+        val targetSources = if (activeTab == SearchResultsUiState.ALL_TAB_ID) {
             state.sourceTabs.values
                 .filter { it.status == SourceStatus.OK && it.count > 0 }
                 .mapNotNull { loadedSourcesById[it.sourceId] }
         } else {
-            listOfNotNull(loadedSourcesById[state.activeSourceTab])
+            listOfNotNull(loadedSourcesById[activeTab])
         }
         if (targetSources.isEmpty()) return
 
-        internalState.update { it.copy(isLoadingMore = true, currentPageIndex = nextPage) }
-        val prevCount = if (state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
+        internalState.update {
+            it.copy(
+                isLoadingMore = true,
+                pageIndexByTab = it.pageIndexByTab + (activeTab to nextPage),
+            )
+        }
+        val prevCount = if (activeTab == SearchResultsUiState.ALL_TAB_ID) {
             state.itemsBySource.values.sumOf { it.size }
         } else {
-            state.itemsBySource[state.activeSourceTab].orEmpty().size
+            state.itemsBySource[activeTab].orEmpty().size
         }
         viewModelScope.launch {
             try {
@@ -545,15 +519,15 @@ class SearchResultsViewModel @Inject constructor(
                     handleSearchEvent(state.query, event, incrementProgress = false)
                 }
             } finally {
-                val afterCount = if (internalState.value.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
+                val afterCount = if (activeTab == SearchResultsUiState.ALL_TAB_ID) {
                     internalState.value.itemsBySource.values.sumOf { it.size }
                 } else {
-                    internalState.value.itemsBySource[internalState.value.activeSourceTab].orEmpty().size
+                    internalState.value.itemsBySource[activeTab].orEmpty().size
                 }
                 internalState.update {
                     it.copy(
                         isLoadingMore = false,
-                        hasMorePages = afterCount > prevCount,
+                        hasMoreByTab = it.hasMoreByTab + (activeTab to (afterCount > prevCount)),
                     )
                 }
             }
@@ -586,18 +560,25 @@ class SearchResultsViewModel @Inject constructor(
         }
     }
 
+    private fun canAttempt(map: ConcurrentHashMap<String, Long>, key: String, now: Long): Boolean {
+        val state = map[key] ?: return true
+        if (state == 0L || state == Long.MAX_VALUE) return false
+        return now >= state
+    }
+
     fun enrichVisibleItems(visibleItems: List<MagnetItem>) {
         val orchestrator = metadataOrchestrator
+        val now = System.currentTimeMillis()
 
-        // 1. Concurrently pre-resolve visible two-hop items (SOBT/磁力宝/磁力狗/磁力猫/0mag/种子搜/ØMagnet/磁力引擎)
+        // 1. Concurrently pre-resolve visible two-hop items
         val twoHopTargets = visibleItems
             .filter {
                 it.infoHash.isBlank() &&
                     !it.detailUrl.isNullOrBlank() &&
-                    it.detailUrl !in resolvedDetailUrls
+                    canAttempt(detailResolveStateByUrl, it.detailUrl!!, now)
             }
-            .take(6)
-        twoHopTargets.forEach { it.detailUrl?.let(resolvedDetailUrls::add) }
+            .take(8)
+        twoHopTargets.forEach { it.detailUrl?.let { url -> detailResolveStateByUrl[url] = 0L } }
 
         if (twoHopTargets.isNotEmpty()) {
             viewModelScope.launch {
@@ -612,8 +593,14 @@ class SearchResultsViewModel @Inject constructor(
                                 val resolved = twoHopDetailResolver.resolve(
                                     source = source,
                                     detailUrl = detailUrl,
+                                    activeMirror = activeMirrorBySource[sourceId],
                                     displayName = item.title,
-                                ).getOrNull() ?: return@withPermit
+                                ).getOrNull()
+                                if (resolved == null) {
+                                    detailResolveStateByUrl[detailUrl] = System.currentTimeMillis() + 5_000L
+                                    return@withPermit
+                                }
+                                detailResolveStateByUrl[detailUrl] = Long.MAX_VALUE
 
                                 internalState.update { state ->
                                     val updatedMap = state.itemsBySource.mapValues { (_, list) ->
@@ -631,14 +618,19 @@ class SearchResultsViewModel @Inject constructor(
                                     state.copy(itemsBySource = updatedMap)
                                 }
 
-                                if (resolved.infoHash !in enrichedHashes) {
-                                    enrichedHashes.add(resolved.infoHash)
+                                if (canAttempt(enrichStateByHash, resolved.infoHash, System.currentTimeMillis())) {
+                                    enrichStateByHash[resolved.infoHash] = 0L
                                     val meta = orchestrator.resolve(
                                         infoHash = resolved.infoHash,
                                         magnetUri = resolved.magnetUri,
                                         requireFileTree = false,
-                                    ).getOrNull() ?: return@withPermit
-                                    applyMetadataToItem(resolved.infoHash, meta)
+                                    ).getOrNull()
+                                    if (meta != null) {
+                                        enrichStateByHash[resolved.infoHash] = Long.MAX_VALUE
+                                        applyMetadataToItem(resolved.infoHash, meta)
+                                    } else {
+                                        enrichStateByHash[resolved.infoHash] = System.currentTimeMillis() + 5_000L
+                                    }
                                 }
                             }
                         }
@@ -649,10 +641,10 @@ class SearchResultsViewModel @Inject constructor(
 
         // 2. Concurrently enrich visible items that already have an infoHash
         val targets = visibleItems
-            .filter { it.infoHash.isNotBlank() && it.infoHash !in enrichedHashes }
-            .take(12)
+            .filter { it.infoHash.isNotBlank() && canAttempt(enrichStateByHash, it.infoHash, now) }
+            .take(14)
         if (targets.isEmpty()) return
-        targets.forEach { enrichedHashes.add(it.infoHash) }
+        targets.forEach { enrichStateByHash[it.infoHash] = 0L }
 
         viewModelScope.launch {
             val sem = Semaphore(6)
@@ -666,8 +658,13 @@ class SearchResultsViewModel @Inject constructor(
                                     InfoHashNormalizer.toMagnetUri(item.infoHash, item.title)
                                 },
                                 requireFileTree = false,
-                            ).getOrNull() ?: return@withPermit
-                            applyMetadataToItem(item.infoHash, meta)
+                            ).getOrNull()
+                            if (meta != null) {
+                                enrichStateByHash[item.infoHash] = Long.MAX_VALUE
+                                applyMetadataToItem(item.infoHash, meta)
+                            } else {
+                                enrichStateByHash[item.infoHash] = System.currentTimeMillis() + 5_000L
+                            }
                         }
                     }
                 }.awaitAll()
@@ -749,8 +746,25 @@ class SearchResultsViewModel @Inject constructor(
         val detailUrl = item.detailUrl ?: return null
         val sourceId = item.sourceIds.firstOrNull() ?: return null
         val source = loadedSourcesById[sourceId] ?: return null
-        return twoHopDetailResolver.resolve(source, detailUrl, displayName = item.title)
-            .getOrNull()
-            ?.let { it.infoHash to it.magnetUri }
+        val resolved = twoHopDetailResolver.resolve(
+            source = source,
+            detailUrl = detailUrl,
+            activeMirror = activeMirrorBySource[sourceId],
+            displayName = item.title,
+        ).getOrNull() ?: return null
+        detailResolveStateByUrl[detailUrl] = Long.MAX_VALUE
+        internalState.update { state ->
+            val updatedMap = state.itemsBySource.mapValues { (_, list) ->
+                list.map { existing ->
+                    if (existing.detailUrl == detailUrl && existing.infoHash.isBlank()) {
+                        existing.copy(infoHash = resolved.infoHash, magnetUri = resolved.magnetUri)
+                    } else {
+                        existing
+                    }
+                }
+            }
+            state.copy(itemsBySource = updatedMap)
+        }
+        return resolved.infoHash to resolved.magnetUri
     }
 }

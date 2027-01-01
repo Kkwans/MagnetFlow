@@ -61,7 +61,7 @@ class ImageViewerViewModel @Inject constructor(
                 if (url.isNotBlank()) {
                     items.add(
                         ViewerImageItem(
-                            id = "preview_$idx",
+                            id = "${hash}_preview_$idx",
                             title = "${meta.title} · 预览 ${idx + 1}",
                             url = url,
                         ),
@@ -69,32 +69,50 @@ class ImageViewerViewModel @Inject constructor(
                 }
             }
 
-            // Include real image files inside the torrent via local HTTP 206 stream
+            // Emit preview screenshots immediately so viewer never blocks on torrent stream prep
             val imageFiles = meta.files.filter {
                 TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.IMAGE
             }
+            if (items.isNotEmpty() || imageFiles.isEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        images = items.toList(),
+                        isLoading = false,
+                        errorMessage = if (items.isEmpty()) "暂无可预览的图片" else null,
+                    )
+                }
+            }
+
+            // Lazily append real image files inside the torrent via local HTTP 206 stream
             if (imageFiles.isNotEmpty()) {
                 imageFiles.forEach { file ->
                     val handle = torrentEngine.prepareStream(hash, magnetUri, file.index).getOrNull()
                     if (handle != null) {
-                        items.add(
-                            ViewerImageItem(
-                                id = "file_${file.index}",
-                                title = file.name,
-                                url = handle.streamUrl,
-                                fileIndex = file.index,
-                            ),
+                        val fileItem = ViewerImageItem(
+                            id = "${hash}_file_${file.index}",
+                            title = file.name,
+                            url = handle.streamUrl,
+                            fileIndex = file.index,
                         )
+                        _uiState.update { current ->
+                            if (current.images.any { it.id == fileItem.id }) {
+                                current.copy(isLoading = false)
+                            } else {
+                                current.copy(
+                                    images = current.images + fileItem,
+                                    isLoading = false,
+                                    errorMessage = null,
+                                )
+                            }
+                        }
                     }
                 }
-            }
-
-            _uiState.update {
-                it.copy(
-                    images = items,
-                    isLoading = false,
-                    errorMessage = if (items.isEmpty()) "暂无可预览的图片" else null,
-                )
+                _uiState.update { current ->
+                    current.copy(
+                        isLoading = false,
+                        errorMessage = if (current.images.isEmpty()) "暂无可预览的图片" else null,
+                    )
+                }
             }
         }
     }

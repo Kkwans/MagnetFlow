@@ -87,6 +87,7 @@ class SettingsViewModel @Inject constructor(
     fun setExperimentalDownload(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setExperimentalDownload(enabled) }
     // v20 Preview & Layout
     fun setSpriteFrameCount(count: Int) = viewModelScope.launch { preferencesRepository.setSpriteFrameCount(count) }
+    fun setQuickPreviewOnClick(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setQuickPreviewOnClick(enabled) }
     fun setSearchResultLayout(layout: SearchResultLayout) = viewModelScope.launch { preferencesRepository.setSearchResultLayout(layout) }
     fun setMasonryTitleLines(lines: Int) = viewModelScope.launch { preferencesRepository.setMasonryTitleLines(lines) }
     fun setHideEmptySourceTabs(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setHideEmptySourceTabs(enabled) }

@@ -150,7 +150,7 @@ fun SettingsScreen(
     val currentVersionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-        }.getOrDefault("1.0.0-rc.5").ifBlank { "1.0.0-rc.5" }
+        }.getOrDefault("1.0.0-rc.6").ifBlank { "1.0.0-rc.6" }
     }
 
     DisposableEffect(lifecycleOwner, pendingInstallFile) {
@@ -315,7 +315,7 @@ fun SettingsScreen(
                                 ValueRow("雪碧图预览帧数", if (prefs.spriteFrameCount == 0) "全部" else "${prefs.spriteFrameCount} 帧") {
                                     pickerTitle = "雪碧图预览帧数"
                                     pickerSelected = if (prefs.spriteFrameCount == 0) "全部" else "${prefs.spriteFrameCount} 帧"
-                                    pickerItems = listOf(4, 6, 9, 12, 16, 0).map { cnt ->
+                                    pickerItems = listOf(0, 4, 6, 9, 12, 16).map { cnt ->
                                         val label = if (cnt == 0) "全部" else "$cnt 帧"
                                         label to { viewModel.setSpriteFrameCount(cnt) }
                                     }
@@ -339,6 +339,8 @@ fun SettingsScreen(
                                 }
                                 SettingsDivider()
                                 SwitchRow("仅展示有结果的搜索源标签", "隐藏 0 结果与异常源标签", prefs.hideEmptySourceTabs, viewModel::setHideEmptySourceTabs)
+                                SettingsDivider()
+                                SwitchRow("单击快速预览，双击进入详情", "搜索结果单击弹出底部快速预览，双击直接进入详情页", prefs.quickPreviewOnClick, viewModel::setQuickPreviewOnClick)
                                 SettingsDivider()
                                 SwitchRow("片库标签显示数量", "在顶部分段标签旁显示数量角标", prefs.showLibraryTabCounts, viewModel::setShowLibraryTabCounts)
                             }
@@ -608,8 +610,6 @@ fun SettingsScreen(
                                 SwitchRow("自动识别剪贴板磁力", "", prefs.clipboardAutoDetect, viewModel::setClipboardAutoDetect)
                                 SettingsDivider()
                                 SwitchRow("测速后按延迟自动排序", "", prefs.autoSortSourcesByLatencyDisplay, viewModel::setAutoSortSourcesByLatencyDisplay)
-                                SettingsDivider()
-                                SwitchRow("搜索完成自动排序", "", prefs.autoSortOnSearchComplete, viewModel::setAutoSortOnSearchComplete)
                                 SettingsDivider()
                                 SwitchRow("自动隐藏广告文件", "", prefs.adFilterEnabled, viewModel::setAdFilterEnabled)
                                 SettingsDivider()

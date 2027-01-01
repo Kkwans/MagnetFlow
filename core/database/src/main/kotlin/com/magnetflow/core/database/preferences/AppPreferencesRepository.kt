@@ -52,6 +52,7 @@ class AppPreferencesRepository @Inject constructor(
         val EXPERIMENTAL_DOWNLOAD = booleanPreferencesKey("experimental_download")
         // v20 Preview & Layout
         val SPRITE_FRAME_COUNT = intPreferencesKey("sprite_frame_count")
+        val QUICK_PREVIEW_ON_CLICK = booleanPreferencesKey("quick_preview_on_click")
         val SEARCH_RESULT_LAYOUT = stringPreferencesKey("search_result_layout")
         val MASONRY_TITLE_LINES = intPreferencesKey("masonry_title_lines")
         val HIDE_EMPTY_SOURCE_TABS = booleanPreferencesKey("hide_empty_source_tabs")
@@ -111,6 +112,7 @@ class AppPreferencesRepository @Inject constructor(
             experimentalCloudDrive = prefs[Keys.EXPERIMENTAL_CLOUD_DRIVE] ?: defaults.experimentalCloudDrive,
             experimentalDownload = prefs[Keys.EXPERIMENTAL_DOWNLOAD] ?: defaults.experimentalDownload,
             spriteFrameCount = prefs[Keys.SPRITE_FRAME_COUNT] ?: defaults.spriteFrameCount,
+            quickPreviewOnClick = prefs[Keys.QUICK_PREVIEW_ON_CLICK] ?: defaults.quickPreviewOnClick,
             searchResultLayout = prefs[Keys.SEARCH_RESULT_LAYOUT]?.let { enumOrDefault(it, defaults.searchResultLayout) }
                 ?: defaults.searchResultLayout,
             masonryTitleLines = prefs[Keys.MASONRY_TITLE_LINES] ?: defaults.masonryTitleLines,
@@ -173,6 +175,7 @@ class AppPreferencesRepository @Inject constructor(
     suspend fun setExperimentalCloudDrive(value: Boolean) = edit { it[Keys.EXPERIMENTAL_CLOUD_DRIVE] = value }
     suspend fun setExperimentalDownload(value: Boolean) = edit { it[Keys.EXPERIMENTAL_DOWNLOAD] = value }
     suspend fun setSpriteFrameCount(value: Int) = edit { it[Keys.SPRITE_FRAME_COUNT] = value }
+    suspend fun setQuickPreviewOnClick(value: Boolean) = edit { it[Keys.QUICK_PREVIEW_ON_CLICK] = value }
     suspend fun setSearchResultLayout(value: SearchResultLayout) = edit { it[Keys.SEARCH_RESULT_LAYOUT] = value.name }
     suspend fun setMasonryTitleLines(value: Int) = edit { it[Keys.MASONRY_TITLE_LINES] = value }
     suspend fun setHideEmptySourceTabs(value: Boolean) = edit { it[Keys.HIDE_EMPTY_SOURCE_TABS] = value }

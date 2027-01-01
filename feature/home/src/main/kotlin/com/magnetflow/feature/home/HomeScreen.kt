@@ -110,26 +110,18 @@ fun HomeScreen(
                             letterSpacing = (-0.4).sp,
                         ),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HomeHeaderCircleButton(
-                            onClick = { showManualMagnetSheet = true },
-                            contentDescription = "打开磁力",
-                        ) {
-                            Icon(Icons.Rounded.Link, null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
-                        }
-                        HomeHeaderCircleButton(
-                            onClick = {
-                                if (isDarkTheme != null) onToggleTheme() else viewModel.toggleDarkLight(dark)
-                            },
-                            contentDescription = "深浅色切换",
-                        ) {
-                            Icon(
-                                imageVector = if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                contentDescription = null,
-                                tint = colors.inkSecondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                    HomeHeaderCircleButton(
+                        onClick = {
+                            if (isDarkTheme != null) onToggleTheme() else viewModel.toggleDarkLight(dark)
+                        },
+                        contentDescription = "深浅色切换",
+                    ) {
+                        Icon(
+                            imageVector = if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = null,
+                            tint = colors.inkSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }

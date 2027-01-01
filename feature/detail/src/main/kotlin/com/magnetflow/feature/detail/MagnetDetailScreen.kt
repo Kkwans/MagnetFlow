@@ -145,7 +145,6 @@ fun MagnetDetailScreen(
     var showViewOptionsSheet by remember { mutableStateOf(false) }
     var showExternalOpenSheet by remember { mutableStateOf(false) }
     var showFrameCountSheet by remember { mutableStateOf(false) }
-    var activeVideoTabIndex by remember { mutableStateOf(0) }
     var setAsDefaultToggle by remember { mutableStateOf(false) }
 
     LaunchedEffect(infoHash, magnetUri) {
@@ -395,54 +394,35 @@ fun MagnetDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = "预览",
+                                    text = "预览 · ${previewUrls.size} 张",
                                     color = colors.inkSecondary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold).tnum(),
                                 )
-                                if (videoFiles.size > 1) {
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        itemsIndexed(videoFiles.take(6)) { vi, _ ->
-                                            val cur = activeVideoTabIndex == vi
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .background(if (cur) colors.actionBg else colors.bgRecessed)
-                                                    .clickable { activeVideoTabIndex = vi }
-                                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                                            ) {
-                                                Text(
-                                                    text = "视频 ${vi + 1}",
-                                                    color = if (cur) colors.actionFg else colors.inkSecondary,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+
                             }
-                            Row(
-                                modifier = Modifier
-                                    .height(28.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.bgRecessed)
-                                    .clickable { showFrameCountSheet = true }
-                                    .padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Text(
-                                    text = if (state.spriteFrameCount == 0) "全部" else "${state.spriteFrameCount} 张",
-                                    color = colors.inkSecondary,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium).tnum(),
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = colors.inkSecondary,
-                                    modifier = Modifier.size(14.dp),
-                                )
+                            if (previewUrls.size > 4) {
+                                Row(
+                                    modifier = Modifier
+                                        .height(28.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.bgRecessed)
+                                        .clickable { showFrameCountSheet = true }
+                                        .padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        text = if (state.spriteFrameCount == 0 || state.spriteFrameCount >= previewUrls.size) "全部" else "${state.spriteFrameCount} 张",
+                                        color = colors.inkSecondary,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium).tnum(),
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = colors.inkSecondary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
                             }
                         }
                         val shownPreviews = if (state.spriteFrameCount == 0) {
@@ -828,7 +808,13 @@ fun MagnetDetailScreen(
                                                     when {
                                                         state.selectMode -> viewModel.toggleFileSelection(fileEntry.index)
                                                         bucket == DetailFileBucket.VIDEO -> handleVideoClick(fileEntry.index)
-                                                        bucket == DetailFileBucket.IMAGE -> onOpenImageViewer(state.infoHash, 0)
+                                                        bucket == DetailFileBucket.IMAGE -> {
+                                                            val imgOrdinal = state.metadata?.files.orEmpty()
+                                                                .filter { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.IMAGE }
+                                                                .indexOfFirst { it.index == fileEntry.index }
+                                                                .coerceAtLeast(0)
+                                                            onOpenImageViewer(state.infoHash, state.metadata?.previewUrls.orEmpty().size + imgOrdinal)
+                                                        }
                                                         else -> viewModel.toggleFileSelection(fileEntry.index)
                                                     }
                                                 },
@@ -956,7 +942,13 @@ fun MagnetDetailScreen(
                                         when {
                                             state.selectMode -> viewModel.toggleFileSelection(file.index)
                                             bucket == DetailFileBucket.VIDEO -> handleVideoClick(file.index)
-                                            bucket == DetailFileBucket.IMAGE -> onOpenImageViewer(state.infoHash, 0)
+                                            bucket == DetailFileBucket.IMAGE -> {
+                                                val imgOrdinal = state.metadata?.files.orEmpty()
+                                                    .filter { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.IMAGE }
+                                                    .indexOfFirst { it.index == file.index }
+                                                    .coerceAtLeast(0)
+                                                onOpenImageViewer(state.infoHash, state.metadata?.previewUrls.orEmpty().size + imgOrdinal)
+                                            }
                                             else -> viewModel.toggleFileSelection(file.index)
                                         }
                                     }
@@ -1127,7 +1119,13 @@ fun MagnetDetailScreen(
                                         } else {
                                             when (TorrentClassifier.bucketForFile(file.name)) {
                                                 DetailFileBucket.VIDEO -> handleVideoClick(file.index)
-                                                DetailFileBucket.IMAGE -> onOpenImageViewer(state.infoHash, file.index)
+                                                DetailFileBucket.IMAGE -> {
+                                                    val imgOrdinal = state.metadata?.files.orEmpty()
+                                                        .filter { TorrentClassifier.bucketForFile(it.name) == DetailFileBucket.IMAGE }
+                                                        .indexOfFirst { it.index == file.index }
+                                                        .coerceAtLeast(0)
+                                                    onOpenImageViewer(state.infoHash, state.metadata?.previewUrls.orEmpty().size + imgOrdinal)
+                                                }
                                                 else -> Toast.makeText(context, "已选中 ${file.name}", Toast.LENGTH_SHORT).show()
                                             }
                                         }
@@ -1491,7 +1489,8 @@ fun MagnetDetailScreen(
                         .background(colors.sheetCardBg)
                         .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp)),
                 ) {
-                    listOf(4, 6, 9, 12, 16, 0).forEachIndexed { idx, count ->
+                    val totalPreviews = state.metadata?.previewUrls?.size ?: 0
+                    (listOf(0) + listOf(4, 6, 9, 12, 16).filter { totalPreviews == 0 || it < totalPreviews }).forEachIndexed { idx, count ->
                         if (idx > 0) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(colors.hairline))
                         val active = state.spriteFrameCount == count
                         Row(

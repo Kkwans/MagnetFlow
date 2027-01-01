@@ -52,7 +52,7 @@ data class MagnetDetailUiState(
     val experimentalDownload: Boolean = false,
     val experimentalCloudDrive: Boolean = false,
     val defaultExternalApp: String = "",
-    val spriteFrameCount: Int = 9,
+    val spriteFrameCount: Int = 0,
     val sourceName: String = "",
     val detailBrowseMode: DetailBrowseMode = DetailBrowseMode.FOLDER_TREE,
     val fileLayoutMode: FileLayoutMode = FileLayoutMode.THUMBNAIL,

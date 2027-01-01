@@ -64,10 +64,10 @@ object MagnetItemMerger {
             compareByDescending<MagnetItem> { it.sourceIds.size }
                 .thenByDescending { it.seeders }
                 .thenByDescending { it.sizeBytes }
-                .thenByDescending { it.dateText },
+                .thenByDescending { InfoHashNormalizer.parseDateEpochMs(it.dateText) },
         )
         SearchSortMode.DATE -> list.sortedWith(
-            compareByDescending<MagnetItem> { it.dateText }
+            compareByDescending<MagnetItem> { InfoHashNormalizer.parseDateEpochMs(it.dateText) }
                 .thenByDescending { it.seeders },
         )
         SearchSortMode.SEEDERS -> list.sortedWith(

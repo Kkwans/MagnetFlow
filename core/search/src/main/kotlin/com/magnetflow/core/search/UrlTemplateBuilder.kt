@@ -89,6 +89,7 @@ object UrlTemplateBuilder {
         if (template.isBlank()) return null
         val pageNumber = (source.request.pageStart + pageIndex).coerceAtLeast(source.request.pageStart)
         val escapedKw = keyword.trim()
+            .replace(Regex("[\r\n\t]+"), " ")
             .replace("\\", "\\\\")
             .replace("\"", "\\\"")
         return template

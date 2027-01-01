@@ -52,9 +52,21 @@ object HtmlObfuscationDecoder {
         return current
     }
 
+    private val FROM_CHAR_CODE_REGEX = Regex(
+        pattern = """document\.write\(\s*String\.fromCharCode\(([0-9,\s]+)\)\s*\)""",
+        options = setOf(RegexOption.IGNORE_CASE),
+    )
+
+    private val HEX_WRITE_REGEX = Regex(
+        pattern = """document\.write\(\s*(['"])((?:\\x[0-9a-fA-F]{2}|[^'"\\])+)\1\s*\)""",
+        options = setOf(RegexOption.IGNORE_CASE),
+    )
+
     private fun mightBeObfuscated(html: String): Boolean {
         return html.contains("Base64.decode", ignoreCase = true) ||
-            html.contains("atob(", ignoreCase = true)
+            html.contains("atob(", ignoreCase = true) ||
+            html.contains("fromCharCode(", ignoreCase = true) ||
+            (html.contains("document.write(", ignoreCase = true) && html.contains("\\x"))
     }
 
     private fun decodeOnce(input: String): String {
@@ -78,6 +90,27 @@ object HtmlObfuscationDecoder {
             val payload = match.groupValues[2]
             val utf8 = decodeBase64Utf8(payload) ?: return@replace match.value
             if (utf8.contains('%')) safeUrlDecode(utf8) else utf8
+        }
+
+        // 3b. document.write(String.fromCharCode(...))
+        if (result.contains("fromCharCode(", ignoreCase = true)) {
+            result = FROM_CHAR_CODE_REGEX.replace(result) { match ->
+                val chars = match.groupValues[1]
+                    .split(',')
+                    .mapNotNull { it.trim().toIntOrNull()?.takeIf { c -> c in 1..0xFFFF }?.toChar() }
+                if (chars.isNotEmpty()) String(chars.toCharArray()) else match.value
+            }
+        }
+
+        // 3c. document.write("\x3cdiv...\x3e")
+        if (result.contains("\\x")) {
+            result = HEX_WRITE_REGEX.replace(result) { match ->
+                val payload = match.groupValues[2]
+                if (!payload.contains("\\x")) return@replace match.value
+                Regex("\\\\x([0-9a-fA-F]{2})").replace(payload) { hex ->
+                    hex.groupValues[1].toInt(16).toChar().toString()
+                }
+            }
         }
 
         // 4. Direct decodeURIComponent(window.atob("...")) for large HTML chunks

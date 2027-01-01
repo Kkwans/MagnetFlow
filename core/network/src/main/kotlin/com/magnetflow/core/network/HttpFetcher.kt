@@ -96,7 +96,10 @@ class OkHttpFetcher @Inject constructor(
                 }
                 k.equals("Referer", ignoreCase = true) && activeOrigin != null -> {
                     hasReferer = true
-                    reqBuilder.header(k, "$activeOrigin/")
+                    val customRefUri = runCatching { URI(v.trim()) }.getOrNull()
+                    val preservedPath = customRefUri?.rawPath?.takeIf { it.isNotBlank() } ?: "/"
+                    val preservedQuery = customRefUri?.rawQuery?.let { "?$it" }.orEmpty()
+                    reqBuilder.header(k, "$activeOrigin$preservedPath$preservedQuery")
                 }
                 k.equals("User-Agent", ignoreCase = true) -> {
                     hasUserAgent = true

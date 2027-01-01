@@ -26,7 +26,8 @@ data class AppPreferences(
     val experimentalCloudDrive: Boolean = false,
     val experimentalDownload: Boolean = false,
     // v20 Preview & Layout
-    val spriteFrameCount: Int = 9,
+    val spriteFrameCount: Int = 0, // 0 = show all available previews by default
+    val quickPreviewOnClick: Boolean = true, // true = single-click quick preview, double-click detail
     val searchResultLayout: SearchResultLayout = SearchResultLayout.MASONRY,
     val masonryTitleLines: Int = 0, // 0 = full title, 1..3 = maxLines
     val hideEmptySourceTabs: Boolean = true,
