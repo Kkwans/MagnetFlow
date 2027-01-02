@@ -212,7 +212,7 @@
         "list": {
           "item": "//table[@id='archiveResult']//tr[td[4]]",
           "title": ".//td[1]",
-          "size": ".//td[2]",
+          "size": ".//td[@class='size'] | .//td[2]",
           "date": ".//td[3]",
           "detailUrl": "",
           "magnet": ".//td[4]/a[contains(@href,'magnet:')]/@href"
@@ -922,7 +922,7 @@
         "international",
         "rss"
       ],
-      "accessRegion": "CN_DIRECT",
+      "accessRegion": "PROXY_REQUIRED",
       "protocol": "RSS_XML",
       "updatedAt": "2026-12-31 16:00:00",
       "mirrors": [
@@ -1203,7 +1203,7 @@
       "id": "api_animetosho",
       "name": "AnimeTosho",
       "description": "AnimeTosho 动漫 JSON 接口（直出做种数与体积）",
-      "enabled": true,
+      "enabled": false,
       "priority": 89,
       "tags": [
         "anime",
@@ -1254,7 +1254,7 @@
       "id": "api_solidtorrents",
       "name": "SolidTorrents",
       "description": "SolidTorrents 公开 JSON API（支持翻页、免 HTML 解析）",
-      "enabled": true,
+      "enabled": false,
       "priority": 88,
       "tags": [
         "general",
@@ -1412,12 +1412,12 @@
       "protocol": "RSS_XML",
       "updatedAt": "2026-12-31 16:00:00",
       "mirrors": [
-        "https://dmhy.anoneko.com",
-        "https://share.dmhy.org"
+        "https://share.dmhy.org",
+        "https://dmhy.anoneko.com"
       ],
       "request": {
         "method": "GET",
-        "searchUrlTemplate": "https://dmhy.anoneko.com/topics/rss/rss.xml?keyword={kw}",
+        "searchUrlTemplate": "https://share.dmhy.org/topics/rss/rss.xml?keyword={kw}",
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,
@@ -1456,12 +1456,12 @@
       "protocol": "RSS_XML",
       "updatedAt": "2026-12-31 16:00:00",
       "mirrors": [
-        "https://mikanime.tv",
-        "https://mikanani.me"
+        "https://mikanani.me",
+        "https://mikanime.tv"
       ],
       "request": {
         "method": "GET",
-        "searchUrlTemplate": "https://mikanime.tv/RSS/Search?searchstr={kw}",
+        "searchUrlTemplate": "https://mikanani.me/RSS/Search?searchstr={kw}",
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,
@@ -1589,12 +1589,12 @@
       "protocol": "RSS_XML",
       "updatedAt": "2026-12-31 16:00:00",
       "mirrors": [
-        "https://www.limetorrents.lol",
-        "https://www.limetorrents.fun"
+        "https://www.limetorrents.fun",
+        "https://www.limetorrents.lol"
       ],
       "request": {
         "method": "GET",
-        "searchUrlTemplate": "https://www.limetorrents.lol/searchrss/{kw}/",
+        "searchUrlTemplate": "https://www.limetorrents.fun/searchrss/{kw}/",
         "encoding": "UTF-8",
         "spaceEncoding": "PERCENT_20",
         "pageStart": 1,

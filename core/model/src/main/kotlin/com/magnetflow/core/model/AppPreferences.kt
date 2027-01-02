@@ -26,7 +26,7 @@ data class AppPreferences(
     val experimentalCloudDrive: Boolean = false,
     val experimentalDownload: Boolean = false,
     // v20 Preview & Layout
-    val spriteFrameCount: Int = 0, // 0 = show all available previews by default
+    val spriteFrameCount: Int = 6, // 6 = balanced 2x3 default; 0 = show all available previews
     val quickPreviewOnClick: Boolean = true, // true = single-click quick preview, double-click detail
     val searchResultLayout: SearchResultLayout = SearchResultLayout.MASONRY,
     val masonryTitleLines: Int = 0, // 0 = full title, 1..3 = maxLines
@@ -34,6 +34,9 @@ data class AppPreferences(
     val showLibraryTabCounts: Boolean = false,
     val kwHighlightStyle: KeywordHighlightStyle = KeywordHighlightStyle.TEXT,
     val kwHighlightColor: KeywordHighlightColor = KeywordHighlightColor.ACCENT,
+    val coverFallbackStyle: CoverFallbackStyle = CoverFallbackStyle.SATIN,
+    val coverIconStyle: CoverIconStyle = CoverIconStyle.EDITORIAL,
+    val coverIconBackdrop: Boolean = false,
     // v20 Search & External Open
     val defaultExternalApp: String = "", // "" (ask every time) | "thunder" | "115" | "pikpak" | "system"
     val searchDefaultSort: String = "RELEVANCE",
@@ -48,7 +51,7 @@ data class AppPreferences(
     val autoPip: Boolean = false,
     val torrentEngine: TorrentEngineType = TorrentEngineType.LOCAL_JLIBTORRENT,
     val playerEngine: PlayerEngineType = PlayerEngineType.LIBMPV,
-    val cacheSizeMb: Int = 128,
+    val cacheSizeMb: Int = 1024,
     val downloadPath: String = "/Download/MagnetFlow",
     val externalPlayer: String = "SYSTEM_CHOOSER",
     val proxyEnabled: Boolean = false,

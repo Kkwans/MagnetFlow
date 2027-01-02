@@ -40,7 +40,12 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -59,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,6 +86,10 @@ import com.magnetflow.core.designsystem.component.MagnetFolderIcon
 import com.magnetflow.core.designsystem.component.MagnetFolderIconSize
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.theme.MagnetSemanticColors
+import com.magnetflow.core.designsystem.component.CoverMediaKind
+import com.magnetflow.core.designsystem.component.MagnetCoverFallback
+import com.magnetflow.core.designsystem.component.MagnetCoverOverlayPill
+import com.magnetflow.core.designsystem.component.inferCoverMediaKind
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.model.DownloadStatus
@@ -318,8 +328,24 @@ fun LibraryScreen(
                                                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                                             )
                                                         }
-                                                    } else if (!node.thumbnailUrl.isNullOrBlank()) {
-                                                        AsyncImage(node.thumbnailUrl, node.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                                    } else {
+                                                        var vfsThumbFailed by remember(node.thumbnailUrl) { mutableStateOf(false) }
+                                                        LibraryCoverFallback(
+                                                            title = node.name,
+                                                            videoCount = 0,
+                                                            imageCount = 0,
+                                                            compact = false,
+                                                            modifier = Modifier.fillMaxSize(),
+                                                        )
+                                                        if (!node.thumbnailUrl.isNullOrBlank() && !vfsThumbFailed) {
+                                                            AsyncImage(
+                                                                model = node.thumbnailUrl,
+                                                                contentDescription = node.name,
+                                                                contentScale = ContentScale.Crop,
+                                                                onError = { vfsThumbFailed = true },
+                                                                modifier = Modifier.fillMaxSize(),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                                 Text(
@@ -813,37 +839,38 @@ private fun FavoriteMasonryCard(
                 .aspectRatio(16f / 10f)
                 .background(colors.bgRecessed),
         ) {
-            if (!bm.coverUrl.isNullOrBlank()) {
+            var coverFailed by remember(bm.coverUrl) { mutableStateOf(false) }
+            LibraryCoverFallback(
+                title = bm.title,
+                videoCount = bm.videoCount,
+                imageCount = bm.imageCount,
+                compact = false,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (!bm.coverUrl.isNullOrBlank() && !coverFailed) {
                 AsyncImage(
                     model = bm.coverUrl,
                     contentDescription = bm.title,
                     contentScale = ContentScale.Crop,
+                    onError = { coverFailed = true },
                     modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(18.dp) else Modifier),
                 )
             }
             if (bm.resolution.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(bm.resolution, color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
-                }
+                MagnetCoverOverlayPill(
+                    text = bm.resolution,
+                    fontSizeSp = 9.5f,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                )
             }
             if (displaySize.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(displaySize, color = Color.White, style = MaterialTheme.typography.labelSmall.tnum(), fontSize = 10.sp)
-                }
+                MagnetCoverOverlayPill(
+                    text = displaySize,
+                    fontSizeSp = 10f,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                )
             }
         }
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -914,11 +941,20 @@ private fun FavoriteListRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(modifier = Modifier.size(width = 64.dp, height = 46.dp).clip(RoundedCornerShape(10.dp)).background(colors.bgRecessed)) {
-            if (!bm.coverUrl.isNullOrBlank()) {
+            var coverFailed by remember(bm.coverUrl) { mutableStateOf(false) }
+            LibraryCoverFallback(
+                title = bm.title,
+                videoCount = bm.videoCount,
+                imageCount = bm.imageCount,
+                compact = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (!bm.coverUrl.isNullOrBlank() && !coverFailed) {
                 AsyncImage(
                     model = bm.coverUrl,
                     contentDescription = bm.title,
                     contentScale = ContentScale.Crop,
+                    onError = { coverFailed = true },
                     modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(14.dp) else Modifier),
                 )
             }
@@ -995,11 +1031,20 @@ private fun BrowseHistoryRow(
             }
         }
         Box(modifier = Modifier.size(width = 64.dp, height = 46.dp).clip(RoundedCornerShape(10.dp)).background(colors.bgRecessed)) {
-            if (!entry.coverUrl.isNullOrBlank()) {
+            var coverFailed by remember(entry.coverUrl) { mutableStateOf(false) }
+            LibraryCoverFallback(
+                title = entry.title,
+                videoCount = entry.videoCount,
+                imageCount = entry.imageCount,
+                compact = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (!entry.coverUrl.isNullOrBlank() && !coverFailed) {
                 AsyncImage(
                     model = entry.coverUrl,
                     contentDescription = entry.title,
                     contentScale = ContentScale.Crop,
+                    onError = { coverFailed = true },
                     modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(14.dp) else Modifier),
                 )
             }
@@ -1044,8 +1089,14 @@ private fun DownloadRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(task.title, color = colors.inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val speedLabel = when {
+                speedBytes >= 1024L * 1024L -> "%.1f MB/s".format(speedBytes / (1024.0 * 1024.0))
+                speedBytes >= 1024L -> "${speedBytes / 1024L} KB/s"
+                speedBytes > 0L -> "$speedBytes B/s"
+                else -> "0 KB/s"
+            }
             Text(
-                "${(pct * 100).toInt()}% · ${speedBytes / 1024} KB/s",
+                "${(pct * 100).toInt()}% · $speedLabel",
                 color = colors.inkMuted,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 modifier = Modifier.padding(top = 3.dp),
@@ -1075,4 +1126,25 @@ private fun EmptyLibPlaceholder(text: String) {
     ) {
         Text(text, color = colors.inkMuted, fontSize = 13.5.sp)
     }
+}
+
+@Composable
+private fun LibraryCoverFallback(
+    title: String,
+    videoCount: Int,
+    imageCount: Int,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val kind = remember(title, videoCount, imageCount) {
+        inferCoverMediaKind(title = title, videoCount = videoCount, imageCount = imageCount)
+    }
+    MagnetCoverFallback(
+        kind = kind,
+        iconSizeUnboxed = if (compact) 24.dp else 44.dp,
+        iconSizeBoxed = if (compact) 16.dp else 24.dp,
+        backdropSize = if (compact) 30.dp else 48.dp,
+        backdropCorner = if (compact) 9.dp else 15.dp,
+        modifier = modifier,
+    )
 }

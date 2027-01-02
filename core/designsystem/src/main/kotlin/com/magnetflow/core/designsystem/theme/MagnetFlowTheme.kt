@@ -11,6 +11,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import com.magnetflow.core.designsystem.skins.DarkroomSkin
 import com.magnetflow.core.designsystem.skins.SkinRegistry
+import com.magnetflow.core.model.CoverFallbackStyle
+import com.magnetflow.core.model.CoverIconStyle
 import com.magnetflow.core.model.GlassStyle
 import com.magnetflow.core.model.ThemeMode
 import dev.chrisbanes.haze.HazeState
@@ -23,6 +25,9 @@ val LocalMagnetGlassCustomBlur = staticCompositionLocalOf { -1 }
 val LocalMagnetHazeState = staticCompositionLocalOf<HazeState?> { null }
 val LocalMagnetReducedMotion = staticCompositionLocalOf { false }
 val LocalMagnetAmbientGlow = staticCompositionLocalOf { true }
+val LocalMagnetCoverFallbackStyle = staticCompositionLocalOf { CoverFallbackStyle.SATIN }
+val LocalMagnetCoverIconStyle = staticCompositionLocalOf { CoverIconStyle.EDITORIAL }
+val LocalMagnetCoverIconBackdrop = staticCompositionLocalOf { false }
 
 object MagnetTheme {
     val colors: MagnetColorTokens
@@ -48,6 +53,15 @@ object MagnetTheme {
 
     val ambientGlow: Boolean
         @Composable get() = LocalMagnetAmbientGlow.current
+
+    val coverFallbackStyle: CoverFallbackStyle
+        @Composable get() = LocalMagnetCoverFallbackStyle.current
+
+    val coverIconStyle: CoverIconStyle
+        @Composable get() = LocalMagnetCoverIconStyle.current
+
+    val coverIconBackdrop: Boolean
+        @Composable get() = LocalMagnetCoverIconBackdrop.current
 }
 
 @Composable
@@ -58,6 +72,9 @@ fun MagnetFlowTheme(
     glassCustomOpacity: Int = -1,
     glassCustomBlur: Int = -1,
     ambientGlow: Boolean = true,
+    coverFallbackStyle: CoverFallbackStyle = CoverFallbackStyle.SATIN,
+    coverIconStyle: CoverIconStyle = CoverIconStyle.EDITORIAL,
+    coverIconBackdrop: Boolean = false,
     reducedMotion: Boolean = false,
     hazeState: HazeState? = null,
     content: @Composable () -> Unit,
@@ -121,6 +138,9 @@ fun MagnetFlowTheme(
         LocalMagnetHazeState provides hazeState,
         LocalMagnetReducedMotion provides effectiveReduced,
         LocalMagnetAmbientGlow provides ambientGlow,
+        LocalMagnetCoverFallbackStyle provides coverFallbackStyle,
+        LocalMagnetCoverIconStyle provides coverIconStyle,
+        LocalMagnetCoverIconBackdrop provides coverIconBackdrop,
     ) {
         MaterialTheme(
             colorScheme = m3Colors,

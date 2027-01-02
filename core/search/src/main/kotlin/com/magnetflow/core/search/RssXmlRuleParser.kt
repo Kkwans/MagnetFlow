@@ -21,7 +21,12 @@ class RssXmlRuleParser @Inject constructor() : RuleParser {
         val doc = runCatching {
             val factory = DocumentBuilderFactory.newInstance().apply {
                 isNamespaceAware = false
-                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                // Android's Harmony/Expat DocumentBuilderFactoryImpl throws ParserConfigurationException
+                // on Apache Xerces security features. Apply them best-effort so Android doesn't fail all RSS feeds.
+                runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+                runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+                runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+                runCatching { isExpandEntityReferences = false }
             }
             factory.newDocumentBuilder().parse(InputSource(StringReader(trimmed)))
         }.getOrNull() ?: return emptyList()

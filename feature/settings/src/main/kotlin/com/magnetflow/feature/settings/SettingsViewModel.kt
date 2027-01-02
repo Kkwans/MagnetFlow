@@ -7,6 +7,8 @@ import com.magnetflow.core.database.dao.BookmarkDao
 import com.magnetflow.core.database.dao.SearchHistoryDao
 import com.magnetflow.core.database.preferences.AppPreferencesRepository
 import com.magnetflow.core.model.AppPreferences
+import com.magnetflow.core.model.CoverFallbackStyle
+import com.magnetflow.core.model.CoverIconStyle
 import com.magnetflow.core.model.GlassStyle
 import com.magnetflow.core.model.KeywordHighlightColor
 import com.magnetflow.core.model.KeywordHighlightStyle
@@ -23,10 +25,10 @@ import com.magnetflow.core.updater.InstallLaunchResult
 import com.magnetflow.core.updater.ReleaseUpdateInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -52,13 +54,12 @@ class SettingsViewModel @Inject constructor(
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
-    val preferences: StateFlow<AppPreferences> = preferencesRepository.preferences.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = AppPreferences(),
-    )
+    val preferences: StateFlow<AppPreferences> = preferencesRepository.state
 
     val updateState: StateFlow<InAppUpdateState> = updateManager.state
+
+    private val _cacheUsageBytes = MutableStateFlow(0L)
+    val cacheUsageBytes: StateFlow<Long> = _cacheUsageBytes.asStateFlow()
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
     fun setSkinId(id: String) = viewModelScope.launch { preferencesRepository.setSkinId(id) }
@@ -94,6 +95,9 @@ class SettingsViewModel @Inject constructor(
     fun setShowLibraryTabCounts(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setShowLibraryTabCounts(enabled) }
     fun setKwHighlightStyle(style: KeywordHighlightStyle) = viewModelScope.launch { preferencesRepository.setKwHighlightStyle(style) }
     fun setKwHighlightColor(color: KeywordHighlightColor) = viewModelScope.launch { preferencesRepository.setKwHighlightColor(color) }
+    fun setCoverFallbackStyle(style: CoverFallbackStyle) = viewModelScope.launch { preferencesRepository.setCoverFallbackStyle(style) }
+    fun setCoverIconStyle(style: CoverIconStyle) = viewModelScope.launch { preferencesRepository.setCoverIconStyle(style) }
+    fun setCoverIconBackdrop(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setCoverIconBackdrop(enabled) }
     // v20 Search & External Open
     fun setDefaultExternalApp(appId: String) = viewModelScope.launch { preferencesRepository.setDefaultExternalApp(appId) }
     fun setSearchDefaultSort(sort: String) = viewModelScope.launch { preferencesRepository.setSearchDefaultSort(sort) }
@@ -111,19 +115,34 @@ class SettingsViewModel @Inject constructor(
 
     fun clearSearchHistory() = viewModelScope.launch { searchHistoryDao.clearAll() }
 
+    fun refreshCacheUsage(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _cacheUsageBytes.value = computeTotalCacheBytes(context)
+        }
+    }
+
     fun clearCache(context: Context, onDone: (Long) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            val streamDir = File(context.cacheDir, "stream_cache")
-            val subDir = File(context.cacheDir, "subtitles")
-            var freed = 0L
-            listOf(streamDir, subDir).forEach { dir ->
-                if (dir.exists()) {
-                    freed += dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
-                    dir.deleteRecursively()
-                    dir.mkdirs()
+            val before = computeTotalCacheBytes(context)
+            val roots = listOfNotNull(context.cacheDir, context.externalCacheDir)
+            roots.forEach { root ->
+                root.listFiles()?.forEach { child ->
+                    runCatching { child.deleteRecursively() }
                 }
             }
-            onDone(freed)
+            val after = computeTotalCacheBytes(context)
+            _cacheUsageBytes.value = after
+            onDone((before - after).coerceAtLeast(0L))
+        }
+    }
+
+    private fun computeTotalCacheBytes(context: Context): Long {
+        val roots = listOfNotNull(context.cacheDir, context.externalCacheDir)
+        return roots.sumOf { root ->
+            runCatching {
+                if (!root.exists()) 0L
+                else root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            }.getOrDefault(0L)
         }
     }
 

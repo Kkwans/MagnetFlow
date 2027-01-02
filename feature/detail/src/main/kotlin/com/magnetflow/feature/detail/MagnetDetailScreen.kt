@@ -399,7 +399,7 @@ fun MagnetDetailScreen(
                                 )
 
                             }
-                            if (previewUrls.size > 4) {
+                            if (previewUrls.size > 1) {
                                 Row(
                                     modifier = Modifier
                                         .height(28.dp)
@@ -411,7 +411,7 @@ fun MagnetDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
                                     Text(
-                                        text = if (state.spriteFrameCount == 0 || state.spriteFrameCount >= previewUrls.size) "全部" else "${state.spriteFrameCount} 张",
+                                        text = if (state.spriteFrameCount == 0) "全部" else "最多 ${state.spriteFrameCount} 张",
                                         color = colors.inkSecondary,
                                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium).tnum(),
                                     )
@@ -429,34 +429,53 @@ fun MagnetDetailScreen(
                         } else {
                             previewUrls.take(state.spriteFrameCount)
                         }
+                        val balancedRows = remember(shownPreviews) {
+                            partitionBalancedPreviewRows(shownPreviews)
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            shownPreviews.chunked(3).forEachIndexed { rowIdx, rowUrls ->
+                            var runningIdx = 0
+                            balancedRows.forEach { rowUrls ->
+                                val rowStartIdx = runningIdx
+                                runningIdx += rowUrls.size
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     rowUrls.forEachIndexed { colIdx, url ->
-                                        val globalIdx = rowIdx * 3 + colIdx
+                                        val globalIdx = rowStartIdx + colIdx
+                                        var tileFailed by remember(url) { mutableStateOf(false) }
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .aspectRatio(16f / 10f)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(colors.bgRecessed)
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        if (colors.isDark) listOf(Color(0xFF1F222B), Color(0xFF14161C))
+                                                        else listOf(Color(0xFFECEFF4), Color(0xFFE1E5ED)),
+                                                    ),
+                                                )
                                                 .clickable { onOpenImageViewer(state.infoHash, globalIdx) },
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            AsyncImage(
-                                                model = url,
+                                            Icon(
+                                                imageVector = Icons.Rounded.Image,
                                                 contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .then(if (state.nsfwBlur) Modifier.blur(18.dp) else Modifier),
+                                                tint = colors.inkMuted.copy(alpha = 0.55f),
+                                                modifier = Modifier.size(18.dp),
                                             )
+                                            if (!tileFailed) {
+                                                AsyncImage(
+                                                    model = url,
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    onError = { tileFailed = true },
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .then(if (state.nsfwBlur) Modifier.blur(18.dp) else Modifier),
+                                                )
+                                            }
                                         }
-                                    }
-                                    repeat((3 - rowUrls.size).coerceAtLeast(0)) {
-                                        Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -1488,8 +1507,7 @@ fun MagnetDetailScreen(
                         .background(colors.sheetCardBg)
                         .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp)),
                 ) {
-                    val totalPreviews = state.metadata?.previewUrls?.size ?: 0
-                    (listOf(0) + listOf(4, 6, 9, 12, 16).filter { totalPreviews == 0 || it < totalPreviews }).forEachIndexed { idx, count ->
+                    listOf(4, 6, 9, 12, 16, 0).forEachIndexed { idx, count ->
                         if (idx > 0) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(colors.hairline))
                         val active = state.spriteFrameCount == count
                         Row(
@@ -1938,4 +1956,26 @@ internal fun formatDuration(ms: Long): String {
     val m = (total % 3600) / 60
     val s = total % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+}
+
+/**
+ * Partitions preview URLs into balanced rows (2 or 3 items per row) so grids never leave
+ * awkward empty holes (e.g. 5 -> [2, 3], 4 -> [2, 2], 7 -> [2, 2, 3], 8 -> [2, 3, 3]).
+ */
+private fun partitionBalancedPreviewRows(urls: List<String>): List<List<String>> {
+    val n = urls.size
+    if (n <= 3) return if (n == 0) emptyList() else listOf(urls)
+    val rowSizes = when {
+        n == 4 -> listOf(2, 2)
+        n % 3 == 0 -> List(n / 3) { 3 }
+        n % 3 == 1 -> listOf(2, 2) + List((n - 4) / 3) { 3 }
+        else -> listOf(2) + List((n - 2) / 3) { 3 }
+    }
+    val rows = mutableListOf<List<String>>()
+    var offset = 0
+    for (size in rowSizes) {
+        rows.add(urls.subList(offset, (offset + size).coerceAtMost(n)))
+        offset += size
+    }
+    return rows
 }

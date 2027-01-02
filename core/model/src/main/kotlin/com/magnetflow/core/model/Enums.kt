@@ -117,3 +117,17 @@ enum class ProtocolType {
     AGGREGATOR,
     HTML_DECLARATIVE,
 }
+
+@Serializable
+enum class CoverFallbackStyle {
+    SATIN,
+    AMBIENT,
+}
+
+@Serializable
+enum class CoverIconStyle {
+    EDITORIAL,
+    GEOMETRIC,
+    SOLID,
+    GLYPH,
+}

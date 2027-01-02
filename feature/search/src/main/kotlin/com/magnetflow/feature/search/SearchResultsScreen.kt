@@ -55,6 +55,11 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
@@ -83,6 +88,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -103,6 +109,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.magnetflow.core.designsystem.component.KeywordHighlighter
+import com.magnetflow.core.designsystem.component.MagnetCoverFallback
+import com.magnetflow.core.designsystem.component.MagnetCoverOverlayPill
+import com.magnetflow.core.designsystem.component.inferCoverMediaKind
 import com.magnetflow.core.designsystem.glass.GlassRole
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
@@ -113,6 +122,7 @@ import com.magnetflow.core.model.ClipboardMonitor
 import com.magnetflow.core.model.KeywordHighlightColor
 import com.magnetflow.core.model.KeywordHighlightStyle
 import com.magnetflow.core.model.MagnetItem
+import com.magnetflow.core.model.MediaCategory
 import com.magnetflow.core.model.MagnetNavPayloadStore
 import com.magnetflow.core.model.SearchResultLayout
 import com.magnetflow.core.model.SourceStatus
@@ -223,14 +233,14 @@ fun SearchResultsScreen(
         label = "search_progress",
     )
 
-    val pullUpConnection = remember(state.isLoadingMore, state.hasMorePages, state.isSearching) {
+    val pullUpConnection = remember(state.isLoadingMore, state.hasMorePages, state.isSearching, state.displayedItems.isNotEmpty()) {
         object : NestedScrollConnection {
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                if (available.y < -24f && !state.isLoadingMore && !state.isSearching && state.hasMorePages) {
+                if (available.y < -24f && state.displayedItems.isNotEmpty() && !state.isLoadingMore && !state.isSearching && state.hasMorePages) {
                     viewModel.loadNextPage()
                 }
                 return Offset.Zero
@@ -249,11 +259,19 @@ fun SearchResultsScreen(
                 val isAllTab = pageTabId == SearchResultsUiState.ALL_TAB_ID
                 val tabState = if (isAllTab) null else state.sourceTabs.firstOrNull { it.sourceId == pageTabId }
                 val pageItems = if (isAllTab) state.mergedAllItems else state.itemsBySource[pageTabId].orEmpty()
+                val pageStableKeys = remember(pageItems) {
+                    val seen = hashSetOf<String>()
+                    pageItems.map { item ->
+                        val base = stableItemKey(item)
+                        if (seen.add(base)) base else "$base#${MagnetItemMerger.dedupKey(item)}#${seen.size}"
+                    }
+                }
                 val listState = rememberLazyListState()
                 val staggeredState = rememberLazyStaggeredGridState()
 
+                val pageHasMore = state.hasMoreByTab[pageTabId] ?: true
                 val latestPageItems by rememberUpdatedState(pageItems)
-                val latestHasMore by rememberUpdatedState(state.hasMorePages)
+                val latestHasMore by rememberUpdatedState(pageHasMore)
                 LaunchedEffect(state.sortMode, state.query, state.resultLayout) {
                     if (state.resultLayout == SearchResultLayout.MASONRY) {
                         staggeredState.scrollToItem(0, 0)
@@ -564,7 +582,7 @@ fun SearchResultsScreen(
                                 }
                                 staggeredItemsIndexed(
                                     items = pageItems,
-                                    key = { _, it -> MagnetItemMerger.dedupKey(it) },
+                                    key = { idx, _ -> pageStableKeys[idx] },
                                 ) { idx, item ->
                                     ResultMasonryCard(
                                         item = item,
@@ -584,8 +602,8 @@ fun SearchResultsScreen(
                                 }
                                 item(key = "pagination_footer_masonry", span = StaggeredGridItemSpan.FullLine) {
                                     PaginationFooter(
-                                        isLoading = state.isLoadingMore,
-                                        hasMore = state.hasMorePages,
+                                        isLoading = state.isLoadingMore && latestActiveTab == pageTabId,
+                                        hasMore = pageHasMore,
                                         onLoadMore = viewModel::loadNextPage,
                                     )
                                 }
@@ -604,7 +622,7 @@ fun SearchResultsScreen(
                                 }
                                 itemsIndexed(
                                     items = pageItems,
-                                    key = { _, it -> MagnetItemMerger.dedupKey(it) },
+                                    key = { idx, _ -> pageStableKeys[idx] },
                                 ) { _, item ->
                                     ResultRichCard(
                                         item = item,
@@ -623,8 +641,8 @@ fun SearchResultsScreen(
                                 }
                                 item(key = "pagination_footer_card") {
                                     PaginationFooter(
-                                        isLoading = state.isLoadingMore,
-                                        hasMore = state.hasMorePages,
+                                        isLoading = state.isLoadingMore && latestActiveTab == pageTabId,
+                                        hasMore = pageHasMore,
                                         onLoadMore = viewModel::loadNextPage,
                                     )
                                 }
@@ -642,7 +660,7 @@ fun SearchResultsScreen(
                                 }
                                 itemsIndexed(
                                     items = pageItems,
-                                    key = { _, it -> MagnetItemMerger.dedupKey(it) },
+                                    key = { idx, _ -> pageStableKeys[idx] },
                                 ) { idx, item ->
                                     if (idx > 0) {
                                         Box(
@@ -669,8 +687,8 @@ fun SearchResultsScreen(
                                 }
                                 item(key = "pagination_footer_minimal") {
                                     PaginationFooter(
-                                        isLoading = state.isLoadingMore,
-                                        hasMore = state.hasMorePages,
+                                        isLoading = state.isLoadingMore && latestActiveTab == pageTabId,
+                                        hasMore = pageHasMore,
                                         onLoadMore = viewModel::loadNextPage,
                                     )
                                 }
@@ -688,7 +706,7 @@ fun SearchResultsScreen(
                                 }
                                 itemsIndexed(
                                     items = pageItems,
-                                    key = { _, it -> MagnetItemMerger.dedupKey(it) },
+                                    key = { idx, _ -> pageStableKeys[idx] },
                                 ) { idx, item ->
                                     if (idx > 0) {
                                         Box(
@@ -716,8 +734,8 @@ fun SearchResultsScreen(
                                 }
                                 item(key = "pagination_footer_list") {
                                     PaginationFooter(
-                                        isLoading = state.isLoadingMore,
-                                        hasMore = state.hasMorePages,
+                                        isLoading = state.isLoadingMore && latestActiveTab == pageTabId,
+                                        hasMore = pageHasMore,
                                         onLoadMore = viewModel::loadNextPage,
                                     )
                                 }
@@ -1509,47 +1527,67 @@ private fun ResultMasonryCard(
                 },
             ),
     ) {
+        val cover = item.previewUrls.firstOrNull()
+        var coverFailed by remember(cover) { mutableStateOf(false) }
+        val hasUsableCover = !cover.isNullOrBlank() && !coverFailed
+        val isVideoLike = isLikelyVideoItem(item)
+        val mediaKind = remember(item.title, item.primaryType, item.videoCount, item.imageCount) {
+            inferCoverMediaKind(
+                title = item.title,
+                primaryType = item.primaryType ?: MediaCategory.OTHER,
+                videoCount = item.videoCount ?: 0,
+                imageCount = item.imageCount ?: 0,
+            )
+        }
+        val showCompactWell = !hasUsableCover && !isVideoLike
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(aspect)
-                .background(colors.bgRecessed),
+                .then(
+                    if (showCompactWell) {
+                        Modifier.height(68.dp)
+                    } else {
+                        Modifier.aspectRatio(aspect)
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            val cover = item.previewUrls.firstOrNull()
-            if (!cover.isNullOrBlank()) {
+            MagnetCoverFallback(
+                kind = mediaKind,
+                compactRow = showCompactWell,
+                compactSizeText = if (showCompactWell) cleanSize else "",
+                iconSizeUnboxed = 44.dp,
+                iconSizeBoxed = 24.dp,
+                backdropSize = 48.dp,
+                backdropCorner = 15.dp,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (hasUsableCover) {
                 AsyncImage(
                     model = cover,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(20.dp) else Modifier),
+                    onError = { coverFailed = true },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (nsfwBlur) Modifier.blur(20.dp) else Modifier),
                 )
-            } else {
-                Text(placeholderBadgeForTitle(item.title), color = colors.inkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
             }
-            if (resBadge.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(resBadge, color = Color.White, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold).tnum())
-                }
+            if (!showCompactWell && resBadge.isNotBlank()) {
+                MagnetCoverOverlayPill(
+                    text = resBadge,
+                    fontSizeSp = 9.5f,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                )
             }
-            if (cleanSize.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(cleanSize, color = Color.White, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium).tnum())
-                }
+            if (!showCompactWell && cleanSize.isNotBlank()) {
+                MagnetCoverOverlayPill(
+                    text = cleanSize,
+                    fontSizeSp = 10f,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                )
             }
         }
         Column(modifier = Modifier.padding(10.dp)) {
@@ -1636,45 +1674,52 @@ private fun ResultRichCard(
             ) {
                 val resBadge = item.resolution.ifBlank { extractResolutionBadge(item.title) }
                 val previews = item.previewUrls.take(3)
+                val mediaKind = remember(item.title, item.primaryType, item.videoCount, item.imageCount) {
+                    inferCoverMediaKind(
+                        title = item.title,
+                        primaryType = item.primaryType ?: MediaCategory.OTHER,
+                        videoCount = item.videoCount ?: 0,
+                        imageCount = item.imageCount ?: 0,
+                    )
+                }
                 previews.forEachIndexed { pIdx, url ->
+                    var thumbFailed by remember(url) { mutableStateOf(false) }
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(16f / 10f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.bgRecessed),
+                            .clip(RoundedCornerShape(8.dp)),
                     ) {
-                        AsyncImage(
-                            model = url,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(18.dp) else Modifier),
+                        MagnetCoverFallback(
+                            kind = mediaKind,
+                            iconSizeUnboxed = 26.dp,
+                            iconSizeBoxed = 16.dp,
+                            backdropSize = 32.dp,
+                            backdropCorner = 9.dp,
+                            modifier = Modifier.fillMaxSize(),
                         )
+                        if (!thumbFailed) {
+                            AsyncImage(
+                                model = url,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                onError = { thumbFailed = true },
+                                modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(18.dp) else Modifier),
+                            )
+                        }
                         if (pIdx == 0 && resBadge.isNotBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(5.dp)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(Color.Black.copy(alpha = 0.64f))
-                                    .padding(horizontal = 5.dp, vertical = 1.5.dp),
-                            ) {
-                                Text(resBadge, color = Color.White, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold).tnum())
-                            }
+                            MagnetCoverOverlayPill(
+                                text = resBadge,
+                                fontSizeSp = 9f,
+                                fontWeight = FontWeight.SemiBold,
+                                cornerRadius = 5.dp,
+                                modifier = Modifier.align(Alignment.TopStart).padding(5.dp),
+                            )
                         }
                     }
                 }
-                repeat((3 - previews.size).coerceAtLeast(0)) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(16f / 10f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.bgRecessed),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(placeholderBadgeForTitle(item.title), color = colors.inkMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                repeat(3 - previews.size) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -1900,17 +1945,30 @@ private fun ResultListRow(
             contentAlignment = Alignment.Center,
         ) {
             val cover = item.previewUrls.firstOrNull()
-            if (!cover.isNullOrBlank()) {
+            var coverFailed by remember(cover) { mutableStateOf(false) }
+            MagnetCoverFallback(
+                kind = inferCoverMediaKind(
+                    title = item.title,
+                    primaryType = item.primaryType ?: MediaCategory.OTHER,
+                    videoCount = item.videoCount ?: 0,
+                    imageCount = item.imageCount ?: 0,
+                ),
+                iconSizeUnboxed = 28.dp,
+                iconSizeBoxed = 18.dp,
+                backdropSize = 32.dp,
+                backdropCorner = 10.dp,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (!cover.isNullOrBlank() && !coverFailed) {
                 AsyncImage(
                     model = cover,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
+                    onError = { coverFailed = true },
                     modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(20.dp) else Modifier),
                 )
-            } else {
-                Text(placeholderBadgeForTitle(item.title), color = colors.inkMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
             }
-            val resBadge = extractResolutionBadge(item.title)
+            val resBadge = item.resolution.ifBlank { extractResolutionBadge(item.title) }
             if (resBadge.isNotBlank()) {
                 Box(
                     modifier = Modifier
@@ -2085,3 +2143,15 @@ private fun formatLogTime(timestampMs: Long): String = runCatching {
         .toLocalDateTime()
     "%02d/%02d %02d:%02d".format(dt.monthValue, dt.dayOfMonth, dt.hour, dt.minute)
 }.getOrDefault("")
+
+private fun stableItemKey(item: MagnetItem): String {
+    val detail = item.detailUrl?.trim().orEmpty()
+    if (detail.isNotBlank()) return "d:$detail"
+    return MagnetItemMerger.dedupKey(item)
+}
+
+private fun isLikelyVideoItem(item: MagnetItem): Boolean {
+    if (item.primaryType == MediaCategory.VIDEO || (item.videoCount ?: 0) > 0) return true
+    if (item.primaryType != null && item.primaryType != MediaCategory.OTHER) return false
+    return placeholderBadgeForTitle(item.title) == "VIDEO"
+}

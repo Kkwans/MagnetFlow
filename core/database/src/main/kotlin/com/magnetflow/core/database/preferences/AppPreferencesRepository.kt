@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.magnetflow.core.model.AppPreferences
+import com.magnetflow.core.model.CoverFallbackStyle
+import com.magnetflow.core.model.CoverIconStyle
 import com.magnetflow.core.model.DetailBrowseMode
 import com.magnetflow.core.model.FileLayoutMode
 import com.magnetflow.core.model.GlassStyle
@@ -19,8 +21,14 @@ import com.magnetflow.core.model.SearchResultLayout
 import com.magnetflow.core.model.ThemeMode
 import com.magnetflow.core.model.ThumbnailSize
 import com.magnetflow.core.model.TorrentEngineType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -59,6 +67,9 @@ class AppPreferencesRepository @Inject constructor(
         val SHOW_LIBRARY_TAB_COUNTS = booleanPreferencesKey("show_library_tab_counts")
         val KW_HIGHLIGHT_STYLE = stringPreferencesKey("kw_highlight_style")
         val KW_HIGHLIGHT_COLOR = stringPreferencesKey("kw_highlight_color")
+        val COVER_FALLBACK_STYLE = stringPreferencesKey("cover_fallback_style")
+        val COVER_ICON_STYLE = stringPreferencesKey("cover_icon_style")
+        val COVER_ICON_BACKDROP = booleanPreferencesKey("cover_icon_backdrop")
         // v20 Search & Open
         val DEFAULT_EXTERNAL_APP = stringPreferencesKey("default_external_app")
         val SEARCH_DEFAULT_SORT = stringPreferencesKey("search_default_sort")
@@ -86,6 +97,7 @@ class AppPreferencesRepository @Inject constructor(
     }
 
     private val defaults = AppPreferences()
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val preferences: Flow<AppPreferences> = dataStore.data.map { prefs ->
         AppPreferences(
@@ -122,6 +134,11 @@ class AppPreferencesRepository @Inject constructor(
                 ?: defaults.kwHighlightStyle,
             kwHighlightColor = prefs[Keys.KW_HIGHLIGHT_COLOR]?.let { enumOrDefault(it, defaults.kwHighlightColor) }
                 ?: defaults.kwHighlightColor,
+            coverFallbackStyle = prefs[Keys.COVER_FALLBACK_STYLE]?.let { enumOrDefault(it, defaults.coverFallbackStyle) }
+                ?: defaults.coverFallbackStyle,
+            coverIconStyle = prefs[Keys.COVER_ICON_STYLE]?.let { enumOrDefault(it, defaults.coverIconStyle) }
+                ?: defaults.coverIconStyle,
+            coverIconBackdrop = prefs[Keys.COVER_ICON_BACKDROP] ?: defaults.coverIconBackdrop,
             defaultExternalApp = prefs[Keys.DEFAULT_EXTERNAL_APP] ?: defaults.defaultExternalApp,
             searchDefaultSort = prefs[Keys.SEARCH_DEFAULT_SORT] ?: defaults.searchDefaultSort,
             detailBrowseMode = prefs[Keys.DETAIL_BROWSE_MODE]?.let { enumOrDefault(it, defaults.detailBrowseMode) }
@@ -149,6 +166,16 @@ class AppPreferencesRepository @Inject constructor(
             customCloudUrl = prefs[Keys.CUSTOM_CLOUD_URL] ?: defaults.customCloudUrl,
         )
     }
+
+    /**
+     * Eagerly-started singleton StateFlow so newly navigated subpages immediately read
+     * the latest persisted preferences on frame 0 without flashing default Switch states.
+     */
+    val state: StateFlow<AppPreferences> = preferences.stateIn(
+        scope = repoScope,
+        started = SharingStarted.Eagerly,
+        initialValue = defaults,
+    )
 
     suspend fun setThemeMode(value: ThemeMode) = edit { it[Keys.THEME_MODE] = value.name }
     suspend fun setSkinId(value: String) = edit { it[Keys.SKIN_ID] = value }
@@ -182,6 +209,9 @@ class AppPreferencesRepository @Inject constructor(
     suspend fun setShowLibraryTabCounts(value: Boolean) = edit { it[Keys.SHOW_LIBRARY_TAB_COUNTS] = value }
     suspend fun setKwHighlightStyle(value: KeywordHighlightStyle) = edit { it[Keys.KW_HIGHLIGHT_STYLE] = value.name }
     suspend fun setKwHighlightColor(value: KeywordHighlightColor) = edit { it[Keys.KW_HIGHLIGHT_COLOR] = value.name }
+    suspend fun setCoverFallbackStyle(value: CoverFallbackStyle) = edit { it[Keys.COVER_FALLBACK_STYLE] = value.name }
+    suspend fun setCoverIconStyle(value: CoverIconStyle) = edit { it[Keys.COVER_ICON_STYLE] = value.name }
+    suspend fun setCoverIconBackdrop(value: Boolean) = edit { it[Keys.COVER_ICON_BACKDROP] = value }
     suspend fun setDefaultExternalApp(value: String) = edit { it[Keys.DEFAULT_EXTERNAL_APP] = value }
     suspend fun setSearchDefaultSort(value: String) = edit { it[Keys.SEARCH_DEFAULT_SORT] = value }
     suspend fun setDetailBrowseMode(value: DetailBrowseMode) = edit { it[Keys.DETAIL_BROWSE_MODE] = value.name }

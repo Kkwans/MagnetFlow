@@ -722,6 +722,173 @@
     }
 
 
+  
+    /* === Test Prototype: Cover Fallback + 4 Icon Packs + Independent Backdrop Toggle === */
+    .mf-cover-pill {
+      background: rgba(14, 14, 18, 0.56);
+      backdrop-filter: blur(12px) saturate(165%);
+      -webkit-backdrop-filter: blur(12px) saturate(165%);
+      border: 0.5px solid rgba(255, 255, 255, 0.16);
+      color: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    }
+
+    .mf-art {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 220ms ease, color 220ms ease;
+    }
+    .mf-art-compact {
+      height: 68px;
+      padding: 0 12px;
+      justify-content: space-between;
+    }
+    .mf-art-compact-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      position: relative;
+      z-index: 2;
+    }
+    .mf-art-icon-wrap {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 180ms ease;
+    }
+    .mf-art-kind-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.25px;
+      white-space: nowrap;
+    }
+
+    /* ── Style A (Default): 素雅浮雕 (Pure Sculpted Satin Surface) ── */
+    html[data-cover-fallback="satin"] .mf-art {
+      background:
+        radial-gradient(ellipse 88% 76% at 24% 16%, rgba(255,255,255,0.92) 0%, transparent 62%),
+        linear-gradient(155deg, color-mix(in srgb, var(--ink) 2.5%, var(--bg-surface)) 0%, color-mix(in srgb, var(--ink) 9%, var(--bg-surface)) 100%);
+      color: color-mix(in srgb, var(--ink) 86%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.92);
+    }
+    html[data-theme="dark"][data-cover-fallback="satin"] .mf-art {
+      background:
+        radial-gradient(ellipse 88% 76% at 26% 18%, color-mix(in srgb, var(--ink) 11%, transparent) 0%, transparent 64%),
+        linear-gradient(155deg, color-mix(in srgb, var(--ink) 8%, var(--bg-surface)) 0%, color-mix(in srgb, var(--bg-canvas) 76%, var(--bg-surface)) 100%);
+      color: color-mix(in srgb, var(--ink) 88%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.09);
+    }
+    html[data-cover-fallback="satin"] .mf-art-icon-wrap svg {
+      filter: drop-shadow(0 1px 2px rgba(0,0,0,0.06));
+    }
+    html[data-theme="dark"][data-cover-fallback="satin"] .mf-art-icon-wrap svg {
+      filter: drop-shadow(0 2px 8px rgba(0,0,0,0.34));
+    }
+    html[data-cover-fallback="satin"] .mf-art-kind-label {
+      color: color-mix(in srgb, var(--ink) 84%, transparent);
+    }
+
+    /* ── Style B (Optional): 多彩氛围 (4-Hue Atmospheric Glow) ── */
+    html[data-cover-fallback="ambient"] .mf-art::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.85);
+      pointer-events: none;
+    }
+    html[data-theme="dark"][data-cover-fallback="ambient"] .mf-art::after {
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.13);
+    }
+    html[data-cover-fallback="ambient"] .mf-art-video {
+      background: radial-gradient(circle at 28% 18%, rgba(255,255,255,0.72), transparent 62%), linear-gradient(150deg, #e3ecfa 0%, #d0dff5 100%);
+      color: #2b5fb8;
+    }
+    html[data-cover-fallback="ambient"] .mf-art-audio {
+      background: radial-gradient(circle at 28% 18%, rgba(255,255,255,0.72), transparent 62%), linear-gradient(150deg, #eee5fa 0%, #dfd0f4 100%);
+      color: #6f3db8;
+    }
+    html[data-cover-fallback="ambient"] .mf-art-image {
+      background: radial-gradient(circle at 28% 18%, rgba(255,255,255,0.72), transparent 62%), linear-gradient(150deg, #e0f3ec 0%, #cae7dd 100%);
+      color: #1b7f62;
+    }
+    html[data-cover-fallback="ambient"] .mf-art-archive {
+      background: radial-gradient(circle at 28% 18%, rgba(255,255,255,0.72), transparent 62%), linear-gradient(150deg, #f6ece0 0%, #ead8c2 100%);
+      color: #9c621d;
+    }
+    html[data-theme="dark"][data-cover-fallback="ambient"] .mf-art-video {
+      background: radial-gradient(circle at 30% 20%, rgba(92,148,255,0.26), transparent 65%), linear-gradient(150deg, #1b2436 0%, #101521 100%);
+      color: #8eb8ff;
+    }
+    html[data-theme="dark"][data-cover-fallback="ambient"] .mf-art-audio {
+      background: radial-gradient(circle at 30% 20%, rgba(182,128,255,0.26), transparent 65%), linear-gradient(150deg, #271d34 0%, #161020 100%);
+      color: #c99eff;
+    }
+    html[data-theme="dark"][data-cover-fallback="ambient"] .mf-art-image {
+      background: radial-gradient(circle at 30% 20%, rgba(82,204,168,0.24), transparent 65%), linear-gradient(150deg, #162b26 0%, #0e1b18 100%);
+      color: #72d6b7;
+    }
+    html[data-theme="dark"][data-cover-fallback="ambient"] .mf-art-archive {
+      background: radial-gradient(circle at 30% 20%, rgba(232,174,96,0.24), transparent 65%), linear-gradient(150deg, #2b2217 0%, #19140e 100%);
+      color: #e7b875;
+    }
+
+    /* ── Independent Rounded-Rect Backdrop Toggle (Default: OFF) ── */
+    html[data-cover-backdrop="off"] .mf-art-badge,
+    html[data-cover-backdrop="off"] .mf-art-badge-sm,
+    html[data-cover-backdrop="off"] .mf-art-badge-xs,
+    html[data-cover-backdrop="off"] .mf-art-badge-hero {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+    }
+
+    /* When Backdrop ON: refined frosted squircle adapts to Light/Dark + Satin/Ambient */
+    html[data-cover-backdrop="on"] .mf-art-badge {
+      width: 48px;
+      height: 48px;
+      border-radius: 15px;
+    }
+    html[data-cover-backdrop="on"] .mf-art-badge-sm {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+    }
+    html[data-cover-backdrop="on"] .mf-art-badge-xs {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+    }
+    html[data-cover-backdrop="on"] .mf-art-badge-hero {
+      width: 58px;
+      height: 58px;
+      border-radius: 18px;
+    }
+    html[data-cover-backdrop="on"] .mf-art-badge,
+    html[data-cover-backdrop="on"] .mf-art-badge-sm,
+    html[data-cover-backdrop="on"] .mf-art-badge-xs,
+    html[data-cover-backdrop="on"] .mf-art-badge-hero {
+      background: rgba(255,255,255,0.72);
+      border: 0.75px solid rgba(255,255,255,0.92);
+      box-shadow: 0 5px 16px rgba(0,0,0,0.07);
+    }
+    html[data-theme="dark"][data-cover-backdrop="on"] .mf-art-badge,
+    html[data-theme="dark"][data-cover-backdrop="on"] .mf-art-badge-sm,
+    html[data-theme="dark"][data-cover-backdrop="on"] .mf-art-badge-xs,
+    html[data-theme="dark"][data-cover-backdrop="on"] .mf-art-badge-hero {
+      background: rgba(255,255,255,0.085);
+      border: 0.75px solid rgba(255,255,255,0.15);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+    }
+
   </style>
 </head>
 <body>
@@ -795,6 +962,11 @@
     <button type="button" id="ctl-sys" class="px-2 py-1 rounded-full font-medium transition-colors">系统</button>
     <button type="button" id="ctl-dark" class="px-2 py-1 rounded-full font-medium transition-colors">深</button>
     <button type="button" id="ctl-light" class="px-2 py-1 rounded-full font-medium transition-colors">浅</button>
+    <span class="w-px h-3.5 bg-white/15 mx-0.5"></span>
+    <button type="button" id="ctl-fb-satin" class="px-2 py-1 rounded-full font-medium transition-colors" title="默认封面风格：素雅浮雕">素雅</button>
+    <button type="button" id="ctl-fb-ambient" class="px-2 py-1 rounded-full font-medium transition-colors" title="可选封面风格：多彩氛围">多彩</button>
+    <button type="button" id="ctl-fb-backdrop" class="px-2 py-1 rounded-full font-medium transition-colors" title="开关图标圆角底座（默认关）">底座</button>
+    <button type="button" id="ctl-icon-cycle" class="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/15 text-[#F5F5F7] font-medium transition-colors" title="点击切换文件类型图标风格">图标: <span id="ctl-icon-label">胶片物象</span></button>
     <span class="w-px h-3.5 bg-white/15 mx-0.5"></span>
     <div class="relative">
       <button type="button" id="ctl-skin-btn" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/15 text-[#F5F5F7] font-medium transition-colors">
@@ -976,7 +1148,7 @@
       type: 'audio', typeLabel: '音频', specs: ['FLAC', 'Hi-Res'],
       size: '2.38 GB', sizeGB: 2.38, date: '2026-12-20', source: '磁力狗',
       hash: 'D9E1F233B40C77A42D3E5F7A9B1C2D3E4F5A6B7C', seeders: 94, leechers: 12,
-      nsfw: false, cover: IMG.interstellar, hasSprite: false,
+      nsfw: false, cover: null, hasSprite: false,
       files: [
         { id: 'a1', dir: 'Hans Zimmer - Live in Prague', name: '01. Driving - Zoosters Breakout.flac', size: '188 MB', sizeGB: 0.188, ext: 'flac', kind: 'other', junk: false },
         { id: 'a2', dir: 'Hans Zimmer - Live in Prague', name: '07. Interstellar Medley.flac', size: '246 MB', sizeGB: 0.246, ext: 'flac', kind: 'other', junk: false },
@@ -991,10 +1163,48 @@
       type: 'video', typeLabel: '视频', specs: ['4K', '60fps'],
       size: '4.12 GB', sizeGB: 4.12, date: '2026-12-18', source: 'BTSOW',
       hash: 'E4F5A644C51D88B53E4F6A8B0C2D3E4F5A6B7C8D', seeders: 71, leechers: 19,
-      nsfw: true, cover: IMG.kyoto, hasSprite: true, durationSec: 3600, lastWatchedSec: 0,
+      nsfw: true, cover: IMG.kyoto, hasSprite: true, previewCount: 2, durationSec: 3600, lastWatchedSec: 0,
       files: [
         { id: 'm1', dir: 'Midnight_Tokyo', name: 'Midnight.Neon.Tokyo.4K.60fps.mp4', size: '4.10 GB', sizeGB: 4.10, ext: 'mp4', kind: 'video', duration: '01:00:00', durationSec: 3600, watchedPct: 0, junk: false },
         { id: 'm2', dir: 'Midnight_Tokyo', name: '福利APP安装包.apk', size: '18.2 MB', sizeGB: 0.018, ext: 'apk', kind: 'other', junk: true, junkReason: '广告安装包' }
+      ]
+    },
+    {
+      id: 'res-dune-nocover',
+      title: 'Dune.Part.Two.2024.2160p.UHD.BluRay.REMUX.DV.HDR10+.TrueHD.Atmos',
+      displayTitle: '沙丘2 Dune: Part Two (2024) 4K REMUX（无封面兜底）',
+      type: 'video', typeLabel: '视频', specs: ['4K', 'REMUX'],
+      size: '62.40 GB', sizeGB: 62.40, date: '2026-12-27', source: 'BT1207',
+      hash: 'F1A2B344D56E78C90123456789ABCDEF01234567', seeders: 218, leechers: 41,
+      nsfw: false, cover: null, hasSprite: false, durationSec: 9960, lastWatchedSec: 0,
+      files: [
+        { id: 'dn1', dir: 'Dune.Part.Two.2024.2160p', name: 'Dune.Part.Two.2024.2160p.REMUX.mkv', size: '62.38 GB', sizeGB: 62.38, ext: 'mkv', kind: 'video', duration: '02:46:00', durationSec: 9960, watchedPct: 0, junk: false },
+        { id: 'dn2', dir: 'Dune.Part.Two.2024.2160p/Subs', name: 'Dune.Part.Two.简体中英.ass', size: '214 KB', sizeGB: 0.0002, ext: 'ass', kind: 'subtitle', junk: false }
+      ]
+    },
+    {
+      id: 'res-figma-zip',
+      title: 'Apple.Design.Resources.iOS26.UI.Kit.Complete.Bundle.zip',
+      displayTitle: 'iOS 26 官方设计组件完整归档包 (.zip)',
+      type: 'archive', typeLabel: '压缩包', specs: ['ZIP'],
+      size: '842 MB', sizeGB: 0.84, date: '2026-12-25', source: '磁力狗',
+      hash: 'A1B2C3D4E5F60718293A4B5C6D7E8F9012345678', seeders: 84, leechers: 7,
+      nsfw: false, cover: null, hasSprite: false,
+      files: [
+        { id: 'zp1', dir: 'iOS26_Design_Kit', name: 'iOS26_Design_Kit_v2.zip', size: '842 MB', sizeGB: 0.84, ext: 'zip', kind: 'other', junk: false }
+      ]
+    },
+    {
+      id: 'res-wallpaper-nocover',
+      title: 'Leica.M11.Monochrom.Tokyo.Street.RAW.Archive.120P',
+      displayTitle: '徕卡 M11 黑白东京街头摄影原片集 (120P)',
+      type: 'image', typeLabel: '图集', specs: ['RAW', '120张'],
+      size: '1.24 GB', sizeGB: 1.24, date: '2026-12-23', source: '1024BT',
+      hash: 'B3C4D5E6F708192A3B4C5D6E7F8091A2B3C4D5E6', seeders: 46, leechers: 5,
+      nsfw: false, cover: null, hasSprite: false,
+      files: [
+        { id: 'wp1', dir: 'Leica_M11_Tokyo', name: 'L1000412.dng', size: '68.4 MB', sizeGB: 0.068, ext: 'dng', kind: 'image', junk: false },
+        { id: 'wp2', dir: 'Leica_M11_Tokyo', name: 'L1000419.dng', size: '71.2 MB', sizeGB: 0.071, ext: 'dng', kind: 'image', junk: false }
       ]
     }
   ];
@@ -1076,6 +1286,9 @@
     activeSourceTab: '全部',
     resultSort: 'relevance',  // 'relevance' (默认相关度) | 'date' | 'seeders' | 'size_desc' | 'size_asc' | 'files_desc'
     resultView: 'masonry',    // 'masonry' | 'card' | 'list'
+    coverFallbackStyle: 'satin', // 'satin' (素雅浮雕·默认) | 'ambient' (多彩氛围·可选)
+    coverIconBackdrop: false,    // false (默认不展示圆角矩形底座，图标放大) | true (叠加毛玻璃圆角底座)
+    coverIconStyle: 'editorial', // 'editorial' (胶片物象·默认) | 'geometric' (极简几何) | 'solid' (饱满实心) | 'glyph' (轻盈线条)
     masonryTitleLines: 'full', // 'full' | '1' | '2' | '3'
     hideEmptySourceTabs: true,
     spriteFrameCount: 9,       // 4 | 6 | 9 | 12 | 16 | 0 (全部)
@@ -1107,9 +1320,12 @@
     // v17 Unified Browse History (Home '最近浏览' & Library '浏览历史' share this exact source)
     browseHistory: [
       { resId: 'res-interstellar', visitedAt: '刚刚', cached: true },
+      { resId: 'res-dune-nocover', visitedAt: '6 分钟前', cached: true },
+      { resId: 'res-hans', visitedAt: '15 分钟前', cached: true },
       { resId: 'res-frieren', visitedAt: '20 分钟前', cached: true },
-      { resId: 'res-kyoto', visitedAt: '今天 11:30', cached: true },
-      { resId: 'res-blade', visitedAt: '昨天 22:15', cached: true }
+      { resId: 'res-figma-zip', visitedAt: '今天 11:50', cached: true },
+      { resId: 'res-wallpaper-nocover', visitedAt: '今天 11:40', cached: true },
+      { resId: 'res-kyoto', visitedAt: '今天 11:30', cached: true }
     ],
     historyEditMode: false,
     historySelected: new Set(),
@@ -1160,7 +1376,9 @@
     lockHideSec: 3,
     rememberProgress: true,
     autoPip: true,
-    streamCacheMB: 512,
+    streamCacheMB: 1024,
+    cacheUsedMB: 142.6,
+    quickPreviewOnClick: true,
     updateStatus: 'available', // 'available' | 'downloading' | 'ready'
     updateProgress: 0,
 
@@ -1518,6 +1736,14 @@
     setPill('ctl-sys', state.themeMode === 'system');
     setPill('ctl-dark', state.themeMode === 'dark');
     setPill('ctl-light', state.themeMode === 'light');
+    document.documentElement.setAttribute('data-cover-fallback', state.coverFallbackStyle || 'satin');
+    document.documentElement.setAttribute('data-cover-backdrop', state.coverIconBackdrop ? 'on' : 'off');
+    setPill('ctl-fb-satin', (state.coverFallbackStyle || 'satin') === 'satin');
+    setPill('ctl-fb-ambient', state.coverFallbackStyle === 'ambient');
+    setPill('ctl-fb-backdrop', Boolean(state.coverIconBackdrop));
+    const iconNameMap = { editorial: '胶片物象', geometric: '极简几何', solid: '饱满实心', glyph: '轻盈线条' };
+    const iconLbl = $('ctl-icon-label');
+    if (iconLbl) iconLbl.textContent = iconNameMap[state.coverIconStyle || 'editorial'] || '胶片物象';
 
     const dot = $('ctl-skin-dot'), lbl = $('ctl-skin-label');
     if (dot) dot.style.background = skinObj.swatch;
@@ -1612,6 +1838,193 @@
     return map[res.id] || '16 / 10';
   }
 
+  const COVER_ICON_PACKS = [
+    { id: 'editorial', label: '胶片物象', desc: '双层透叠质感：电影场记板、黑胶唱片、叠层相片、拉链归档' },
+    { id: 'geometric', label: '极简几何', desc: '精密光学线条与实心焦点：画幅取景、声波律动、镜头光圈、立体封包' },
+    { id: 'solid',     label: '饱满实心', desc: '高对比度实心轮廓，小缩略图下辨识度拉满' },
+    { id: 'glyph',     label: '轻盈线条', desc: '纤细克制的圆角单线图标，轻盈通透' }
+  ];
+
+  function getCoverKind(res) {
+    if (res.type === 'video' || res.type === 'audio' || res.type === 'image' || res.type === 'archive') return res.type;
+    const valid = (res.files || []).filter(f => !f.junk);
+    if (valid.some(f => f.kind === 'video')) return 'video';
+    if (valid.some(f => /flac|wav|ape|mp3|aac/i.test(f.ext || f.name))) return 'audio';
+    if (valid.some(f => f.kind === 'image')) return 'image';
+    return 'archive';
+  }
+
+  function getCoverSvgIcon(kind, sizePx) {
+    const s = sizePx || 28;
+    const pack = state.coverIconStyle || 'editorial';
+
+    if (pack === 'editorial') {
+      if (kind === 'video') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none">
+          <rect x="2.5" y="8.5" width="19" height="12" rx="3" fill="currentColor" fill-opacity="0.22"/>
+          <path d="M2.5 8.5h19v-2a2.5 2.5 0 0 0-2.5-2.5H5A2.5 2.5 0 0 0 2.5 6.5v2z" fill="currentColor"/>
+          <path d="M7.2 4l-1.8 4.5M12.6 4l-1.8 4.5M18 4l-1.8 4.5" stroke="var(--bg-surface)" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M10.2 11.9c0-.72.78-1.16 1.4-.79l4.15 2.49a.92.92 0 0 1 0 1.58l-4.15 2.49c-.62.37-1.4-.07-1.4-.79v-4.98z" fill="currentColor"/>
+        </svg>`;
+      }
+      if (kind === 'audio') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none">
+          <circle cx="11" cy="12.5" r="8.5" fill="currentColor" fill-opacity="0.20"/>
+          <circle cx="11" cy="12.5" r="8.5" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M6.8 9.2a5.4 5.4 0 0 1 4.2-2.1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" opacity="0.6"/>
+          <circle cx="11" cy="12.5" r="3" fill="currentColor"/>
+          <circle cx="11" cy="12.5" r="1.05" fill="var(--bg-surface)"/>
+          <path d="M20.2 5.2v7.2l-2.8 2.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="20.2" cy="5.2" r="1.4" fill="currentColor"/>
+        </svg>`;
+      }
+      if (kind === 'image') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none">
+          <rect x="6" y="3.2" width="15" height="13.5" rx="2.8" transform="rotate(6 13.5 10)" fill="currentColor" fill-opacity="0.18"/>
+          <rect x="2.8" y="6" width="16.4" height="14" rx="3" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.6"/>
+          <circle cx="7.6" cy="10.4" r="1.45" fill="currentColor"/>
+          <path d="M4.6 18.2l3.8-4.4a.8.8 0 0 1 1.22.02l2.15 2.55 1.85-2.15a.8.8 0 0 1 1.24.03l2.64 3.95H4.6z" fill="currentColor"/>
+        </svg>`;
+      }
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none">
+        <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.1c.66 0 1.28.28 1.72.77l1.05 1.18c.28.32.69.5 1.12.5h5.01A2.5 2.5 0 0 1 21 8.95V17.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M12 6.5v9.5" stroke="currentColor" stroke-width="2" stroke-dasharray="1.6 2.2" stroke-linecap="round"/>
+        <rect x="10.2" y="13.5" width="3.6" height="4.2" rx="1.1" fill="currentColor"/>
+      </svg>`;
+    }
+
+    if (pack === 'geometric') {
+      if (kind === 'video') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none">
+          <rect x="2.5" y="5" width="19" height="14" rx="3" stroke="currentColor" stroke-width="1.7"/>
+          <path d="M6.2 5v14M17.8 5v14M2.8 9.6h3.4M2.8 14.4h3.4M17.8 9.6h3.4M17.8 14.4h3.4" stroke="currentColor" stroke-width="1.4" opacity="0.65"/>
+          <path d="M10.4 9.5c0-.62.68-1 1.22-.68l3.7 2.2a.78.78 0 0 1 0 1.36l-3.7 2.2c-.54.32-1.22-.06-1.22-.68V9.5z" fill="currentColor"/>
+        </svg>`;
+      }
+      if (kind === 'audio') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="3" y="9.5" width="2.4" height="5" rx="1.2" opacity="0.6"/>
+          <rect x="7" y="6" width="2.4" height="12" rx="1.2" opacity="0.85"/>
+          <rect x="11" y="3.5" width="2.4" height="17" rx="1.2"/>
+          <rect x="15" y="6.8" width="2.4" height="10.4" rx="1.2" opacity="0.85"/>
+          <rect x="19" y="9" width="2.4" height="6" rx="1.2" opacity="0.6"/>
+        </svg>`;
+      }
+      if (kind === 'image') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none">
+          <rect x="3" y="4.5" width="18" height="15" rx="3.2" stroke="currentColor" stroke-width="1.7"/>
+          <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/>
+          <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+          <circle cx="17.2" cy="8.2" r="1" fill="currentColor"/>
+        </svg>`;
+      }
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none">
+        <path d="M12 3.2L19.6 7.4v9.2L12 20.8 4.4 16.6V7.4L12 3.2z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="M12 12v8.8M12 12l7.6-4.6M12 12L4.4 7.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" opacity="0.72"/>
+        <path d="M8.3 5.3l7.5 4.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>`;
+    }
+
+    if (pack === 'solid') {
+      if (kind === 'video') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor">
+          <path fill-rule="evenodd" clip-rule="evenodd" d="M5 4.5h14A2.5 2.5 0 0 1 21.5 7v10a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 17V7A2.5 2.5 0 0 1 5 4.5zm5.2 4.35a.9.9 0 0 0-1.35.78v4.74a.9.9 0 0 0 1.35.78l4.2-2.37a.9.9 0 0 0 0-1.56l-4.2-2.37z"/>
+        </svg>`;
+      }
+      if (kind === 'audio') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M19 4.5a1.5 1.5 0 0 0-1.82-1.47l-7.5 1.6A1.5 1.5 0 0 0 8.5 6.1v8.72a3.35 3.35 0 1 0 2 3.08V9.65l6.5-1.38v4.85a3.35 3.35 0 1 0 2 3.08V4.5z"/>
+        </svg>`;
+      }
+      if (kind === 'image') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3.5 4.2a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4zM5.5 17.5h13l-3.9-5.1a.8.8 0 0 0-1.26-.02l-2.6 3.2-1.7-2a.8.8 0 0 0-1.24.02l-2.3 3.9z"/>
+        </svg>`;
+      }
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M4.5 4.5h15a1.5 1.5 0 0 1 1.5 1.5v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1.5 1.5 0 0 1 1.5-1.5zm.5 6h14v7.5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7.5zm4.5 3a.85.85 0 0 0 0 1.7h5a.85.85 0 0 0 0-1.7h-5z"/>
+      </svg>`;
+    }
+
+    if (kind === 'video') {
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.8" y="4.8" width="18.4" height="14.4" rx="3.2"/>
+        <path d="M10.2 9.4l4.6 2.6-4.6 2.6V9.4z"/>
+      </svg>`;
+    }
+    if (kind === 'audio') {
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 13.5a8 8 0 0 1 16 0"/>
+        <rect x="3" y="13" width="3.5" height="6" rx="1.75"/>
+        <rect x="17.5" y="13" width="3.5" height="6" rx="1.75"/>
+      </svg>`;
+    }
+    if (kind === 'image') {
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4.5" width="18" height="15" rx="3"/>
+        <circle cx="8.5" cy="9.5" r="1.4"/>
+        <path d="M21 15.5l-4.5-4.5-5.5 5.5-2.5-2.5L3 19"/>
+      </svg>`;
+    }
+    return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="4.2" rx="1.5"/>
+      <path d="M4.8 8.7v9.3a2 2 0 0 0 2 2h10.4a2 2 0 0 0 2-2V8.7"/>
+      <path d="M10 13h4"/>
+    </svg>`;
+  }
+
+  function renderMasonryCover(r, resBadge) {
+    const aspect = getResourceAspect(r);
+    if (r.cover) {
+      return `
+        <div class="relative w-full overflow-hidden" style="aspect-ratio:${aspect}; background: var(--bg-recessed);">
+          <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+          ${resBadge ? `<span class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold mf-cover-pill tnum">${escapeHtml(resBadge)}</span>` : ''}
+          <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium mf-cover-pill tnum">${r.size}</span>
+        </div>
+      `;
+    }
+    const kind = getCoverKind(r);
+    const kindLabelMap = { video: '视频', audio: '音频', image: '图集', archive: '压缩包' };
+    const hasBackdrop = Boolean(state.coverIconBackdrop);
+    if (kind === 'video') {
+      return `
+        <div class="relative w-full overflow-hidden" style="aspect-ratio:16 / 10;">
+          <div class="mf-art mf-art-video">
+            <div class="mf-art-icon-wrap mf-art-badge">${getCoverSvgIcon('video', hasBackdrop ? 24 : 44)}</div>
+          </div>
+          ${resBadge ? `<span class="absolute top-2 left-2 z-10 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold mf-cover-pill tnum">${escapeHtml(resBadge)}</span>` : ''}
+          <span class="absolute bottom-2 right-2 z-10 px-1.5 py-0.5 rounded-md text-[10px] font-medium mf-cover-pill tnum">${r.size}</span>
+        </div>
+      `;
+    }
+    return `
+      <div class="relative w-full overflow-hidden">
+        <div class="mf-art mf-art-compact mf-art-${kind}">
+          <div class="mf-art-compact-left">
+            <div class="mf-art-icon-wrap mf-art-badge-sm">${getCoverSvgIcon(kind, hasBackdrop ? 18 : 28)}</div>
+            <span class="mf-art-kind-label">${kindLabelMap[kind] || '文件'}</span>
+          </div>
+          <span class="relative z-10 px-1.5 py-0.5 rounded-md text-[10px] font-medium mf-cover-pill tnum shrink-0">${r.size}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderThumbCover(r, unboxedSize, boxedSize) {
+    if (r.cover) {
+      return `<img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />`;
+    }
+    const kind = getCoverKind(r);
+    const hasBackdrop = Boolean(state.coverIconBackdrop);
+    const s = hasBackdrop ? (boxedSize || 17) : (unboxedSize || 28);
+    return `
+      <div class="mf-art mf-art-${kind}">
+        <div class="mf-art-icon-wrap mf-art-badge-xs">${getCoverSvgIcon(kind, s)}</div>
+      </div>
+    `;
+  }
+
   function getTitleClampClass() {
     if (state.masonryTitleLines === '1') return 'mf-clamp-1';
     if (state.masonryTitleLines === '2') return 'mf-clamp-2';
@@ -1621,11 +2034,13 @@
 
   function getSpriteFramesForResource(res, videoFile) {
     // Combine real cover + any image files + simulated multi-frame time-sliced previews from WhatsLink screenshots[]
-    const imgPool = [res.cover];
+    if (!res.cover && !videoFile) return [];
+    const imgPool = [res.cover].filter(Boolean);
     res.files.forEach(f => { if (f.img && !imgPool.includes(f.img)) imgPool.push(f.img); });
     RESOURCES.forEach(other => { if (other.id !== res.id && other.cover && !imgPool.includes(other.cover)) imgPool.push(other.cover); });
     const totalAvailable = 16;
-    const desired = state.spriteFrameCount === 0 ? totalAvailable : Math.min(state.spriteFrameCount, totalAvailable);
+    const maxForRes = typeof res.previewCount === 'number' ? res.previewCount : totalAvailable;
+    const desired = state.spriteFrameCount === 0 ? maxForRes : Math.min(state.spriteFrameCount, maxForRes);
     const seedShift = videoFile ? (videoFile.id.charCodeAt(videoFile.id.length - 1) % 4) : 0;
     const frames = [];
     for (let i = 0; i < desired; i++) {
@@ -1920,11 +2335,7 @@
                 const resBadge = getResolutionBadge(r);
                 return `
                   <button type="button" data-open-detail="${r.id}" class="mf-masonry-item text-left surface-group rounded-2xl overflow-hidden pressable">
-                    <div class="relative w-full overflow-hidden" style="aspect-ratio:${aspect}; background: var(--bg-recessed);">
-                      <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
-                      ${resBadge ? `<span class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold bg-black/62 backdrop-blur-md text-white/95 tnum">${escapeHtml(resBadge)}</span>` : ''}
-                      <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/62 backdrop-blur-md text-white/95 tnum">${r.size}</span>
-                    </div>
+                    ${renderMasonryCover(r, resBadge)}
                     <div class="p-2.5">
                       <div class="text-[12.5px] font-medium ink leading-snug ${clampCls}">${escapeHtml(r.displayTitle)}</div>
                       <div class="text-[11px] ink-3 mt-1 tnum">${formatMediaBreakdown(r)} · ${r.source}</div>
@@ -2244,11 +2655,7 @@
                       const resBadge = getResolutionBadge(r);
                       return `
                         <button type="button" data-open-detail="${r.id}" class="mf-masonry-item text-left surface-group rounded-2xl overflow-hidden pressable">
-                          <div class="relative w-full overflow-hidden" style="aspect-ratio:${aspect}; background: var(--bg-recessed);">
-                            <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
-                            ${resBadge ? `<span class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold bg-black/62 backdrop-blur-md text-white tnum">${escapeHtml(resBadge)}</span>` : ''}
-                            <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/62 backdrop-blur-md text-white tnum">${r.size}</span>
-                          </div>
+                          ${renderMasonryCover(r, resBadge)}
                           <div class="p-2.5">
                             <div class="text-[12.5px] font-medium ink leading-snug ${clampCls}">${highlightKw(r.displayTitle, state.query)}</div>
                             <div class="text-[11px] ink-3 mt-1 tnum">${formatMediaBreakdown(r)} · ${r.source}</div>
@@ -2266,14 +2673,16 @@
                       const frames = getSpriteFramesForResource(r, null).slice(0, 3);
                       return `
                         <button type="button" data-open-detail="${r.id}" class="w-full text-left surface-group rounded-[18px] p-3 block pressable">
-                          <div class="grid grid-cols-3 gap-1.5 mb-2.5">
-                            ${frames.map(fr => `
-                              <div class="relative aspect-[16/10] rounded-lg overflow-hidden" style="background: var(--bg-recessed);">
-                                <img src="${fr.src}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" style="object-position:${fr.pos};" />
-                                <span class="absolute bottom-1 right-1 px-1 rounded text-[8.5px] bg-black/70 text-white tnum">${fr.time}</span>
-                              </div>
-                            `).join('')}
-                          </div>
+                          ${frames.length ? `
+                            <div class="grid grid-cols-3 gap-1.5 mb-2.5">
+                              ${frames.map(fr => `
+                                <div class="relative aspect-[16/10] rounded-lg overflow-hidden" style="background: var(--bg-recessed);">
+                                  <img src="${fr.src}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" style="object-position:${fr.pos};" />
+                                  <span class="absolute bottom-1 right-1 px-1 rounded text-[8.5px] mf-cover-pill tnum">${fr.time}</span>
+                                </div>
+                              `).join('')}
+                            </div>
+                          ` : ''}
                           <div class="text-[13.5px] font-medium ink leading-snug ${clampCls}">${highlightKw(r.displayTitle, state.query)}</div>
                           <div class="text-[11.5px] ink-3 mt-1.5 flex items-center justify-between tnum">
                             <span>${r.size} · ${formatMediaBreakdown(r)}</span>
@@ -2285,6 +2694,32 @@
                   </div>
                 `;
               }
+              if (state.resultView === 'minimal') {
+                return `
+                  <div class="px-4 pt-1">
+                    ${pagedResults.map((r, idx) => `
+                      ${idx > 0 ? `<div class="h-[0.5px]" style="background: var(--hairline);"></div>` : ''}
+                      <div class="py-3 flex items-center gap-2.5">
+                        <button type="button" data-open-detail="${r.id}" class="flex-1 min-w-0 text-left">
+                          <div class="text-[13.5px] font-medium ink leading-snug line-clamp-2">${highlightKw(r.displayTitle, state.query)}</div>
+                          <div class="text-[11px] ink-3 mt-1 flex items-center gap-1.5 tnum">
+                            <span class="font-medium ink-2">${r.size}</span>
+                            <span>·</span>
+                            <span>${formatMediaBreakdown(r)}</span>
+                            <span>·</span>
+                            <span>${r.source}</span>
+                            <span>·</span>
+                            <span>${r.date}</span>
+                          </div>
+                        </button>
+                        <button type="button" data-peek-files="${r.id}" title="查看文件" class="w-8 h-8 rounded-full recessed flex items-center justify-center ink-3 hover:ink shrink-0 pressable">
+                          <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
+                    `).join('')}
+                  </div>
+                `;
+              }
               return `
                 <div class="px-4 pt-1">
                   ${pagedResults.map((r, idx) => {
@@ -2292,7 +2727,7 @@
                       ${idx > 0 ? `<div class="h-[0.5px] ml-[98px]" style="background: var(--hairline);"></div>` : ''}
                       <div class="py-3.5 flex gap-3 items-center">
                         <button type="button" data-open-detail="${r.id}" class="relative w-[86px] h-[58px] rounded-xl overflow-hidden shrink-0 pressable" style="background: var(--bg-surface);">
-                          <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                          ${renderThumbCover(r, 28, 18)}
                         </button>
                         <button type="button" data-open-detail="${r.id}" class="flex-1 min-w-0 text-left">
                           <div class="text-[14px] font-medium ink leading-snug line-clamp-1">${highlightKw(r.displayTitle, state.query)}</div>
@@ -2512,7 +2947,7 @@
 
     return `
       <div class="min-h-full flex flex-col relative ${state.detailSelectMode ? 'pb-24' : 'pb-10'}">
-        ${state.ambientGlow && state.glassStyle !== 'solid' ? `
+        ${state.ambientGlow && state.glassStyle !== 'solid' && res.cover ? `
           <div class="absolute top-0 left-0 right-0 h-[260px] overflow-hidden pointer-events-none z-0">
             <img src="${res.cover}" alt="" class="w-full h-full object-cover opacity-30" style="filter: blur(58px) saturate(180%); transform: scale(1.28);" />
             <div class="absolute inset-0" style="background: linear-gradient(to bottom, transparent 0%, var(--bg-canvas) 96%);"></div>
@@ -2546,7 +2981,10 @@
             <section class="relative z-10 px-5 pt-1 pb-4">
               <!-- Unified Visual Preview Container: Hero Original Aspect + Integrated Frames -->
               <button type="button" id="dt-cover-tap" class="w-full rounded-[20px] overflow-hidden block relative pressable mb-3.5" style="background: var(--bg-recessed); border: 0.5px solid var(--hairline);">
-                <img src="${res.cover}" alt="" class="w-full h-auto max-h-[250px] object-contain mx-auto block ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                ${res.cover
+                  ? `<img src="${res.cover}" alt="" class="w-full h-auto max-h-[250px] object-contain mx-auto block ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />`
+                  : `<div class="w-full" style="aspect-ratio:16 / 9;">${renderThumbCover(res, 52, 28).replace('mf-art-badge-xs', 'mf-art-badge-hero')}</div>`
+                }
               </button>
 
               <h1 class="text-[17.5px] font-semibold ink leading-snug">${escapeHtml(res.displayTitle)}</h1>
@@ -3575,11 +4013,7 @@
                       return `
                         <div class="mf-masonry-item surface-group rounded-2xl overflow-hidden">
                           <button type="button" data-open-detail="${res.id}" class="w-full text-left block pressable">
-                            <div class="relative w-full overflow-hidden" style="aspect-ratio:${getResourceAspect(res)}; background: var(--bg-recessed);">
-                              <img src="${res.cover}" alt="" class="w-full h-full object-cover ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
-                              ${resBadge ? `<span class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold bg-black/62 text-white tracking-wide">${resBadge}</span>` : ''}
-                              <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/62 text-white tnum">${res.size}</span>
-                            </div>
+                            ${renderMasonryCover(res, resBadge)}
                             <div class="px-2.5 pt-2.5 pb-1">
                               <div class="text-[12.5px] font-medium ink leading-snug ${clampCls}">${escapeHtml(res.displayTitle)}</div>
                             </div>
@@ -3607,8 +4041,8 @@
                       ${idx > 0 ? `<div class="h-[0.5px] ml-[84px]" style="background: var(--hairline);"></div>` : ''}
                       <div class="p-3 flex items-center gap-3">
                         <button type="button" data-open-detail="${res.id}" class="relative w-[64px] h-[46px] rounded-xl overflow-hidden shrink-0 pressable" style="background: var(--bg-recessed);">
-                          <img src="${res.cover}" alt="" class="w-full h-full object-cover ${res.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
-                          ${resBadge ? `<span class="absolute top-1 left-1 px-1 py-0.5 rounded text-[8.5px] font-semibold bg-black/65 text-white leading-none">${resBadge}</span>` : ''}
+                          ${renderThumbCover(res, 24, 16)}
+                          ${res.cover && resBadge ? `<span class="absolute top-1 left-1 px-1 py-0.5 rounded text-[8.5px] font-semibold mf-cover-pill leading-none">${resBadge}</span>` : ''}
                         </button>
                         <button type="button" data-open-detail="${res.id}" class="flex-1 min-w-0 text-left">
                           <div class="text-[13.5px] font-medium ink truncate">${escapeHtml(res.displayTitle)}</div>
@@ -3854,7 +4288,7 @@
                         </button>
                       ` : ''}
                       <button type="button" data-open-detail="${r.id}" class="w-[62px] h-[44px] rounded-xl overflow-hidden shrink-0 pressable" style="background: var(--bg-recessed);">
-                        <img src="${r.cover}" alt="" class="w-full h-full object-cover ${r.nsfw && state.nsfwBlur ? 'nsfw-blur' : ''}" />
+                        ${renderThumbCover(r, 24, 16)}
                       </button>
                       <button type="button" data-open-detail="${r.id}" class="flex-1 min-w-0 text-left">
                         <div class="text-[13.5px] font-medium ink truncate">${escapeHtml(r.displayTitle)}</div>
@@ -4228,17 +4662,17 @@
           </header>
           <div class="px-4 space-y-4">
             <div class="surface-group rounded-[20px] overflow-hidden">
-              ${row({ id: 'set-cat-preview', icon: 'images', title: '预览与排版', sub: `雪碧图 ${state.spriteFrameCount === 0 ? '全部' : state.spriteFrameCount + ' 帧'} · 标题${state.masonryTitleLines === 'full' ? '完整展示' : '限 ' + state.masonryTitleLines + ' 行'}`, isFirst: true })}
+              ${row({ id: 'set-cat-preview', icon: 'images', title: '预览与排版', sub: `${({ masonry: '无界网格', card: '精致卡片', list: '紧凑列表', minimal: '极简列表' })[state.resultView] || '无界网格'} · ${(state.coverFallbackStyle || 'satin') === 'ambient' ? '多彩氛围' : '素雅浮雕'} · 雪碧图 ${state.spriteFrameCount === 0 ? '全部' : state.spriteFrameCount + ' 帧'}`, isFirst: true })}
               ${row({ id: 'set-cat-appearance', icon: 'palette', title: '外观与材质', sub: `${themeLabel} · ${skinObj.name} · ${navLabel}` })}
               ${row({ id: 'set-cat-navigation', icon: 'hand', title: '导航与手势', sub: `侧滑返回 · 滑动切换` })}
-              ${row({ id: 'set-cat-search', icon: 'search', title: '搜索与打开', sub: `${state.defaultExternalApp ? getExternalAppName(state.defaultExternalApp) : '每次询问'} · 排序 · 剪贴板与过滤` })}
+              ${row({ id: 'set-cat-search', icon: 'search', title: '搜索与打开', sub: `${state.defaultExternalApp ? getExternalAppName(state.defaultExternalApp) : '每次询问'} · 高亮 · 排序与过滤` })}
               ${state.experimentalOnlinePlay ? row({ id: 'set-cat-player', icon: 'play-circle', title: '播放器设置', sub: `${engineLabel} · 长按 ${state.longPressSpeed}x · 双击 ${state.doubleTapSec}s` }) : ''}
-              ${row({ id: 'set-cat-storage', icon: 'hard-drive', title: '存储与缓存', sub: `预览图缓存 · ${state.downloadPath.replace('/Download/', '')}` })}
+              ${row({ id: 'set-cat-storage', icon: 'hard-drive', title: '存储与缓存', sub: `已用 ${state.cacheUsedMB > 0 ? state.cacheUsedMB.toFixed(1) + ' MB' : '0 B'} · 上限 ${state.streamCacheMB >= 1024 ? (state.streamCacheMB / 1024) + ' GB' : state.streamCacheMB + ' MB'}` })}
               ${row({ id: 'set-cat-experimental', icon: 'flask-conical', title: '实验功能', sub: `${[state.experimentalOnlinePlay && '边下边播', state.experimentalCloudDrive && '虚拟云盘', state.experimentalDownload && '本地下载'].filter(Boolean).join(' · ') || '均已关闭'}` })}
             </div>
 
             <div class="surface-group rounded-[20px] overflow-hidden">
-              ${row({ id: 'set-check-update', icon: 'arrow-up-circle', title: '检查更新', value: 'v1.0.0-rc.4', badge: '1.0 正式版', isFirst: true })}
+              ${row({ id: 'set-check-update', icon: 'arrow-up-circle', title: '检查更新', value: 'v1.0.0-rc.8', isFirst: true })}
             </div>
           </div>
         </div>
@@ -4251,7 +4685,7 @@
       navigation: '导航与手势',
       player: '播放器设置',
       search: '搜索与打开',
-      storage: '存储与下载',
+      storage: '存储与缓存',
       experimental: '实验功能'
     };
 
@@ -4265,26 +4699,190 @@
     `;
 
     if (state.settingsSubPage === 'preview') {
-      const kwStyleMap = { pill: '底色胶囊', text: '高亮文字', underline: '下划线' };
-      const kwColorMap = { accent: '跟随主题', amber: '琥珀金', emerald: '翠绿', sky: '天青', rose: '玫红' };
+      const checkBadge = `<span class="choice-badge"><i data-lucide="check" class="w-2.5 h-2.5 stroke-[3]"></i></span>`;
+      const layouts = [
+        { id: 'masonry', label: '无界网格' },
+        { id: 'card', label: '精致卡片' },
+        { id: 'list', label: '紧凑列表' },
+        { id: 'minimal', label: '极简列表' }
+      ];
+      const fbStyles = [
+        { id: 'satin', label: '素雅浮雕', sub: '跟随皮肤 · 默认' },
+        { id: 'ambient', label: '多彩氛围', sub: '四色微光 · 可选' }
+      ];
+      const hasBackdrop = Boolean(state.coverIconBackdrop);
       return `
         <div class="pb-10">
           ${subHeader}
-          <div class="px-4 space-y-4">
-            <div class="surface-group rounded-[20px] overflow-hidden">
-              ${row({ id: 'set-sprite-count', icon: 'grid-3x3', title: '雪碧图预览帧数', sub: '磁力详情页默认展示的多帧预览图数量', value: state.spriteFrameCount === 0 ? '全部' : state.spriteFrameCount + ' 帧', isFirst: true })}
-              ${row({ id: 'set-title-lines', icon: 'align-left', title: '无界网格标题行数', sub: '自适应卡片高度，可完整展示标题不截断', value: state.masonryTitleLines === 'full' ? '完整展示' : '最多 ' + state.masonryTitleLines + ' 行' })}
-              ${row({ id: 'set-default-view', icon: 'layout-grid', title: '搜索结果默认排版', sub: '无界网格支持按原图比例自由错落排版', value: state.resultView === 'masonry' ? '无界网格' : state.resultView === 'card' ? '精致卡片' : '紧凑列表' })}
-              ${row({ id: 'set-hide-empty-tabs', icon: 'filter', title: '仅展示有结果的搜索源标签', sub: '隐藏 0 结果与异常源标签，保持顶栏清爽', type: 'switch', checked: state.hideEmptySourceTabs })}
-              ${row({ id: 'set-lib-tab-counts', icon: 'hash', title: '片库标签显示数量', sub: '在收藏、历史等顶部分段标签旁显示数量角标', type: 'switch', checked: state.showLibraryTabCounts })}
-            </div>
-            <div class="surface-group rounded-[20px] overflow-hidden">
-              ${row({ id: 'set-kw-style', icon: 'highlighter', title: '搜索关键词高亮样式', sub: '搜索结果标题中匹配词的标注方式', value: kwStyleMap[state.kwHighlightStyle] || '底色胶囊', isFirst: true })}
-              ${row({ id: 'set-kw-color', icon: 'droplet', title: '搜索关键词高亮颜色', sub: '自动适配深浅模式对比度', value: kwColorMap[state.kwHighlightColor] || '跟随主题' })}
-            </div>
-            <div class="recessed rounded-2xl px-4 py-3 text-[12.5px] ink-2 leading-relaxed">
-              效果预览：星际穿越 <mark class="kw">4K</mark> <mark class="kw">REMUX</mark> 蓝光原盘
-            </div>
+          <div class="px-4 space-y-5">
+            <section>
+              <div class="px-1.5 mb-2 text-[12px] font-medium ink-3">搜索结果默认排版</div>
+              <div class="grid grid-cols-2 gap-2.5">
+                ${layouts.map(l => {
+                  const active = state.resultView === l.id;
+                  const covGrad = 'background: linear-gradient(145deg, color-mix(in srgb, var(--ink) 22%, var(--bg-surface)) 0%, color-mix(in srgb, var(--ink) 8%, var(--bg-canvas)) 100%);';
+                  const covGrad2 = 'background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 26%, var(--bg-surface)) 0%, color-mix(in srgb, var(--ink) 10%, var(--bg-canvas)) 100%);';
+                  const cardBox = 'background: var(--bg-surface); border: 0.5px solid var(--hairline);';
+                  const skel = l.id === 'masonry'
+                    ? `<div class="grid grid-cols-2 gap-1.5 h-[68px] overflow-hidden">
+                         <div class="rounded-[7px] overflow-hidden flex flex-col" style="${cardBox}">
+                           <div class="h-[34px] relative" style="${covGrad}">
+                             <span class="absolute top-1 left-1 w-3.5 h-1.5 rounded-[2px] bg-black/55"></span>
+                             <span class="absolute bottom-1 right-1 w-5 h-1.5 rounded-[2px] bg-black/55"></span>
+                           </div>
+                           <div class="p-1.5 space-y-1">
+                             <div class="h-1.5 w-[88%] rounded-full bg-current opacity-45"></div>
+                             <div class="h-1 w-[58%] rounded-full bg-current opacity-20"></div>
+                           </div>
+                         </div>
+                         <div class="flex flex-col gap-1.5">
+                           <div class="rounded-[7px] overflow-hidden" style="${cardBox}">
+                             <div class="h-[18px] px-1.5 flex items-center justify-between" style="${covGrad2}">
+                               <span class="w-2.5 h-2.5 rounded-[3px] bg-current opacity-35"></span>
+                               <span class="w-4 h-1.5 rounded-[2px] bg-black/45"></span>
+                             </div>
+                             <div class="p-1 space-y-1">
+                               <div class="h-1.5 w-[82%] rounded-full bg-current opacity-40"></div>
+                             </div>
+                           </div>
+                           <div class="flex-1 rounded-[7px] overflow-hidden" style="${cardBox}">
+                             <div class="h-full relative" style="${covGrad}">
+                               <span class="absolute top-1 left-1 w-3 h-1.5 rounded-[2px] bg-black/50"></span>
+                             </div>
+                           </div>
+                         </div>
+                       </div>`
+                    : l.id === 'card'
+                    ? `<div class="h-[68px] rounded-[8px] p-1.5 flex flex-col justify-between" style="${cardBox}">
+                         <div class="grid grid-cols-3 gap-1">
+                           ${[covGrad, covGrad2, covGrad].map(g => `<div class="h-[26px] rounded-[4px] relative" style="${g}"><span class="absolute bottom-0.5 right-0.5 w-3.5 h-1 rounded-[1.5px] bg-black/55"></span></div>`).join('')}
+                         </div>
+                         <div class="space-y-1 px-0.5">
+                           <div class="h-1.5 w-[90%] rounded-full bg-current opacity-45"></div>
+                           <div class="h-1.5 w-[58%] rounded-full bg-current opacity-30"></div>
+                         </div>
+                         <div class="flex items-center justify-between px-0.5">
+                           <div class="flex items-center gap-1">
+                             <span class="w-6 h-1 rounded-full bg-current opacity-20"></span>
+                             <span class="w-4 h-1 rounded-full bg-current opacity-15"></span>
+                           </div>
+                           <span class="w-5 h-1 rounded-full bg-current opacity-20"></span>
+                         </div>
+                       </div>`
+                    : l.id === 'list'
+                    ? `<div class="h-[68px] flex flex-col justify-between py-0.5">
+                         ${[covGrad, covGrad2].map((g, idx) => `
+                           ${idx > 0 ? `<div class="h-[0.5px] ml-[36px]" style="background: var(--hairline);"></div>` : ''}
+                           <div class="flex items-center gap-2">
+                             <div class="w-[30px] h-[22px] rounded-[5px] shrink-0 relative" style="${g}">
+                               <span class="absolute bottom-0.5 right-0.5 w-3 h-1 rounded-[1.5px] bg-black/50"></span>
+                             </div>
+                             <div class="flex-1 min-w-0 space-y-1">
+                               <div class="h-1.5 w-[88%] rounded-full bg-current opacity-45"></div>
+                               <div class="h-1 w-[56%] rounded-full bg-current opacity-20"></div>
+                             </div>
+                             <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background: var(--bg-recessed); border: 0.5px solid var(--hairline);"></span>
+                           </div>
+                         `).join('')}
+                       </div>`
+                    : `<div class="h-[68px] flex flex-col justify-between py-0.5">
+                         ${[0, 1, 2].map(idx => `
+                           ${idx > 0 ? `<div class="h-[0.5px]" style="background: var(--hairline);"></div>` : ''}
+                           <div class="flex items-center justify-between gap-2">
+                             <div class="flex-1 space-y-1">
+                               <div class="flex items-center gap-1">
+                                 <span class="h-1.5 rounded-full bg-current opacity-45" style="width:${idx === 1 ? '38%' : '48%'};"></span>
+                                 <span class="h-1.5 w-4 rounded-full" style="background: var(--accent); opacity: 0.85;"></span>
+                                 <span class="h-1.5 rounded-full bg-current opacity-35" style="width:20%;"></span>
+                               </div>
+                               <div class="flex items-center gap-1.5">
+                                 <span class="h-1 w-6 rounded-full bg-current opacity-25"></span>
+                                 <span class="h-1 w-8 rounded-full bg-current opacity-15"></span>
+                               </div>
+                             </div>
+                             <span class="w-3 h-3 rounded-full shrink-0" style="background: var(--bg-recessed);"></span>
+                           </div>
+                         `).join('')}
+                       </div>`;
+                  return `
+                    <button type="button" data-pick-layout="${l.id}" class="p-2 rounded-[18px] choice-card ${active ? 'choice-card-active' : ''} text-left relative pressable">
+                      <div class="p-1.5 rounded-[10px] mb-2 ink" style="background: var(--bg-canvas); border: 0.5px solid var(--hairline);">${skel}</div>
+                      <div class="flex items-center justify-between px-0.5">
+                        <span class="text-[12.5px] ${active ? 'font-semibold ink' : 'ink-2'}">${l.label}</span>
+                        ${active ? checkBadge : ''}
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+
+            <section class="space-y-2.5">
+              <div class="px-1.5 text-[12px] font-medium ink-3">无封面兜底样式</div>
+              <div class="grid grid-cols-2 gap-2.5">
+                ${fbStyles.map(st => {
+                  const active = (state.coverFallbackStyle || 'satin') === st.id;
+                  return `
+                    <button type="button" data-pick-fb="${st.id}" class="p-2 rounded-[18px] choice-card ${active ? 'choice-card-active' : ''} text-left relative pressable">
+                      <div class="relative w-full aspect-[16/10] rounded-[10px] overflow-hidden mb-2" style="${st.id === 'ambient'
+                        ? (resolveDarkMode()
+                          ? 'background: radial-gradient(circle at 30% 20%, rgba(92,148,255,0.26), transparent 65%), linear-gradient(150deg, #1b2436 0%, #101521 100%); color: #8eb8ff;'
+                          : 'background: radial-gradient(circle at 28% 18%, rgba(255,255,255,0.72), transparent 62%), linear-gradient(150deg, #e3ecfa 0%, #d0dff5 100%); color: #2b5fb8;')
+                        : (resolveDarkMode()
+                          ? 'background: radial-gradient(ellipse 88% 76% at 26% 18%, color-mix(in srgb, var(--ink) 11%, transparent), transparent 64%), linear-gradient(155deg, color-mix(in srgb, var(--ink) 8%, var(--bg-surface)) 0%, color-mix(in srgb, var(--bg-canvas) 76%, var(--bg-surface)) 100%); color: color-mix(in srgb, var(--ink) 88%, transparent);'
+                          : 'background: radial-gradient(ellipse 88% 76% at 24% 16%, rgba(255,255,255,0.92), transparent 62%), linear-gradient(155deg, color-mix(in srgb, var(--ink) 2.5%, var(--bg-surface)) 0%, color-mix(in srgb, var(--ink) 9%, var(--bg-surface)) 100%); color: color-mix(in srgb, var(--ink) 86%, transparent);')}">
+                        <div class="w-full h-full flex items-center justify-center">
+                          <div class="mf-art-icon-wrap mf-art-badge">${getCoverSvgIcon('video', hasBackdrop ? 20 : 34)}</div>
+                        </div>
+                        <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[8.5px] font-semibold mf-cover-pill tnum">4K</span>
+                        <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded text-[8.5px] font-medium mf-cover-pill tnum">62.4 GB</span>
+                      </div>
+                      <div class="flex items-center justify-between px-0.5">
+                        <div>
+                          <div class="text-[12.5px] ${active ? 'font-semibold ink' : 'ink-2'}">${st.label}</div>
+                          <div class="text-[10.5px] ink-3">${st.sub}</div>
+                        </div>
+                        ${active ? checkBadge : ''}
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <div class="surface-group rounded-[20px] overflow-hidden">
+                ${row({ id: 'set-cover-backdrop', icon: 'square', title: '兜底图标圆角底座', sub: '关闭时放大居中图标更简洁，开启后叠加毛玻璃方圆底座', type: 'switch', checked: hasBackdrop, isFirst: true })}
+              </div>
+            </section>
+
+            <section>
+              <div class="px-1.5 mb-2 text-[12px] font-medium ink-3">文件类型图标风格</div>
+              <div class="grid grid-cols-2 gap-2.5">
+                ${COVER_ICON_PACKS.map(p => {
+                  const active = (state.coverIconStyle || 'editorial') === p.id;
+                  const savedPack = state.coverIconStyle;
+                  state.coverIconStyle = p.id;
+                  const iconsHtml = ['video', 'audio', 'image', 'archive'].map(k => getCoverSvgIcon(k, 19)).join('');
+                  state.coverIconStyle = savedPack;
+                  return `
+                    <button type="button" data-pick-icon="${p.id}" class="p-2 rounded-[18px] choice-card ${active ? 'choice-card-active' : ''} text-left relative pressable">
+                      <div class="flex items-center justify-around py-2.5 px-1.5 rounded-[10px] mb-2 ink" style="background: var(--bg-canvas); border: 0.5px solid var(--hairline);">${iconsHtml}</div>
+                      <div class="flex items-center justify-between px-0.5">
+                        <span class="text-[12.5px] ${active ? 'font-semibold ink' : 'ink-2'}">${p.label}</span>
+                        ${active ? checkBadge : ''}
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+
+            <section>
+              <div class="px-1.5 mb-2 text-[12px] font-medium ink-3">展示细节</div>
+              <div class="surface-group rounded-[20px] overflow-hidden">
+                ${row({ id: 'set-sprite-count', icon: 'grid-3x3', title: '雪碧图预览帧数', sub: '磁力详情页默认展示的多帧预览图数量', value: state.spriteFrameCount === 0 ? '全部' : state.spriteFrameCount + ' 帧', isFirst: true })}
+                ${row({ id: 'set-title-lines', icon: 'align-left', title: '无界网格标题行数', sub: '自适应卡片高度，可完整展示标题不截断', value: state.masonryTitleLines === 'full' ? '完整展示' : '最多 ' + state.masonryTitleLines + ' 行' })}
+                ${row({ id: 'set-lib-tab-counts', icon: 'hash', title: '片库标签显示数量', sub: '在收藏、历史等顶部分段标签旁显示数量角标', type: 'switch', checked: state.showLibraryTabCounts })}
+              </div>
+            </section>
           </div>
         </div>
       `;
@@ -4376,12 +4974,18 @@
             <section>
               <div class="px-1.5 mb-2 text-[12px] font-medium ink-3">弹层背景材质</div>
               <div class="grid grid-cols-3 gap-2.5">
-                ${[
-                  { id: 'liquid', label: '液态磨砂', blur: 'blur(8px)', bg: 'color-mix(in srgb, var(--bg-surface) 62%, transparent)' },
-                  { id: 'soft', label: '柔和雾面', blur: 'blur(3px)', bg: 'color-mix(in srgb, var(--bg-surface) 84%, transparent)' },
-                  { id: 'solid', label: '纯色', blur: 'none', bg: 'var(--bg-surface)' }
-                ].map(g => {
-                  const active = state.glassStyle === g.id;
+                ${(() => {
+                  const isDarkNow = resolveDarkMode();
+                  return [
+                    { id: 'liquid', label: '液态磨砂', defOp: isDarkNow ? 48 : 56, defBl: 28 },
+                    { id: 'soft', label: '柔和雾面', defOp: isDarkNow ? 68 : 74, defBl: 14 },
+                    { id: 'solid', label: '纯色', defOp: 100, defBl: 0 }
+                  ].map(g => {
+                    const active = state.glassStyle === g.id;
+                    const op = g.id === 'solid' ? 100 : (active && state.glassOpacity !== null ? state.glassOpacity : g.defOp);
+                    const bl = g.id === 'solid' ? 0 : Math.max(2, Math.round((active && state.glassBlur !== null ? state.glassBlur : g.defBl) / 3));
+                    g.bg = g.id === 'solid' ? 'var(--bg-surface)' : `color-mix(in srgb, var(--bg-surface) ${op}%, transparent)`;
+                    g.blur = g.id === 'solid' ? 'none' : `blur(${bl}px)`;
                   return `
                     <button type="button" data-pick-glass="${g.id}" class="p-2 rounded-[18px] choice-card ${active ? 'choice-card-active' : ''} flex flex-col items-center gap-2">
                       ${active ? `<span class="absolute top-1.5 right-1.5 z-10">${checkBadge}</span>` : ''}
@@ -4396,7 +5000,8 @@
                       <span class="text-[12px] ${active ? 'font-semibold ink' : 'ink-2'} text-center">${g.label}</span>
                     </button>
                   `;
-                }).join('')}
+                  }).join('');
+                })()}
               </div>
               ${state.glassStyle !== 'solid' ? (() => {
                 const isDarkNow = resolveDarkMode();
@@ -4530,34 +5135,112 @@
 
     if (state.settingsSubPage === 'search') {
       const sortMap = { relevance: '相关度', date: '最新收录', seeders: '热度', size_desc: '体积最大', size_asc: '体积最小', files_desc: '文件数' };
+      const kwStyles = [
+        { id: 'text', label: '高亮文字' },
+        { id: 'pill', label: '底色胶囊' },
+        { id: 'underline', label: '下划线' }
+      ];
+      const kwColors = [
+        { id: 'accent', label: '跟随主题', swatch: 'var(--accent)' },
+        { id: 'amber', label: '琥珀金', swatch: '#F59E0B' },
+        { id: 'emerald', label: '翠绿', swatch: '#10B981' },
+        { id: 'sky', label: '天青', swatch: '#38BDF8' },
+        { id: 'rose', label: '玫红', swatch: '#F43F5E' }
+      ];
       return `
         <div class="pb-10">
           ${subHeader}
-          <div class="px-4 space-y-4">
-            <div class="surface-group rounded-[20px] overflow-hidden">
-              ${row({ id: 'set-default-ext-app', icon: 'external-link', title: '默认打开方式', sub: '点击「打开磁力」时直接唤起的应用', value: state.defaultExternalApp ? getExternalAppName(state.defaultExternalApp) : '每次询问', isFirst: true })}
-              ${row({ id: 'set-default-sort', icon: 'arrow-up-down', title: '默认排序方式', sub: '搜索结果默认排序（部分站点按本地重排）', value: sortMap[state.resultSort] || '相关度' })}
-            </div>
-            <div class="surface-group rounded-[20px] overflow-hidden">
-              ${row({ id: 'set-clip', icon: 'clipboard', title: '自动识别剪贴板磁力', type: 'switch', checked: state.clipboardAutoDetect, isFirst: true })}
-              ${row({ id: 'set-autosort', icon: 'arrow-down-narrow-wide', title: '测速后按延迟自动排序', type: 'switch', checked: state.autoSortLatencyDisplay })}
-              ${row({ id: 'set-adfilter', icon: 'shield-check', title: '自动隐藏广告文件', type: 'switch', checked: state.filterAdFiles })}
-              ${row({ id: 'set-nsfw', icon: 'eye-off', title: '私密封面模糊', type: 'switch', checked: state.nsfwBlur })}
-            </div>
+          <div class="px-4 space-y-5">
+            <section>
+              <div class="px-1.5 mb-2 text-[12px] font-medium ink-3">打开与排序</div>
+              <div class="surface-group rounded-[20px] overflow-hidden">
+                ${row({ id: 'set-default-ext-app', icon: 'external-link', title: '默认打开方式', sub: '点击「打开磁力」时直接唤起的应用', value: state.defaultExternalApp ? getExternalAppName(state.defaultExternalApp) : '每次询问', isFirst: true })}
+                ${row({ id: 'set-default-sort', icon: 'arrow-up-down', title: '默认排序方式', sub: '搜索结果默认排序（部分站点按本地重排）', value: sortMap[state.resultSort] || '相关度' })}
+                ${row({ id: 'set-quick-preview', icon: 'mouse-pointer-click', title: '单击快速预览，双击进入详情', sub: '搜索结果单击弹出底部快速预览，双击直接进入详情页', type: 'switch', checked: state.quickPreviewOnClick !== false })}
+              </div>
+            </section>
+
+            <section class="space-y-2.5">
+              <div class="px-1.5 text-[12px] font-medium ink-3">搜索关键词高亮</div>
+              <div class="grid grid-cols-3 gap-2">
+                ${kwStyles.map(st => {
+                  const active = state.kwHighlightStyle === st.id;
+                  return `<button type="button" data-pick-kw-style="${st.id}" class="h-9 rounded-xl text-[12.5px] font-medium pressable ${active ? 'btn-primary' : 'surface-group ink'}">${st.label}</button>`;
+                }).join('')}
+              </div>
+              <div class="grid grid-cols-5 gap-1.5">
+                ${kwColors.map(c => {
+                  const active = state.kwHighlightColor === c.id;
+                  return `
+                    <button type="button" data-pick-kw-color="${c.id}" class="rounded-[14px] choice-card ${active ? 'choice-card-active' : ''} py-2 px-1 flex flex-col items-center gap-1.5 pressable">
+                      <span class="w-4 h-4 rounded-full" style="background:${c.swatch}; border: ${active ? '1.5px solid var(--ink)' : '0.5px solid var(--hairline-strong)'};"></span>
+                      <span class="text-[10px] ${active ? 'font-semibold ink' : 'ink-2'} truncate max-w-full">${c.label}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <div class="recessed rounded-2xl px-4 py-3 text-[12.5px] ink-2 leading-relaxed">
+                效果预览：星际穿越 <mark class="kw">4K</mark> <mark class="kw">REMUX</mark> 蓝光原盘
+              </div>
+            </section>
+
+            <section>
+              <div class="px-1.5 mb-2 text-[12px] font-medium ink-3">搜索源与内容过滤</div>
+              <div class="surface-group rounded-[20px] overflow-hidden">
+                ${row({ id: 'set-hide-empty-tabs', icon: 'filter', title: '仅展示有结果的搜索源标签', sub: '隐藏 0 结果与异常源标签，保持顶栏清爽', type: 'switch', checked: state.hideEmptySourceTabs, isFirst: true })}
+                ${row({ id: 'set-autosort', icon: 'arrow-down-narrow-wide', title: '测速后按延迟自动排序', type: 'switch', checked: state.autoSortLatencyDisplay })}
+                ${row({ id: 'set-clip', icon: 'clipboard', title: '自动识别剪贴板磁力', type: 'switch', checked: state.clipboardAutoDetect })}
+                ${row({ id: 'set-adfilter', icon: 'shield-check', title: '自动隐藏广告文件', type: 'switch', checked: state.filterAdFiles })}
+                ${row({ id: 'set-nsfw', icon: 'eye-off', title: '私密封面模糊', type: 'switch', checked: state.nsfwBlur })}
+              </div>
+            </section>
           </div>
         </div>
       `;
     }
 
     // storage
+    const capMB = Math.max(512, Number(state.streamCacheMB) || 1024);
+    const usedMB = Math.max(0, Number(state.cacheUsedMB) || 0);
+    const usedPct = Math.min(100, usedMB > 0 ? Math.max(2, (usedMB / capMB) * 100) : 0);
+    const capLabel = capMB >= 1024 ? `${capMB / 1024} GB` : `${capMB} MB`;
+    const usedLabel = usedMB >= 1024 ? `${(usedMB / 1024).toFixed(2)} GB` : usedMB > 0 ? `${usedMB.toFixed(1)} MB` : '0 B';
+    const cacheTiers = [
+      { mb: 512, label: '512 MB' },
+      { mb: 1024, label: '1 GB' },
+      { mb: 2048, label: '2 GB' },
+      { mb: 5120, label: '5 GB' },
+      { mb: 10240, label: '10 GB' }
+    ];
     return `
       <div class="pb-10">
         ${subHeader}
         <div class="px-4 space-y-4">
+          <div class="surface-group rounded-[20px] p-4 space-y-2.5">
+            <div class="flex items-end justify-between">
+              <div>
+                <div class="text-[12px] ink-2">本地缓存已占用</div>
+                <div class="text-[22px] font-bold ink tnum mt-0.5">${usedLabel}</div>
+              </div>
+              <div class="text-[12px] ink-3 tnum">上限 ${capLabel}</div>
+            </div>
+            <div class="w-full h-1.5 rounded-full recessed overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-300" style="width:${usedPct}%; background: var(--accent);"></div>
+            </div>
+            <div class="text-[11.5px] ink-3">包含封面与雪碧图缓存、流媒体分片及字幕临时文件</div>
+          </div>
           <div class="surface-group rounded-[20px] overflow-hidden">
-            ${row({ id: 'set-path', icon: 'folder', title: '下载位置', value: state.downloadPath.replace('/Download/', ''), isFirst: true })}
-            ${row({ id: 'set-cache-size', icon: 'database', title: '流式边播缓存上限', value: `${state.streamCacheMB} MB` })}
-            ${row({ id: 'set-clear-cache', icon: 'trash-2', title: '清理本地流缓存', value: '128 MB' })}
+            <div class="px-4 py-3.5 space-y-2.5">
+              <div class="text-[14px] font-medium ink">本地缓存上限</div>
+              <div class="grid grid-cols-5 gap-1.5">
+                ${cacheTiers.map(t => {
+                  const active = capMB === t.mb;
+                  return `<button type="button" data-pick-cache-cap="${t.mb}" class="h-8 rounded-[10px] text-[11px] tnum pressable ${active ? 'btn-primary font-semibold' : 'recessed ink-2'}">${t.label}</button>`;
+                }).join('')}
+              </div>
+            </div>
+            ${row({ id: 'set-path', icon: 'folder', title: '默认保存路径', value: state.downloadPath.replace('/Download/', '') })}
+            ${row({ id: 'set-clear-cache', icon: 'trash-2', title: '清理本地缓存', value: usedLabel })}
           </div>
         </div>
       </div>
@@ -5304,9 +5987,9 @@
       $('sr-back').onclick = goBack;
       $('sr-edit-query').onclick = () => navigateTo('search-entry', { replace: true, anim: 'fade' });
       $('sr-toggle-view').onclick = () => {
-        const order = ['masonry', 'card', 'list'];
+        const order = ['masonry', 'card', 'list', 'minimal'];
         state.resultView = order[(order.indexOf(state.resultView) + 1) % order.length];
-        showToast(state.resultView === 'masonry' ? '无界网格（原图比例）' : state.resultView === 'card' ? '精致多图卡片' : '紧凑列表');
+        showToast(({ masonry: '无界网格', card: '精致卡片', list: '紧凑列表', minimal: '极简列表' })[state.resultView]);
         render();
       };
       const hideBtn = $('sr-toggle-hide-empty');
@@ -6356,6 +7039,31 @@
           onSelect: (v) => { state.resultView = v; render(); }
         });
       });
+      bindClick('set-cover-fallback', () => {
+        openOptionPicker({
+          title: '无封面兜底样式',
+          selectedValue: state.coverFallbackStyle || 'satin',
+          options: [
+            { value: 'satin', label: '素雅浮雕（默认）', desc: '跟随当前皮肤色调的纯净缎面质感，克制统一' },
+            { value: 'ambient', label: '多彩氛围', desc: '按媒体类型呈现柔和氛围微光' }
+          ],
+          onSelect: (v) => { state.coverFallbackStyle = v; applyTheme(); render(); }
+        });
+      });
+      bindClick('set-cover-icon-style', () => {
+        openOptionPicker({
+          title: '文件类型图标风格',
+          selectedValue: state.coverIconStyle || 'editorial',
+          options: COVER_ICON_PACKS.map(p => ({ value: p.id, label: p.id === 'editorial' ? p.label + '（默认）' : p.label, desc: p.desc })),
+          onSelect: (v) => { state.coverIconStyle = v; applyTheme(); render(); }
+        });
+      });
+      bindClick('set-cover-backdrop', () => { state.coverIconBackdrop = !state.coverIconBackdrop; applyTheme(); render(); });
+      vp.querySelectorAll('[data-pick-layout]').forEach(el => { el.onclick = () => { state.resultView = el.getAttribute('data-pick-layout'); render(); }; });
+      vp.querySelectorAll('[data-pick-fb]').forEach(el => { el.onclick = () => { state.coverFallbackStyle = el.getAttribute('data-pick-fb'); applyTheme(); render(); }; });
+      vp.querySelectorAll('[data-pick-icon]').forEach(el => { el.onclick = () => { state.coverIconStyle = el.getAttribute('data-pick-icon'); applyTheme(); render(); }; });
+      vp.querySelectorAll('[data-pick-kw-style]').forEach(el => { el.onclick = () => { state.kwHighlightStyle = el.getAttribute('data-pick-kw-style'); applyTheme(); render(); }; });
+      vp.querySelectorAll('[data-pick-kw-color]').forEach(el => { el.onclick = () => { state.kwHighlightColor = el.getAttribute('data-pick-kw-color'); applyTheme(); render(); }; });
       bindClick('set-hide-empty-tabs', () => { state.hideEmptySourceTabs = !state.hideEmptySourceTabs; render(); });
       bindClick('set-lib-tab-counts', () => { state.showLibraryTabCounts = !state.showLibraryTabCounts; render(); });
       bindClick('set-kw-style', () => {
@@ -6515,15 +7223,25 @@
           title: '流式边播缓存上限',
           selectedValue: String(state.streamCacheMB),
           options: [
-            { value: '256', label: '256 MB' },
             { value: '512', label: '512 MB' },
             { value: '1024', label: '1 GB' },
-            { value: '2048', label: '2 GB' }
+            { value: '2048', label: '2 GB' },
+            { value: '5120', label: '5 GB' },
+            { value: '10240', label: '10 GB' }
           ],
           onSelect: (v) => { state.streamCacheMB = Number(v); render(); }
         });
       });
-      bindClick('set-clear-cache', () => showToast('已清理 128 MB 本地流缓存'));
+      bindClick('set-quick-preview', () => { state.quickPreviewOnClick = state.quickPreviewOnClick === false; render(); });
+      vp.querySelectorAll('[data-pick-cache-cap]').forEach(el => {
+        el.onclick = () => { state.streamCacheMB = Number(el.getAttribute('data-pick-cache-cap')); render(); };
+      });
+      bindClick('set-clear-cache', () => {
+        const freed = state.cacheUsedMB > 0 ? state.cacheUsedMB.toFixed(1) + ' MB' : '0 B';
+        state.cacheUsedMB = 0;
+        render();
+        showToast('已清理本地缓存 ' + freed);
+      });
     }
   }
 
@@ -6534,6 +7252,18 @@
   $('ctl-sys').onclick = () => { state.themeMode = 'system'; applyTheme(); render(); };
   $('ctl-dark').onclick = () => { state.themeMode = 'dark'; applyTheme(); render(); };
   $('ctl-light').onclick = () => { state.themeMode = 'light'; applyTheme(); render(); };
+  $('ctl-fb-satin').onclick = () => { state.coverFallbackStyle = 'satin'; applyTheme(); render(); showToast('背景风格：素雅浮雕（默认）'); };
+  $('ctl-fb-ambient').onclick = () => { state.coverFallbackStyle = 'ambient'; applyTheme(); render(); showToast('背景风格：多彩氛围'); };
+  $('ctl-fb-backdrop').onclick = () => { state.coverIconBackdrop = !state.coverIconBackdrop; applyTheme(); render(); showToast(state.coverIconBackdrop ? '已开启图标圆角底座' : '已关闭图标圆角底座（放大图标）'); };
+  $('ctl-icon-cycle').onclick = () => {
+    const ids = COVER_ICON_PACKS.map(p => p.id);
+    const curIdx = ids.indexOf(state.coverIconStyle || 'editorial');
+    const nextPack = COVER_ICON_PACKS[(curIdx + 1) % COVER_ICON_PACKS.length];
+    state.coverIconStyle = nextPack.id;
+    applyTheme();
+    render();
+    showToast('图标风格：' + nextPack.label);
+  };
   $('ctl-skin-btn').onclick = (e) => { e.stopPropagation(); state.skinMenuOpen = !state.skinMenuOpen; renderFloatingSkinMenu(); };
   document.addEventListener('click', () => { if (state.skinMenuOpen) { state.skinMenuOpen = false; renderFloatingSkinMenu(); } if (state.speedMenuOpen) { state.speedMenuOpen = false; render(); } if (state.fsSpeedMenuOpen) { state.fsSpeedMenuOpen = false; renderFullscreen(); } });
   document.addEventListener('keydown', (e) => {

@@ -78,9 +78,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            val prefs by preferencesRepository.preferences.collectAsStateWithLifecycle(
-                initialValue = AppPreferences(),
-            )
+            val prefs by preferencesRepository.state.collectAsStateWithLifecycle()
             LaunchedEffect(prefs.clipboardAutoDetect) {
                 clipboardAutoDetectEnabled = prefs.clipboardAutoDetect
             }
@@ -110,6 +108,9 @@ class MainActivity : ComponentActivity() {
                     glassCustomOpacity = prefs.glassCustomOpacity,
                     glassCustomBlur = prefs.glassCustomBlur,
                     ambientGlow = prefs.ambientGlow,
+                    coverFallbackStyle = prefs.coverFallbackStyle,
+                    coverIconStyle = prefs.coverIconStyle,
+                    coverIconBackdrop = prefs.coverIconBackdrop,
                     reducedMotion = prefs.reducedMotion,
                     hazeState = null,
                 ) {

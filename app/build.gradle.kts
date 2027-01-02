@@ -65,8 +65,8 @@ android {
         applicationId = "com.magnetflow.app"
         minSdk = 34
         targetSdk = 36
-        versionCode = 10007
-        versionName = "1.0.0-rc.7"
+        versionCode = 10008
+        versionName = "1.0.0-rc.8"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

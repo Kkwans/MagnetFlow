@@ -58,6 +58,10 @@ import com.magnetflow.core.designsystem.adaptive.LocalMagnetWindowLayout
 import com.magnetflow.core.designsystem.component.OpticalChevronRight
 import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.theme.MagnetSemanticColors
+import com.magnetflow.core.designsystem.component.CoverMediaKind
+import com.magnetflow.core.designsystem.component.MagnetCoverFallback
+import com.magnetflow.core.designsystem.component.MagnetCoverOverlayPill
+import com.magnetflow.core.designsystem.component.inferCoverMediaKind
 import com.magnetflow.core.designsystem.theme.MagnetTheme
 import com.magnetflow.core.designsystem.theme.tnum
 import com.magnetflow.core.search.InfoHashNormalizer
@@ -497,43 +501,57 @@ private fun HomeMasonryCard(
             .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
     ) {
+        var coverFailed by remember(entry.coverUrl) { mutableStateOf(false) }
+        val hasUsableCover = !entry.coverUrl.isNullOrBlank() && !coverFailed
+        val mediaKind = remember(entry.title, entry.videoCount, entry.imageCount) {
+            inferCoverMediaKind(
+                title = entry.title,
+                videoCount = entry.videoCount,
+                imageCount = entry.imageCount,
+            )
+        }
+        val showCompactWell = !hasUsableCover && mediaKind != CoverMediaKind.VIDEO
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 10f)
-                .background(colors.bgRecessed),
+                .then(
+                    if (showCompactWell) Modifier.height(68.dp) else Modifier.aspectRatio(16f / 10f),
+                ),
         ) {
-            if (!entry.coverUrl.isNullOrBlank()) {
+            MagnetCoverFallback(
+                kind = mediaKind,
+                compactRow = showCompactWell,
+                compactSizeText = if (showCompactWell) displaySize else "",
+                iconSizeUnboxed = 44.dp,
+                iconSizeBoxed = 24.dp,
+                backdropSize = 48.dp,
+                backdropCorner = 15.dp,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (hasUsableCover) {
                 AsyncImage(
                     model = entry.coverUrl,
                     contentDescription = entry.title,
                     contentScale = ContentScale.Crop,
+                    onError = { coverFailed = true },
                     modifier = Modifier.fillMaxSize().then(if (nsfwBlur) Modifier.blur(18.dp) else Modifier),
                 )
             }
-            if (entry.resolution.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(entry.resolution, color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
-                }
+            if (!showCompactWell && entry.resolution.isNotBlank()) {
+                MagnetCoverOverlayPill(
+                    text = entry.resolution,
+                    fontSizeSp = 9.5f,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                )
             }
-            if (displaySize.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(displaySize, color = Color.White, style = MaterialTheme.typography.labelSmall.tnum(), fontSize = 10.sp)
-                }
+            if (!showCompactWell && displaySize.isNotBlank()) {
+                MagnetCoverOverlayPill(
+                    text = displaySize,
+                    fontSizeSp = 10f,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                )
             }
         }
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
