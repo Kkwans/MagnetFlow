@@ -51,7 +51,8 @@ class BuiltInSourcesSeeder @Inject constructor(
             }
         }
 
-        val merged = bundle.sources.mapIndexed { index, source ->
+        var nextNewOrder = (existingList.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val merged = bundle.sources.map { source ->
             val prev = existing[source.id]
             val newRuleJson = json.encodeToString<SearchSourceV2>(source)
             val ruleChanged = prev != null && prev.ruleJson != newRuleJson
@@ -77,7 +78,7 @@ class BuiltInSourcesSeeder @Inject constructor(
                     else -> prev?.enabled ?: source.enabled
                 },
                 priority = source.priority,
-                sortOrder = prev?.sortOrder ?: index,
+                sortOrder = prev?.sortOrder ?: (nextNewOrder++),
                 tagsJson = json.encodeToString(source.tags),
                 ruleJson = newRuleJson,
                 activeMirror = keptMirror ?: source.mirrors.firstOrNull().orEmpty(),

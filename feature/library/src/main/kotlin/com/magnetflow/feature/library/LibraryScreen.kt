@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -143,6 +142,7 @@ fun LibraryScreen(
 
     var activeFavTag by remember { mutableStateOf("全部") }
     var favMasonryMode by remember { mutableStateOf(true) }
+    var showFavLayoutSheet by remember { mutableStateOf(false) }
     var showManageTagsSheet by remember { mutableStateOf(false) }
     var editTagsTarget by remember { mutableStateOf<BookmarkEntity?>(null) }
     var newTagDraft by remember { mutableStateOf("") }
@@ -398,12 +398,12 @@ fun LibraryScreen(
                                             .size(28.dp)
                                             .clip(CircleShape)
                                             .background(colors.bgRecessed)
-                                            .clickable { favMasonryMode = !favMasonryMode },
+                                            .clickable { showFavLayoutSheet = true },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            imageVector = if (favMasonryMode) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList,
-                                            contentDescription = "切换排版",
+                                            imageVector = Icons.Rounded.GridView,
+                                            contentDescription = "排版布局",
                                             tint = colors.inkSecondary,
                                             modifier = Modifier.size(15.dp),
                                         )
@@ -607,6 +607,59 @@ fun LibraryScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // Favorites Layout Picker Sheet
+    MagnetGlassBottomSheet(visible = showFavLayoutSheet, onDismissRequest = { showFavLayoutSheet = false }) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = "排版布局",
+                color = colors.inkPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            listOf(
+                Triple(true, "双列网格", "瀑布流封面卡片展示"),
+                Triple(false, "列表视图", "紧凑单列清晰浏览"),
+            ).forEach { (isMasonry, title, desc) ->
+                val selected = favMasonryMode == isMasonry
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) colors.bgRecessed else Color.Transparent)
+                        .clickable {
+                            favMasonryMode = isMasonry
+                            showFavLayoutSheet = false
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = title,
+                            color = colors.inkPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        Text(
+                            text = desc,
+                            color = colors.inkMuted,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
+                    }
+                    if (selected) {
+                        Icon(Icons.Rounded.Check, null, tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
                     }
                 }
             }

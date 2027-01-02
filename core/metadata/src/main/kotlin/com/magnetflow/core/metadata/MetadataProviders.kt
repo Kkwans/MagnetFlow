@@ -112,7 +112,7 @@ class WhatsLinkMetadataProvider @Inject constructor(
 
     companion object {
         // Smooth token bucket (~4.5 req/s with 429 backoff)
-        private const val MIN_INTERVAL_MS = 220L
+        private const val MIN_INTERVAL_MS = 120L
     }
 }
 

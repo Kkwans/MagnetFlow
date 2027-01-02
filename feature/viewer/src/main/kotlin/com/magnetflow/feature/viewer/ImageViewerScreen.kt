@@ -68,6 +68,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.magnetflow.core.designsystem.glass.GlassRole
@@ -210,8 +211,12 @@ fun ImageViewerScreen(
                             ImageRequest.Builder(context)
                                 .data(item.url)
                                 .crossfade(true)
-                                .memoryCacheKey("${item.id}#${item.url}#$retryKey")
-                                .diskCacheKey("${item.id}#${item.url}#$retryKey")
+                                .apply {
+                                    if (retryKey > 0) {
+                                        memoryCachePolicy(CachePolicy.DISABLED)
+                                        diskCachePolicy(CachePolicy.DISABLED)
+                                    }
+                                }
                                 .listener(
                                     onStart = { _ ->
                                         pageLoadError = false
@@ -418,8 +423,6 @@ fun ImageViewerScreen(
                                         val thumbReq = remember(item.id, item.url) {
                                             ImageRequest.Builder(context)
                                                 .data(item.url)
-                                                .memoryCacheKey("${item.id}#thumb")
-                                                .diskCacheKey("${item.id}#thumb")
                                                 .build()
                                         }
                                         AsyncImage(

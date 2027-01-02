@@ -13,19 +13,47 @@ enum class SearchSortMode(val label: String) {
 
 object MagnetItemMerger {
 
+    private val TOKEN_SPLIT_REGEX = Regex("[\\s\\-_./+]+")
+    private val COMPACT_STRIP_REGEX = Regex("[\\s\\-_]+")
+
+    fun dedupKey(item: MagnetItem): String = when {
+        item.infoHash.isNotBlank() -> item.infoHash.lowercase()
+        !item.detailUrl.isNullOrBlank() -> "detail:${item.detailUrl}"
+        else -> "title:${item.title}:${item.sizeText}"
+    }
+
+    fun relevanceScore(title: String, query: String): Int {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return 0
+        val t = title.lowercase()
+        var score = 0
+        if (t.contains(q)) {
+            score += 100
+        } else {
+            val compactQ = q.replace(COMPACT_STRIP_REGEX, "")
+            if (compactQ.length >= 3 && t.replace(COMPACT_STRIP_REGEX, "").contains(compactQ)) {
+                score += 80
+            }
+        }
+        val tokens = q.split(TOKEN_SPLIT_REGEX).filter { it.isNotBlank() }
+        if (tokens.isNotEmpty()) {
+            val matched = tokens.count { t.contains(it) }
+            score += (matched * 60) / tokens.size
+            if (matched == tokens.size) score += 20
+        }
+        return score
+    }
+
     fun mergeAndSort(
         itemsBySource: Map<String, List<MagnetItem>>,
         sortMode: SearchSortMode = SearchSortMode.RELEVANCE,
+        query: String = "",
     ): List<MagnetItem> {
         val merged = LinkedHashMap<String, MagnetItem>()
 
         for ((_, list) in itemsBySource) {
             for (item in list) {
-                val key = when {
-                    item.infoHash.isNotBlank() -> item.infoHash.lowercase()
-                    !item.detailUrl.isNullOrBlank() -> "detail:${item.detailUrl}"
-                    else -> "title:${item.title}:${item.sizeText}"
-                }
+                val key = dedupKey(item)
                 val existing = merged[key]
                 if (existing == null) {
                     merged[key] = item
@@ -56,12 +84,17 @@ object MagnetItemMerger {
         }
 
         val list = merged.values.toList()
-        return sortList(list, sortMode)
+        return sortList(list, sortMode, query)
     }
 
-    fun sortList(list: List<MagnetItem>, sortMode: SearchSortMode): List<MagnetItem> = when (sortMode) {
+    fun sortList(
+        list: List<MagnetItem>,
+        sortMode: SearchSortMode,
+        query: String = "",
+    ): List<MagnetItem> = when (sortMode) {
         SearchSortMode.RELEVANCE -> list.sortedWith(
-            compareByDescending<MagnetItem> { it.sourceIds.size }
+            compareByDescending<MagnetItem> { relevanceScore(it.title, query) }
+                .thenByDescending { it.sourceIds.size }
                 .thenByDescending { it.seeders }
                 .thenByDescending { it.sizeBytes }
                 .thenByDescending { InfoHashNormalizer.parseDateEpochMs(it.dateText) },

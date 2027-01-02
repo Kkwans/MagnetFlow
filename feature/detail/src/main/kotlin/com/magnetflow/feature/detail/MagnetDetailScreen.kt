@@ -91,7 +91,6 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.ui.text.style.TextAlign
 import com.magnetflow.core.designsystem.component.MagnetFolderIcon
 import com.magnetflow.core.designsystem.component.MagnetFolderIconSize
@@ -534,7 +533,7 @@ fun MagnetDetailScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.ViewAgenda,
+                                imageVector = Icons.Rounded.GridView,
                                 contentDescription = "浏览与排版模式",
                                 tint = if (showViewOptionsSheet) colors.inkPrimary else colors.inkMuted,
                                 modifier = Modifier.size(18.dp),

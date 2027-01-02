@@ -91,6 +91,7 @@ enum class SearchResultLayout {
     MASONRY,
     CARD,
     LIST,
+    MINIMAL,
 }
 
 @Serializable

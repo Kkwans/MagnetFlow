@@ -46,7 +46,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
@@ -60,7 +59,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WifiOff
@@ -119,6 +117,7 @@ import com.magnetflow.core.model.MagnetNavPayloadStore
 import com.magnetflow.core.model.SearchResultLayout
 import com.magnetflow.core.model.SourceStatus
 import com.magnetflow.core.search.InfoHashNormalizer
+import com.magnetflow.core.search.MagnetItemMerger
 import com.magnetflow.core.search.SearchSortMode
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -147,6 +146,7 @@ fun SearchResultsScreen(
     val scope = rememberCoroutineScope()
 
     var showSortSheet by remember { mutableStateOf(false) }
+    var showLayoutSheet by remember { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<MagnetItem?>(null) }
     var quickPreviewTarget by remember { mutableStateOf<MagnetItem?>(null) }
     var historySheetSource by remember { mutableStateOf<SourceTabState?>(null) }
@@ -165,13 +165,16 @@ fun SearchResultsScreen(
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabIds.size.coerceAtLeast(1) })
     val tabsRowState = rememberLazyListState()
 
-    LaunchedEffect(pagerState.currentPage, tabIds) {
-        val targetId = tabIds.getOrNull(pagerState.currentPage) ?: SearchResultsUiState.ALL_TAB_ID
-        if (state.activeSourceTab != targetId) {
+    val latestTabIds by rememberUpdatedState(tabIds)
+    val latestActiveTab by rememberUpdatedState(state.activeSourceTab)
+
+    LaunchedEffect(pagerState.settledPage) {
+        val targetId = latestTabIds.getOrNull(pagerState.settledPage) ?: SearchResultsUiState.ALL_TAB_ID
+        if (latestActiveTab != targetId) {
             viewModel.selectSourceTab(targetId)
         }
         runCatching {
-            val scrollIdx = pagerState.currentPage.coerceIn(0, (tabIds.size - 1).coerceAtLeast(0))
+            val scrollIdx = pagerState.settledPage.coerceIn(0, (latestTabIds.size - 1).coerceAtLeast(0))
             tabsRowState.animateScrollToItem(scrollIdx)
         }
     }
@@ -179,7 +182,12 @@ fun SearchResultsScreen(
     LaunchedEffect(state.activeSourceTab, tabIds) {
         val idx = tabIds.indexOf(state.activeSourceTab)
         if (idx >= 0 && idx != pagerState.currentPage) {
-            pagerState.animateScrollToPage(idx)
+            pagerState.scrollToPage(idx)
+        }
+        if (idx >= 0) {
+            runCatching {
+                tabsRowState.animateScrollToItem(idx.coerceIn(0, (tabIds.size - 1).coerceAtLeast(0)))
+            }
         }
     }
 
@@ -240,36 +248,17 @@ fun SearchResultsScreen(
                 val pageTabId = tabIds.getOrNull(page) ?: SearchResultsUiState.ALL_TAB_ID
                 val isAllTab = pageTabId == SearchResultsUiState.ALL_TAB_ID
                 val tabState = if (isAllTab) null else state.sourceTabs.firstOrNull { it.sourceId == pageTabId }
-                val pageItems = if (isAllTab) state.displayedItems else state.itemsBySource[pageTabId].orEmpty()
+                val pageItems = if (isAllTab) state.mergedAllItems else state.itemsBySource[pageTabId].orEmpty()
                 val listState = rememberLazyListState()
                 val staggeredState = rememberLazyStaggeredGridState()
 
                 val latestPageItems by rememberUpdatedState(pageItems)
                 val latestHasMore by rememberUpdatedState(state.hasMorePages)
-                LaunchedEffect(state.sortMode, state.query) {
+                LaunchedEffect(state.sortMode, state.query, state.resultLayout) {
                     if (state.resultLayout == SearchResultLayout.MASONRY) {
                         staggeredState.scrollToItem(0, 0)
                     } else {
                         listState.scrollToItem(0, 0)
-                    }
-                }
-                val firstItemKey = pageItems.firstOrNull()?.let { it.infoHash.ifBlank { "${it.title}|${it.detailUrl}" } }
-                LaunchedEffect(firstItemKey) {
-                    if (firstItemKey == null) return@LaunchedEffect
-                    if (state.resultLayout == SearchResultLayout.MASONRY) {
-                        if (!staggeredState.isScrollInProgress &&
-                            staggeredState.firstVisibleItemIndex <= 1 &&
-                            staggeredState.firstVisibleItemScrollOffset < 48
-                        ) {
-                            staggeredState.scrollToItem(0, 0)
-                        }
-                    } else {
-                        if (!listState.isScrollInProgress &&
-                            listState.firstVisibleItemIndex == 0 &&
-                            listState.firstVisibleItemScrollOffset < 48
-                        ) {
-                            listState.scrollToItem(0, 0)
-                        }
                     }
                 }
                 LaunchedEffect(listState, staggeredState, state.resultLayout, pageTabId) {
@@ -290,12 +279,14 @@ fun SearchResultsScreen(
                         .filter { (scrolling, _) -> !scrolling }
                         .collect { (_, indices) ->
                             val currentItems = latestPageItems
-                            val visible = indices.mapNotNull { currentItems.getOrNull(it) }
+                            // Index 0 is the static 0.dp top anchor item; real items start at index 1.
+                            val dataIndices = indices.map { it - 1 }.filter { it in currentItems.indices }
+                            val visible = dataIndices.mapNotNull { currentItems.getOrNull(it) }
                             if (visible.isNotEmpty()) {
                                 viewModel.enrichVisibleItems(visible)
                             }
-                            val lastVisible = indices.maxOrNull() ?: -1
-                            if (currentItems.size >= 8 && lastVisible >= currentItems.size - 4 && latestHasMore) {
+                            val lastVisible = dataIndices.maxOrNull() ?: -1
+                            if (latestActiveTab == pageTabId && currentItems.size >= 8 && lastVisible >= currentItems.size - 4 && latestHasMore) {
                                 viewModel.loadNextPage()
                             }
                         }
@@ -564,13 +555,16 @@ fun SearchResultsScreen(
                                 columns = StaggeredGridCells.Fixed(2),
                                 state = staggeredState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalItemSpacing = 10.dp,
                             ) {
+                                item(key = "top_anchor_masonry", span = StaggeredGridItemSpan.FullLine) {
+                                    Spacer(modifier = Modifier.height(0.dp))
+                                }
                                 staggeredItemsIndexed(
                                     items = pageItems,
-                                    key = { _, it -> it.infoHash.ifBlank { "${it.title}|${it.detailUrl}" } },
+                                    key = { _, it -> MagnetItemMerger.dedupKey(it) },
                                 ) { idx, item ->
                                     ResultMasonryCard(
                                         item = item,
@@ -588,7 +582,7 @@ fun SearchResultsScreen(
                                         onDoubleClick = { openResolved(item) },
                                     )
                                 }
-                                item(span = StaggeredGridItemSpan.FullLine) {
+                                item(key = "pagination_footer_masonry", span = StaggeredGridItemSpan.FullLine) {
                                     PaginationFooter(
                                         isLoading = state.isLoadingMore,
                                         hasMore = state.hasMorePages,
@@ -602,12 +596,15 @@ fun SearchResultsScreen(
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
+                                item(key = "top_anchor_card") {
+                                    Spacer(modifier = Modifier.height(0.dp))
+                                }
                                 itemsIndexed(
                                     items = pageItems,
-                                    key = { _, it -> it.infoHash.ifBlank { "${it.title}|${it.detailUrl}" } },
+                                    key = { _, it -> MagnetItemMerger.dedupKey(it) },
                                 ) { _, item ->
                                     ResultRichCard(
                                         item = item,
@@ -634,15 +631,64 @@ fun SearchResultsScreen(
                             }
                         }
 
+                        state.resultLayout == SearchResultLayout.MINIMAL -> {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
+                            ) {
+                                item(key = "top_anchor_minimal") {
+                                    Spacer(modifier = Modifier.height(0.dp))
+                                }
+                                itemsIndexed(
+                                    items = pageItems,
+                                    key = { _, it -> MagnetItemMerger.dedupKey(it) },
+                                ) { idx, item ->
+                                    if (idx > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(0.5.dp)
+                                                .background(colors.hairline),
+                                        )
+                                    }
+                                    ResultMinimalRow(
+                                        item = item,
+                                        query = state.query,
+                                        isAllTab = isAllTab,
+                                        titleMaxLines = if (state.masonryTitleLines == 0) Int.MAX_VALUE else state.masonryTitleLines,
+                                        kwStyle = state.kwHighlightStyle,
+                                        kwColor = state.kwHighlightColor,
+                                        quickPreviewEnabled = state.quickPreviewOnClick,
+                                        onClick = {
+                                            if (state.quickPreviewOnClick) quickPreviewTarget = item else openResolved(item)
+                                        },
+                                        onDoubleClick = { openResolved(item) },
+                                        onLongClick = { actionTarget = item },
+                                    )
+                                }
+                                item(key = "pagination_footer_minimal") {
+                                    PaginationFooter(
+                                        isLoading = state.isLoadingMore,
+                                        hasMore = state.hasMorePages,
+                                        onLoadMore = viewModel::loadNextPage,
+                                    )
+                                }
+                            }
+                        }
+
                         else -> {
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                             ) {
+                                item(key = "top_anchor_list") {
+                                    Spacer(modifier = Modifier.height(0.dp))
+                                }
                                 itemsIndexed(
                                     items = pageItems,
-                                    key = { _, it -> it.infoHash.ifBlank { "${it.title}|${it.detailUrl}" } },
+                                    key = { _, it -> MagnetItemMerger.dedupKey(it) },
                                 ) { idx, item ->
                                     if (idx > 0) {
                                         Box(
@@ -760,14 +806,10 @@ fun SearchResultsScreen(
                         )
                     }
 
-                    RoundBarButton(onClick = viewModel::cycleResultLayout) {
+                    RoundBarButton(onClick = { showLayoutSheet = true }) {
                         Icon(
-                            imageVector = when (state.resultLayout) {
-                                SearchResultLayout.MASONRY -> Icons.Rounded.GridView
-                                SearchResultLayout.CARD -> Icons.Rounded.ViewAgenda
-                                SearchResultLayout.LIST -> Icons.AutoMirrored.Rounded.ViewList
-                            },
-                            contentDescription = "切换排版（无界网格/精致卡片/紧凑列表）",
+                            imageVector = Icons.Rounded.GridView,
+                            contentDescription = "排版布局",
                             tint = colors.inkSecondary,
                             modifier = Modifier.size(16.dp),
                         )
@@ -964,6 +1006,63 @@ fun SearchResultsScreen(
             }
         }
 
+        // 4-Option Result Layout Picker Glass Sheet
+        MagnetGlassBottomSheet(visible = showLayoutSheet, onDismissRequest = { showLayoutSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "排版布局",
+                    color = colors.inkPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                listOf(
+                    Triple(SearchResultLayout.MASONRY, "无界网格", "双列瀑布流封面预览"),
+                    Triple(SearchResultLayout.CARD, "精致卡片", "三联预览图与完整信息"),
+                    Triple(SearchResultLayout.LIST, "紧凑列表", "左侧缩略图与快捷操作"),
+                    Triple(SearchResultLayout.MINIMAL, "极简列表", "纯文字无预览图，聚焦核心信息"),
+                ).forEach { (layout, title, desc) ->
+                    val selected = state.resultLayout == layout
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) colors.bgRecessed else Color.Transparent)
+                            .clickable {
+                                viewModel.setResultLayout(layout)
+                                showLayoutSheet = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = title,
+                                color = colors.inkPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                            Text(
+                                text = desc,
+                                color = colors.inkMuted,
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.padding(top = 1.dp),
+                            )
+                        }
+                        if (selected) {
+                            Icon(Icons.Rounded.Check, null, tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+
         // Per-Source Search History Glass Sheet
         val histSource = historySheetSource
         MagnetGlassBottomSheet(visible = histSource != null, onDismissRequest = { historySheetSource = null }) {
@@ -1021,7 +1120,19 @@ fun SearchResultsScreen(
                         }
                     }
                     Spacer(modifier = Modifier.height(14.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape).background(colors.actionBg).clickable {
+                                val sid = histSource.sourceId
+                                val sname = histSource.sourceName
+                                historySheetSource = null
+                                viewModel.pinSourceToTop(sid)
+                                Toast.makeText(context, "已将 $sname 置顶", Toast.LENGTH_SHORT).show()
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("置顶此源", color = colors.actionFg, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
                         Box(
                             modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape).background(colors.bgRecessed).clickable {
                                 val sid = histSource.sourceId
@@ -1030,7 +1141,7 @@ fun SearchResultsScreen(
                             },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("查看源详情", color = colors.inkPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                            Text("源详情", color = colors.inkPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                         }
                         Box(
                             modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape).background(colors.bgRecessed).clickable {
@@ -1596,6 +1707,82 @@ private fun ResultRichCard(
             Text(leftMeta.ifBlank { "大小待解析" }, color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (rightMeta.isNotBlank()) {
                 Text(rightMeta, color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum(), maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ResultMinimalRow(
+    item: MagnetItem,
+    query: String,
+    isAllTab: Boolean,
+    titleMaxLines: Int,
+    kwStyle: KeywordHighlightStyle,
+    kwColor: KeywordHighlightColor,
+    quickPreviewEnabled: Boolean,
+    onClick: () -> Unit,
+    onDoubleClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val colors = MagnetTheme.colors
+    val cleanSize = item.sizeText.ifBlank {
+        if (item.sizeBytes > 0L) InfoHashNormalizer.formatCleanSize("", item.sizeBytes) else ""
+    }
+    val cleanDate = formatDisplayDate(item.dateText)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onDoubleClick = if (quickPreviewEnabled) onDoubleClick else null,
+                onLongClick = onLongClick,
+            )
+            .padding(vertical = 13.dp),
+    ) {
+        Text(
+            text = KeywordHighlighter.buildHighlightedTitle(item.title, query, kwStyle, kwColor, colors),
+            color = colors.inkPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 20.sp,
+            maxLines = titleMaxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val leftMeta = listOfNotNull(
+                cleanSize.takeIf { it.isNotBlank() },
+                formatMediaBreakdown(item).takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            val rightMeta = buildList {
+                if (isAllTab) {
+                    item.sourceNames.firstOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
+                } else if (item.heat.isNotBlank()) {
+                    add(item.heat)
+                }
+                if (cleanDate.isNotBlank()) add(cleanDate)
+            }.joinToString(" · ")
+            Text(
+                text = leftMeta.ifBlank { "大小待解析" },
+                color = colors.inkMuted,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp).tnum(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (rightMeta.isNotBlank()) {
+                Text(
+                    text = rightMeta,
+                    color = colors.inkMuted,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp).tnum(),
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
             }
         }
     }

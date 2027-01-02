@@ -29,6 +29,7 @@ import javax.inject.Inject
 data class SourceDetailUiState(
     val source: SearchSourceEntity? = null,
     val priorityRank: Int = 1,
+    val totalSourceCount: Int = 1,
     val logs: List<SourceSearchLogEntity> = emptyList(),
     val avgLatencyMs: Long? = null,
     val totalResults: Int = 0,
@@ -78,6 +79,7 @@ class SourceDetailViewModel @Inject constructor(
                     SourceDetailUiState(
                         source = source,
                         priorityRank = if (idx >= 0) idx + 1 else 1,
+                        totalSourceCount = all.size.coerceAtLeast(1),
                         logs = logs,
                         avgLatencyMs = avgMs,
                         totalResults = totalResults,
@@ -103,6 +105,20 @@ class SourceDetailViewModel @Inject constructor(
         val id = sourceIdFlow.value ?: return
         viewModelScope.launch {
             searchSourceDao.setEnabled(id, enabled, System.currentTimeMillis())
+        }
+    }
+
+    fun moveToRank(targetRank: Int) {
+        val id = sourceIdFlow.value ?: return
+        viewModelScope.launch {
+            val all = searchSourceDao.getAll().toMutableList()
+            val curIdx = all.indexOfFirst { it.id == id }
+            if (curIdx < 0) return@launch
+            val destIdx = (targetRank - 1).coerceIn(0, (all.size - 1).coerceAtLeast(0))
+            if (curIdx == destIdx) return@launch
+            val item = all.removeAt(curIdx)
+            all.add(destIdx, item)
+            searchSourceDao.updateSortOrders(all.map { it.id })
         }
     }
 

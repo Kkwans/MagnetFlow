@@ -17,16 +17,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +55,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magnetflow.core.designsystem.component.MagnetSatinSwitch
 import com.magnetflow.core.designsystem.glass.GlassRole
+import com.magnetflow.core.designsystem.glass.MagnetGlassBottomSheet
 import com.magnetflow.core.designsystem.glass.MagnetGlassSurface
 import com.magnetflow.core.designsystem.theme.MagnetSemanticColors
 import com.magnetflow.core.designsystem.theme.MagnetTheme
@@ -72,6 +77,7 @@ fun SourceDetailScreen(
     val colors = MagnetTheme.colors
     val context = LocalContext.current
     var showVerifyWebView by remember { mutableStateOf(false) }
+    var showRankSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(sourceId) {
         viewModel.load(sourceId)
@@ -274,11 +280,32 @@ fun SourceDetailScreen(
                             value = if (source.accessRegion == SourceAccessRegion.CN_DIRECT.name) "国内直连" else "需代理",
                         )
                         Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(colors.hairline))
-                        InfoRow(label = "当前优先级", value = "第 ${state.priorityRank} 位")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showRankSheet = true }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("显示顺序", color = colors.inkSecondary, fontSize = 13.5.sp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "第 ${state.priorityRank} 位 / 共 ${state.totalSourceCount} 位",
+                                    color = colors.inkPrimary,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium).tnum(),
+                                )
+                                Icon(Icons.Rounded.ChevronRight, null, tint = colors.inkMuted, modifier = Modifier.size(16.dp))
+                            }
+                        }
                         Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(colors.hairline))
+                        val isBuiltIn = source.id.startsWith("src_") || source.id.startsWith("api_") || source.id.startsWith("rss_") || source.id.startsWith("agg_")
                         InfoRow(
                             label = "来源类型",
-                            value = if (source.id.startsWith("src_")) "内置规则" else "自定义导入",
+                            value = if (isBuiltIn) "内置规则" else "自定义导入",
                         )
                     }
                 }
@@ -368,6 +395,54 @@ fun SourceDetailScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    MagnetGlassBottomSheet(visible = showRankSheet, onDismissRequest = { showRankSheet = false }) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("调整显示顺序", color = colors.inkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("选择该搜索源在列表与搜索结果标签栏中的位置", color = colors.inkMuted, fontSize = 12.sp)
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.sheetCardBg),
+            ) {
+                items((1..state.totalSourceCount).toList()) { rank ->
+                    if (rank > 1) {
+                        Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(colors.hairline))
+                    }
+                    val active = rank == state.priorityRank
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.moveToRank(rank)
+                                showRankSheet = false
+                                Toast.makeText(context, "已调整到第 $rank 位", Toast.LENGTH_SHORT).show()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (rank == 1) "第 1 位（置顶）" else "第 $rank 位",
+                            color = colors.inkPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        if (active) {
+                            Icon(Icons.Rounded.Check, null, tint = colors.inkPrimary, modifier = Modifier.size(16.dp))
                         }
                     }
                 }

@@ -129,9 +129,9 @@ class SearchResultsViewModel @Inject constructor(
         preferencesRepository.preferences,
         bookmarkDao.observeAll(),
     ) { state, prefs, bookmarks ->
-        val mergedAll = MagnetItemMerger.mergeAndSort(state.itemsBySource, state.sortMode)
+        val mergedAll = MagnetItemMerger.mergeAndSort(state.itemsBySource, state.sortMode, state.query)
         val sortedBySource = state.itemsBySource.mapValues { (sid, list) ->
-            MagnetItemMerger.mergeAndSort(mapOf(sid to list), state.sortMode)
+            MagnetItemMerger.mergeAndSort(mapOf(sid to list), state.sortMode, state.query)
         }
         val rawDisplayed = if (state.activeSourceTab == SearchResultsUiState.ALL_TAB_ID) {
             mergedAll
@@ -379,7 +379,7 @@ class SearchResultsViewModel @Inject constructor(
                 internalState.update { state ->
                     val itemsMap = state.itemsBySource.toMutableMap()
                     val existing = itemsMap[event.sourceId].orEmpty()
-                    val merged = (existing + event.items).distinctBy { it.infoHash.ifBlank { "${it.title}|${it.detailUrl}" } }
+                    val merged = (existing + event.items).distinctBy { MagnetItemMerger.dedupKey(it) }
                     itemsMap[event.sourceId] = merged
                     val tabsMap = state.sourceTabs.toMutableMap()
                     val current = tabsMap[event.sourceId]
@@ -398,7 +398,7 @@ class SearchResultsViewModel @Inject constructor(
                     )
                 }
                 if (event.items.isNotEmpty()) {
-                    enrichVisibleItems(event.items.take(8))
+                    enrichVisibleItems(event.items.take(12))
                 }
                 viewModelScope.launch {
                     val now = System.currentTimeMillis()
@@ -534,15 +534,42 @@ class SearchResultsViewModel @Inject constructor(
         }
     }
 
+    fun setResultLayout(layout: SearchResultLayout) {
+        viewModelScope.launch {
+            preferencesRepository.setSearchResultLayout(layout)
+        }
+    }
+
     fun cycleResultLayout() {
         viewModelScope.launch {
             val current = preferencesRepository.preferences.first().searchResultLayout
             val next = when (current) {
                 SearchResultLayout.MASONRY -> SearchResultLayout.CARD
                 SearchResultLayout.CARD -> SearchResultLayout.LIST
-                SearchResultLayout.LIST -> SearchResultLayout.MASONRY
+                SearchResultLayout.LIST -> SearchResultLayout.MINIMAL
+                SearchResultLayout.MINIMAL -> SearchResultLayout.MASONRY
             }
             preferencesRepository.setSearchResultLayout(next)
+        }
+    }
+
+    fun pinSourceToTop(sourceId: String) {
+        viewModelScope.launch {
+            val all = searchSourceDao.getAll().toMutableList()
+            val idx = all.indexOfFirst { it.id == sourceId }
+            if (idx > 0) {
+                val item = all.removeAt(idx)
+                all.add(0, item)
+                searchSourceDao.updateSortOrders(all.map { it.id })
+            }
+            val orderById = all.mapIndexed { i, e -> e.id to i }.toMap()
+            internalState.update { state ->
+                val updatedTabs = state.sourceTabs.mapValues { (id, tab) ->
+                    val newOrder = orderById[id] ?: if (id == sourceId) -1 else tab.sortOrder + 1
+                    tab.copy(sortOrder = newOrder)
+                }
+                state.copy(sourceTabs = updatedTabs)
+            }
         }
     }
 
@@ -577,7 +604,7 @@ class SearchResultsViewModel @Inject constructor(
                     !it.detailUrl.isNullOrBlank() &&
                     canAttempt(detailResolveStateByUrl, it.detailUrl!!, now)
             }
-            .take(8)
+            .take(12)
         twoHopTargets.forEach { it.detailUrl?.let { url -> detailResolveStateByUrl[url] = 0L } }
 
         if (twoHopTargets.isNotEmpty()) {
@@ -642,12 +669,12 @@ class SearchResultsViewModel @Inject constructor(
         // 2. Concurrently enrich visible items that already have an infoHash
         val targets = visibleItems
             .filter { it.infoHash.isNotBlank() && canAttempt(enrichStateByHash, it.infoHash, now) }
-            .take(14)
+            .take(20)
         if (targets.isEmpty()) return
         targets.forEach { enrichStateByHash[it.infoHash] = 0L }
 
         viewModelScope.launch {
-            val sem = Semaphore(6)
+            val sem = Semaphore(8)
             coroutineScope {
                 targets.map { item ->
                     async {
@@ -691,7 +718,7 @@ class SearchResultsViewModel @Inject constructor(
             } else null
             val updatedMap = state.itemsBySource.mapValues { (_, list) ->
                 list.map { existing ->
-                    if (existing.infoHash == infoHash) {
+                    if (existing.infoHash.equals(infoHash, ignoreCase = true)) {
                         val nextBytes = if (existing.sizeBytes <= 0L && meta.totalSizeBytes > 0L) meta.totalSizeBytes else existing.sizeBytes
                         val nextSizeText = if (existing.sizeText.isBlank() && nextBytes > 0L) {
                             InfoHashNormalizer.formatCleanSize("", nextBytes)

@@ -44,7 +44,6 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -96,6 +95,9 @@ import com.magnetflow.core.model.TorrentEngineType
 import com.magnetflow.core.updater.InAppUpdateState
 import com.magnetflow.core.updater.InstallLaunchResult
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import java.util.Locale
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -150,7 +152,7 @@ fun SettingsScreen(
     val currentVersionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-        }.getOrDefault("1.0.0-rc.6").ifBlank { "1.0.0-rc.6" }
+        }.getOrDefault("1.0.0-rc.7").ifBlank { "1.0.0-rc.7" }
     }
 
     DisposableEffect(lifecycleOwner, pendingInstallFile) {
@@ -437,19 +439,14 @@ fun SettingsScreen(
                                 SectionLabel("弹层背景材质")
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     listOf(
-                                        Triple(GlassStyle.LIQUID, "液态磨砂", 8.dp),
-                                        Triple(GlassStyle.SOFT, "柔和雾面", 3.dp),
-                                        Triple(GlassStyle.SOLID, "纯色", 0.dp),
-                                    ).forEach { (style, label, blurDp) ->
+                                        GlassStyle.LIQUID to "液态磨砂",
+                                        GlassStyle.SOFT to "柔和雾面",
+                                        GlassStyle.SOLID to "纯色",
+                                    ).forEach { (style, label) ->
                                         val active = prefs.glassStyle == style
                                         MonochromeMaterialCard(
+                                            style = style,
                                             label = label,
-                                            blurRadius = blurDp,
-                                            overlayColor = when (style) {
-                                                GlassStyle.LIQUID -> colors.bgSurface.copy(alpha = 0.62f)
-                                                GlassStyle.SOFT -> colors.bgSurface.copy(alpha = 0.84f)
-                                                GlassStyle.SOLID -> colors.bgSurface
-                                            },
                                             selected = active,
                                             modifier = Modifier.weight(1f),
                                             onClick = { viewModel.setGlassStyle(style) },
@@ -861,17 +858,45 @@ fun SettingsScreen(
                         Text("当前已是最新版本（v${s.currentVersion}）", color = colors.inkSecondary, fontSize = 13.5.sp, modifier = Modifier.padding(vertical = 12.dp))
                     }
                     is InAppUpdateState.UpdateAvailable -> {
-                        Text("发现新版本 ${s.selected.versionTag}", color = colors.inkPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("发现新版本 ${s.selected.versionTag}", color = colors.inkPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("当前 v$currentVersionName", color = colors.inkMuted, style = MaterialTheme.typography.labelSmall.tnum())
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 200.dp, max = 360.dp)
+                                .heightIn(min = 140.dp, max = 340.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(colors.bgRecessed)
+                                .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
                                 .verticalScroll(rememberScrollState())
-                                .padding(14.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                         ) {
-                            Markdown(content = s.selected.releaseNotes.ifBlank { "包含性能改进与问题修复。" })
+                            Markdown(
+                                content = s.selected.releaseNotes.ifBlank { "包含性能改进与问题修复。" },
+                                colors = markdownColor(
+                                    text = colors.inkSecondary,
+                                    codeBackground = colors.bgSurface,
+                                    inlineCodeBackground = colors.bgSurface,
+                                    dividerColor = colors.hairline,
+                                ),
+                                typography = markdownTypography(
+                                    h1 = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp, color = colors.inkPrimary),
+                                    h2 = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp, color = colors.inkPrimary),
+                                    h3 = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, color = colors.inkPrimary),
+                                    h4 = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp, color = colors.inkPrimary),
+                                    text = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 19.sp, color = colors.inkSecondary),
+                                    paragraph = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 19.sp, color = colors.inkSecondary),
+                                    list = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 19.sp, color = colors.inkSecondary),
+                                    ordered = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 19.sp, color = colors.inkSecondary),
+                                    bullet = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 19.sp, color = colors.inkSecondary),
+                                    code = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp, color = colors.inkPrimary),
+                                ),
+                            )
                         }
                         Box(
                             modifier = Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(colors.actionBg).clickable { viewModel.downloadUpdate(s.selected) },
@@ -883,8 +908,37 @@ fun SettingsScreen(
                     is InAppUpdateState.Downloading -> {
                         val progress = if (s.totalBytes > 0L) (s.downloadedBytes.toFloat() / s.totalBytes).coerceIn(0f, 1f) else 0f
                         Text("正在下载 ${s.info.versionTag}", color = colors.inkPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape), color = colors.inkPrimary, trackColor = colors.bgRecessed)
-                        Text("${(progress * 100).toInt()}% · ${s.speedBytesPerSec / 1024} KB/s", color = colors.inkMuted, style = MaterialTheme.typography.labelMedium.tnum())
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(colors.bgRecessed),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(progress.coerceAtLeast(0.01f))
+                                    .clip(CircleShape)
+                                    .background(colors.inkPrimary),
+                            )
+                        }
+                        Text(
+                            text = "${(progress * 100).toInt()}% · ${formatTransferSpeed(s.speedBytesPerSec)}",
+                            color = colors.inkMuted,
+                            style = MaterialTheme.typography.labelMedium.tnum(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .clip(CircleShape)
+                                .background(colors.bgRecessed)
+                                .clickable { viewModel.cancelUpdateDownload() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("取消下载", color = colors.inkSecondary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                     is InAppUpdateState.ReadyToInstall -> {
                         Text("下载完成：${s.info.versionTag}", color = colors.inkPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -1014,9 +1068,8 @@ private fun SkinChoiceCard(name: String, swatch: Color, toneBg: Color, selected:
 
 @Composable
 private fun MonochromeMaterialCard(
+    style: GlassStyle,
     label: String,
-    blurRadius: androidx.compose.ui.unit.Dp,
-    overlayColor: Color,
     selected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -1028,32 +1081,97 @@ private fun MonochromeMaterialCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(60.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colors.bgRecessed)
                         .border(0.5.dp, colors.hairline, RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.BottomCenter,
                 ) {
+                    // Crisp, unblurred background page content (upper area stays 100% sharp!)
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
-                            .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Box(Modifier.fillMaxWidth(0.75f).height(5.dp).clip(CircleShape).background(colors.inkPrimary.copy(alpha = 0.45f)))
-                        Box(Modifier.fillMaxWidth(0.5f).height(5.dp).clip(CircleShape).background(colors.inkMuted.copy(alpha = 0.45f)))
-                        Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(4.dp)).background(colors.inkMuted.copy(alpha = 0.30f)))
+                        Box(Modifier.fillMaxWidth(0.72f).height(5.dp).clip(CircleShape).background(colors.inkPrimary.copy(alpha = 0.55f)))
+                        Box(Modifier.fillMaxWidth(0.48f).height(4.dp).clip(CircleShape).background(colors.inkMuted.copy(alpha = 0.50f)))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(Modifier.weight(1f).height(24.dp).clip(RoundedCornerShape(5.dp)).background(colors.inkPrimary.copy(alpha = 0.24f)))
+                            Box(Modifier.weight(1f).height(24.dp).clip(RoundedCornerShape(5.dp)).background(colors.inkPrimary.copy(alpha = 0.44f)))
+                        }
                     }
+
+                    // Overlapping bottom sheet: ONLY this region blurs/veils what sits behind it
+                    val sheetShape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
                     Box(
                         modifier = Modifier
-                            .padding(6.dp)
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 4.dp, vertical = 3.dp)
                             .fillMaxWidth()
-                            .height(22.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(overlayColor)
-                            .border(0.5.dp, colors.hairlineStrong, RoundedCornerShape(8.dp)),
-                    )
+                            .height(27.dp)
+                            .clip(sheetShape),
+                    ) {
+                        when (style) {
+                            GlassStyle.LIQUID -> {
+                                // Clear liquid glass: visible blurred shapes + subtle specular rim
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .blur(5.dp)
+                                        .padding(horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(colors.inkPrimary.copy(alpha = 0.28f)))
+                                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(colors.inkPrimary.copy(alpha = 0.52f)))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(colors.bgSurface.copy(alpha = if (colors.isDark) 0.46f else 0.44f))
+                                        .border(0.8.dp, if (colors.isDark) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.85f), sheetShape),
+                                )
+                            }
+                            GlassStyle.SOFT -> {
+                                // Soft satin mist: gentle high-opacity frost with muted bleed
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .blur(9.dp)
+                                        .padding(horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(colors.inkPrimary.copy(alpha = 0.20f)))
+                                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(colors.inkPrimary.copy(alpha = 0.36f)))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(colors.bgSurface.copy(alpha = if (colors.isDark) 0.82f else 0.78f))
+                                        .border(0.5.dp, colors.hairlineStrong, sheetShape),
+                                )
+                            }
+                            GlassStyle.SOLID -> {
+                                // Solid opaque sheet: zero bleed-through
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(colors.bgSurface)
+                                        .border(0.75.dp, colors.hairlineStrong, sheetShape),
+                                )
+                            }
+                        }
+                        // Tiny sheet drag handle to make the overlapping sheet unmistakable
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 4.dp)
+                                .width(16.dp)
+                                .height(2.5.dp)
+                                .clip(CircleShape)
+                                .background(colors.inkMuted.copy(alpha = 0.55f)),
+                        )
+                    }
                 }
                 Text(label, color = if (selected) colors.inkPrimary else colors.inkSecondary, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center, maxLines = 1)
             }
@@ -1202,6 +1320,14 @@ private fun SearchResultLayout.label(): String = when (this) {
     SearchResultLayout.MASONRY -> "无界网格"
     SearchResultLayout.CARD -> "精致卡片"
     SearchResultLayout.LIST -> "紧凑列表"
+    SearchResultLayout.MINIMAL -> "极简列表"
+}
+
+private fun formatTransferSpeed(bytesPerSec: Long): String = when {
+    bytesPerSec >= 1024L * 1024L -> String.format(Locale.US, "%.2f MB/s", bytesPerSec / (1024.0 * 1024.0))
+    bytesPerSec >= 1024L -> String.format(Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
+    bytesPerSec > 0L -> "$bytesPerSec B/s"
+    else -> "0 KB/s"
 }
 
 private fun KeywordHighlightStyle.label(): String = when (this) {
